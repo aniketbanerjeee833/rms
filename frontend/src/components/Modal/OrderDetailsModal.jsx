@@ -20,11 +20,13 @@ import {
   printViaCleanter,
   isMobileDevice,
 } from "../../utils/cleanter";
+import { useGetActiveTaxTypeQuery } from "../../redux/api/itemApi";
+
 
 export default function OrderDetailsModal({ onClose, orderDetails, orderId }) {
   console.log(orderDetails, "orderDetails");
   const { data: customers } = useGetAllCustomersQuery();
-  console.log(customers, "customers");
+  //console.log(customers, "customers");
   const [customerSearch, setCustomerSearch] = useState("");
   const [selectedCoupon, setSelectedCoupon] = useState(null);
 
@@ -51,6 +53,12 @@ export default function OrderDetailsModal({ onClose, orderDetails, orderId }) {
   const navigate = useNavigate();
   const [generateSms, { isLoading: isGenerateSmsLoading }] =
     useGenerateSmsMutation();
+
+ const { data: taxResponse, isLoading: isTaxLoading } =
+  useGetActiveTaxTypeQuery();
+
+const activeTaxType = taxResponse?.data?.tax_type || "NONE";
+
   const dropdownRef = useRef(null);
   const inputRef = useRef(null);
   const {
@@ -78,6 +86,16 @@ export default function OrderDetailsModal({ onClose, orderDetails, orderId }) {
     Coupon_Discount_Value: "0.00",
     Coupon_Discount_Type: "",
   });
+console.log(activeTaxType)
+
+  useEffect(() => {
+    if (!isTaxLoading) {
+      setInvoiceDetails((prev) => ({
+        ...prev,
+        Tax_Type: activeTaxType,
+      }));
+    }
+  }, [activeTaxType, isTaxLoading]);
   useEffect(() => {
     const handleClickOutside = (e) => {
       if (
@@ -101,51 +119,134 @@ export default function OrderDetailsModal({ onClose, orderDetails, orderId }) {
       Customer_Phone: customerDetails?.Customer_Phone || "",
     }));
   }, [customerDetails]);
-  const calculateGrandTotal = () => {
-    const subtotal = parseFloat(invoiceDetails?.Sub_Total || 0);
+  // const calculateGrandTotal = () => {
+  //   const subtotal = parseFloat(invoiceDetails?.Sub_Total || 0);
 
-    let service = parseFloat(invoiceDetails?.Service_Charge || 0);
+  //   let service = parseFloat(invoiceDetails?.Service_Charge || 0);
 
-    let manualDiscount = parseFloat(invoiceDetails?.Discount || 0);
+  //   let manualDiscount = parseFloat(invoiceDetails?.Discount || 0);
 
-    // -----------------------------
-    // MANUAL DISCOUNT
-    // -----------------------------
-    if (invoiceDetails.Discount_Type === "percentage") {
-      manualDiscount = (subtotal * manualDiscount) / 100;
-    }
+  //   // -----------------------------
+  //   // MANUAL DISCOUNT
+  //   // -----------------------------
+  //   if (invoiceDetails.Discount_Type === "percentage") {
+  //     manualDiscount = (subtotal * manualDiscount) / 100;
+  //   }
 
-    // -----------------------------
-    // SERVICE CHARGE
-    // -----------------------------
-    if (invoiceDetails.Service_Charge_Type === "percentage") {
-      service = (subtotal * service) / 100;
-    }
+  //   // -----------------------------
+  //   // SERVICE CHARGE
+  //   // -----------------------------
+  //   if (invoiceDetails.Service_Charge_Type === "percentage") {
+  //     service = (subtotal * service) / 100;
+  //   }
 
-    // -----------------------------
-    // COUPON DISCOUNT
-    // -----------------------------
-    let couponDiscount = 0;
+  //   // -----------------------------
+  //   // COUPON DISCOUNT
+  //   // -----------------------------
+  //   let couponDiscount = 0;
 
-    if (selectedCoupon) {
-      if (selectedCoupon.discount_type === "PERCENT") {
-        couponDiscount =
-          (subtotal * parseFloat(selectedCoupon.discount_value)) / 100;
-      } else {
-        couponDiscount = parseFloat(selectedCoupon.discount_value);
-      }
-    }
+  //   if (selectedCoupon) {
+  //     if (selectedCoupon.discount_type === "PERCENT") {
+  //       couponDiscount =
+  //         (subtotal * parseFloat(selectedCoupon.discount_value)) / 100;
+  //     } else {
+  //       couponDiscount = parseFloat(selectedCoupon.discount_value);
+  //     }
+  //   }
 
-    // -----------------------------
-    // FINAL TOTAL
-    // -----------------------------
-    const finalAmount = subtotal + service - manualDiscount - couponDiscount;
+  //   // -----------------------------
+  //   // FINAL TOTAL
+  //   // -----------------------------
+  //   const finalAmount = subtotal + service - manualDiscount - couponDiscount;
 
-    // save into state
-    invoiceDetails.Final_Amount = finalAmount.toFixed(2);
+  //   // save into state
+  //   invoiceDetails.Final_Amount = finalAmount.toFixed(2);
 
-    return finalAmount.toFixed(2);
-  };
+  //   return finalAmount.toFixed(2);
+  // };
+const roundMoney = (value) => Number(Number(value || 0).toFixed(2));
+const getTaxBreakdown = (subtotal, taxType) => {
+  const amount = Number(subtotal || 0);
+  const type = String(taxType || "NONE").trim().toUpperCase();
+
+  if (type === "NONE" || amount <= 0) return [];
+
+  const match = type.match(/^GST\s*(\d+(?:\.\d+)?)\s*%?$/);
+
+  if (!match) return [];
+
+  const taxRate = Number(match[1]);
+  const halfRate = taxRate / 2;
+
+  const cgst = roundMoney((amount * halfRate) / 100);
+  const sgst = roundMoney((amount * halfRate) / 100);
+
+  return [
+    { label: `CGST (${halfRate}%)`, amount: cgst },
+    { label: `SGST (${halfRate}%)`, amount: sgst },
+  ];
+};
+const calculateGrandTotal = () => {
+  const subtotal = Number(invoiceDetails?.Sub_Total || 0);
+
+  // GST
+  const taxAmount = roundMoney(
+    getTaxBreakdown(subtotal, invoiceDetails?.Tax_Type)
+      .reduce((sum, tax) => sum + tax.amount, 0)
+  );
+
+  const amountAfterTax = roundMoney(subtotal + taxAmount);
+
+  // Manual discount
+  const discountValue = Number(invoiceDetails?.Discount || 0);
+
+  const manualDiscount = roundMoney(
+    invoiceDetails.Discount_Type === "percentage"
+      ? (amountAfterTax * discountValue) / 100
+      : discountValue
+  );
+
+  const amountAfterManualDiscount = roundMoney(
+    Math.max(0, amountAfterTax - manualDiscount)
+  );
+
+  // Coupon discount
+  let couponDiscount = 0;
+
+  if (selectedCoupon) {
+    const couponValue = Number(selectedCoupon.discount_value || 0);
+
+    couponDiscount = roundMoney(
+      selectedCoupon.discount_type === "PERCENT"
+        ? (amountAfterManualDiscount * couponValue) / 100
+        : couponValue
+    );
+  }
+
+  couponDiscount = roundMoney(
+    Math.min(amountAfterManualDiscount, couponDiscount)
+  );
+
+  const amountAfterCoupon = roundMoney(
+    amountAfterManualDiscount - couponDiscount
+  );
+
+  // Service charge
+  const serviceValue = Number(invoiceDetails?.Service_Charge || 0);
+
+  const service = roundMoney(
+    invoiceDetails.Service_Charge_Type === "percentage"
+      ? (amountAfterCoupon * serviceValue) / 100
+      : serviceValue
+  );
+
+  // Final
+  const finalAmount = roundMoney(amountAfterCoupon + service);
+
+  invoiceDetails.Final_Amount = finalAmount.toFixed(2);
+
+  return finalAmount.toFixed(2);
+};
 
   const formValues = watch();
 
@@ -352,6 +453,27 @@ export default function OrderDetailsModal({ onClose, orderDetails, orderId }) {
     return service;
   };
 
+
+  const getActualDiscountAmount = (invoice, subtotal) => {
+    const subTotal = Number(subtotal || 0);
+
+    const taxAmount = getTaxBreakdown(
+      subTotal,
+      invoice?.Tax_Type
+    ).reduce((sum, tax) => sum + tax.amount, 0);
+
+    const amountAfterTax = subTotal + taxAmount;
+    const discountValue = Number(invoice?.Discount || 0);
+
+    const discountAmount =
+      invoice?.Discount_Type === "percentage"
+        ? (amountAfterTax * discountValue) / 100
+        : discountValue;
+
+    return Number(
+      Math.min(amountAfterTax, Math.max(0, discountAmount)).toFixed(2)
+    );
+  };
   const printInvoiceViaCleanter = async (invoiceId) => {
     const getCurrentDate = () => new Date().toLocaleDateString("en-GB");
 
@@ -386,10 +508,10 @@ export default function OrderDetailsModal({ onClose, orderDetails, orderId }) {
     });
 
     content.push({
-        type: "text",
-        text: "FSSAI No: 12826019000014",
-        align: "center",
-      });
+      type: "text",
+      text: "FSSAI No: 12826019000014",
+      align: "center",
+    });
 
     content.push({ type: "divider" });
 
@@ -458,36 +580,66 @@ export default function OrderDetailsModal({ onClose, orderDetails, orderId }) {
 
     content.push({ type: "divider" });
 
+
     // SUBTOTAL
     content.push({
       type: "row",
       left: "Subtotal",
-      right: `₹${Number(invoiceDetails?.Sub_Total).toFixed(2)}`,
+      right: `₹${Number(invoiceDetails?.Sub_Total || 0).toFixed(2)}`,
     });
 
-    // MANUAL DISCOUNT — same condition and calculation as PC
-    if (Number(invoiceDetails?.Discount) > 0) {
+    // GST BREAKDOWN
+    const taxBreakdown = getTaxBreakdown(
+      invoiceDetails?.Sub_Total,
+      invoiceDetails?.Tax_Type
+    );
+
+    taxBreakdown.forEach((tax) => {
+      content.push({
+        type: "row",
+        left: tax.label,
+        right: `₹${tax.amount.toFixed(2)}`,
+      });
+    });
+
+    // ACTUAL MANUAL DISCOUNT
+    const actualDiscountAmount = getActualDiscountAmount(
+      invoiceDetails,
+      invoiceDetails?.Sub_Total
+    );
+
+    if (actualDiscountAmount > 0) {
       content.push({
         type: "row",
         left: "Discount",
-        right: `${
+        right:
           invoiceDetails?.Discount_Type === "percentage"
-            ? `${String(invoiceDetails.Discount).padStart(2, " ")}% `
-            : ""
-        }₹${getDiscountAmount().toFixed(2)}`,
+            ? `${invoiceDetails.Discount}% ₹${actualDiscountAmount.toFixed(2)}`
+            : `₹${actualDiscountAmount.toFixed(2)}`,
       });
     }
 
     // COUPON DISCOUNT — same label logic and calculation as PC
-    if (Number(invoiceDetails?.Coupon_Discount_Value) > 0) {
+    // if (Number(invoiceDetails?.Coupon_Discount_Value) > 0) {
+    //   content.push({
+    //     type: "row",
+    //     left: `Coupon Discount${
+    //       invoiceDetails?.Coupon_Discount_Type === "PERCENT"
+    //         ? ` ${invoiceDetails.Coupon_Discount_Value}%`
+    //         : ` ₹${Number(invoiceDetails.Coupon_Discount_Value).toFixed(2)}`
+    //     }`,
+    //     right: `₹${getCouponDiscountAmount().toFixed(2)}`,
+    //   });
+    // }
+    // COUPON DISCOUNT — same display as takeaway
+    if (invoiceDetails?.Coupon_Code) {
       content.push({
         type: "row",
-        left: `Coupon Discount${
-          invoiceDetails?.Coupon_Discount_Type === "PERCENT"
-            ? ` ${invoiceDetails.Coupon_Discount_Value}%`
-            : ` ₹${Number(invoiceDetails.Coupon_Discount_Value).toFixed(2)}`
-        }`,
-        right: `₹${getCouponDiscountAmount().toFixed(2)}`,
+        left: "Coupon Discount",
+        right:
+          invoiceDetails.Coupon_Discount_Type === "PERCENT"
+            ? `${invoiceDetails.Coupon_Discount_Value}%`
+            : `₹${invoiceDetails.Coupon_Discount_Value}`,
       });
     }
 
@@ -496,11 +648,10 @@ export default function OrderDetailsModal({ onClose, orderDetails, orderId }) {
       content.push({
         type: "row",
         left: "Dine-In Charge",
-        right: `${
-          invoiceDetails?.Service_Charge_Type === "percentage"
+        right: `${invoiceDetails?.Service_Charge_Type === "percentage"
             ? `${String(invoiceDetails.Service_Charge).padStart(2, " ")}% `
             : ""
-        }₹${getServiceAmount().toFixed(2)}`,
+          }₹${getServiceAmount().toFixed(2)}`,
       });
     }
 
@@ -551,6 +702,17 @@ export default function OrderDetailsModal({ onClose, orderDetails, orderId }) {
       });
     const total = invoiceDetails?.Final_Amount ?? 0;
 
+    const subtotal = Number(invoiceDetails?.Sub_Total || 0);
+
+    const taxBreakdown = getTaxBreakdown(
+      invoiceDetails?.Sub_Total,
+      invoiceDetails?.Tax_Type
+    );
+
+    const actualDiscountAmount = getActualDiscountAmount(
+      invoiceDetails,
+      invoiceDetails?.Sub_Total
+    );
     const html = `<!DOCTYPE html>
 <html>
 <head>
@@ -732,34 +894,31 @@ white-space: nowrap;
      
     </div>
 
-    ${
-      watchedCustomerName
+    ${watchedCustomerName
         ? `
     <div class="info-row">
       <span class="info-label">Customer:</span>
       <span>${watchedCustomerName}</span>
     </div>`
         : ``
-    }
+      }
 
-    ${
-      watchedCustomerPhone
+    ${watchedCustomerPhone
         ? `
     <div class="info-row">
       <span class="info-label">Phone:</span>
       <span>${watchedCustomerPhone}</span>
     </div>`
         : ``
-    }
+      }
 
     <div class="line"></div>
 
 <div class="header-middle">
-  <b>TABLE: ${
-    Array.isArray(orderDetails?.Table_Names)
-      ? orderDetails.Table_Names.join(", ")
-      : "-"
-  }</b>
+  <b>TABLE: ${Array.isArray(orderDetails?.Table_Names)
+        ? orderDetails.Table_Names.join(", ")
+        : "-"
+      }</b>
 </div>
 
 
@@ -783,8 +942,8 @@ white-space: nowrap;
     </div>
 
     ${(orderDetails?.items || [])
-      .map(
-        (it, i) => `
+        .map(
+          (it, i) => `
       <div class="item-row">
         <div class="col-no">${i + 1}</div>
         <div class="item-name">${it.Item_Name}</div>
@@ -792,72 +951,73 @@ white-space: nowrap;
         <div class="item-amount">₹${Number(it.Amount).toFixed(2)}</div>
       </div>
     `,
-      )
-      .join("")}
+        )
+        .join("")}
 
     <div class="line-solid"></div>
 
-    <div class="summary">
-      <div class="summary-row">
-        <span>Subtotal</span>
-        <span>₹${Number(invoiceDetails?.Sub_Total).toFixed(2)}</span>
-      </div>
-
- ${
-   Number(invoiceDetails?.Discount) > 0
-     ? `
+<div class="summary">
   <div class="summary-row">
-    <span>Discount&nbsp;</span>
-    <span>
-      ${
-        invoiceDetails?.Discount_Type === "percentage"
-          ? `${String(invoiceDetails.Discount).padStart(2, " ")}% `
-          : ""
-      }₹${getDiscountAmount().toFixed(2)}
-    </span>
-  </div>`
-     : ``
- }
-  ${
-    Number(invoiceDetails?.Coupon_Discount_Value) > 0
-      ? `
-  <div class="summary-row">
-    <span>
-      Coupon Discount
-      ${
-        invoiceDetails?.Coupon_Discount_Type === "PERCENT"
-          ? ` ${invoiceDetails.Coupon_Discount_Value}%`
-          : ` ₹${Number(invoiceDetails.Coupon_Discount_Value).toFixed(2)}`
-      }
-    </span>
+    <span>Subtotal</span>
+    <span>₹${subtotal.toFixed(2)}</span>
+  </div>
 
-    <span style="white-space: nowrap;">
-      ₹${getCouponDiscountAmount().toFixed(2)}
-    </span>
-  </div>`
-      : ``
-  }
-
-${
-  Number(invoiceDetails?.Service_Charge) > 0
-    ? `
-  <div class="summary-row">
-    <span>Dine-In Charge&nbsp;</span>
-    <span class="service-percentage">
-      ${
-        invoiceDetails?.Service_Charge_Type === "percentage"
-          ? `${String(invoiceDetails.Service_Charge).padStart(2, " ")}% `
-          : ""
-      }₹${getServiceAmount().toFixed(2)}
-    </span>
-  </div>`
-    : ``
-}
-      <div class="summary-row total">
-        <span>TOTAL</span>
-        <span>₹${Number(total).toFixed(2)}</span>
-      </div>
+  ${taxBreakdown.map((tax) => `
+    <div class="summary-row">
+      <span>${tax.label}</span>
+      <span>₹${tax.amount.toFixed(2)}</span>
     </div>
+  `).join("")}
+
+ ${actualDiscountAmount > 0
+        ? `
+  <div class="summary-row">
+    <span>Discount</span>
+    <span class="discount-percentage">
+      ${invoiceDetails?.Discount_Type === "percentage"
+          ? `${Number(invoiceDetails.Discount).toFixed(2)}% ₹${actualDiscountAmount.toFixed(2)}`
+          : `₹${actualDiscountAmount.toFixed(2)}`
+        }
+    </span>
+  </div>
+  `
+        : ``
+      }
+${invoiceDetails?.Coupon_Code
+        ? `
+      <div class="summary-row">
+        <span>Coupon Discount</span>
+        <span>
+          ${invoiceDetails.Coupon_Discount_Type === "PERCENT"
+          ? `${invoiceDetails.Coupon_Discount_Value}%`
+          : `₹${Number(invoiceDetails.Coupon_Discount_Value).toFixed(2)}`
+        }
+        </span>
+      </div>
+    `
+        : ""
+      }
+
+  ${Number(invoiceDetails?.Service_Charge) > 0
+        ? `
+        <div class="summary-row">
+          <span>Dine-In Charge</span>
+          <span>
+            ${invoiceDetails?.Service_Charge_Type === "percentage"
+          ? `${invoiceDetails.Service_Charge}% `
+          : ""
+        }₹${getServiceAmount().toFixed(2)}
+          </span>
+        </div>
+      `
+        : ""
+      }
+
+  <div class="summary-row total">
+    <span>TOTAL</span>
+    <span>₹${Number(total).toFixed(2)}</span>
+  </div>
+</div>
 
     <div class="footer">
       <b>THANK YOU!</b><br>
@@ -993,11 +1153,10 @@ ${
                       if (!isInvoiceCustomerLocked)
                         setCustomerDropdownOpen(true);
                     }}
-                    className={`w-full outline-none border-b-2 text-gray-900 ${
-                      isInvoiceCustomerLocked
+                    className={`w-full outline-none border-b-2 text-gray-900 ${isInvoiceCustomerLocked
                         ? "bg-gray-100 cursor-not-allowed"
                         : ""
-                    }`}
+                      }`}
                   />
                   {customerDropdownOpen && (
                     <div
@@ -1056,11 +1215,10 @@ ${
                     placeholder="Customer Name"
                     readOnly={isInvoiceCustomerLocked || isExistingCustomer}
                     value={watchedCustomerName}
-                    className={`w-full outline-none border-b-2 text-gray-900 ${
-                      isInvoiceCustomerLocked || isExistingCustomer
+                    className={`w-full outline-none border-b-2 text-gray-900 ${isInvoiceCustomerLocked || isExistingCustomer
                         ? "bg-gray-100 cursor-not-allowed"
                         : ""
-                    }`}
+                      }`}
                     onChange={(e) => {
                       if (isInvoiceCustomerLocked || isExistingCustomer) return;
                       setValue("Customer_Name", e.target.value || null, {
@@ -1135,69 +1293,68 @@ ${
 
                 {coupon?.data?.filter((item) => Number(item.is_active) === 1)
                   .length > 0 && (
-                  <div
-                    style={{ width: "100%" }}
-                    className="flex flex-col gap-2"
-                  >
-                    <span className="active">Coupons</span>
+                    <div
+                      style={{ width: "100%" }}
+                      className="flex flex-col gap-2"
+                    >
+                      <span className="active">Coupons</span>
 
-                    <div className="flex flex-wrap gap-2 w-full">
-                      {coupon?.data
-                        ?.filter((item) => Number(item.is_active) === 1)
-                        ?.map((item) => {
-                          const isSelected = selectedCoupon?.id === item.id;
+                      <div className="flex flex-wrap gap-2 w-full">
+                        {coupon?.data
+                          ?.filter((item) => Number(item.is_active) === 1)
+                          ?.map((item) => {
+                            const isSelected = selectedCoupon?.id === item.id;
 
-                          return (
-                            <button
-                              key={item.id}
-                              onClick={() => handleApplyCoupon(item)}
-                              type="button"
-                              className={`
+                            return (
+                              <button
+                                key={item.id}
+                                onClick={() => handleApplyCoupon(item)}
+                                type="button"
+                                className={`
                 w-[48%] px-2 py-1 rounded-lg text-sm font-semibold border
                 transition-all duration-200 shadow-sm flex items-center gap-1
-                ${
-                  isSelected
-                    ? "bg-red-500 text-white border-red-600 hover:bg-red-600"
-                    : "text-green-900 bg-green-100 border-green-300 hover:bg-green-200"
-                }
+                ${isSelected
+                                    ? "bg-red-500 text-white border-red-600 hover:bg-red-600"
+                                    : "text-green-900 bg-green-100 border-green-300 hover:bg-green-200"
+                                  }
               `}
-                            >
-                              {isSelected && (
-                                <span className="font-bold text-white">✓</span>
-                              )}
-                              {item.code} •{" "}
-                              {item.discount_type === "PERCENT"
-                                ? `${item.discount_value}% OFF`
-                                : `₹${item.discount_value} OFF`}
-                            </button>
-                          );
-                        })}
-                    </div>
-
-                    {/* Applied coupon chip */}
-                    {selectedCoupon && (
-                      <div className="mt-1">
-                        <p className="text-xs text-black mb-1">
-                          Applied coupon
-                        </p>
-
-                        <span
-                          onClick={() => handleApplyCoupon(selectedCoupon)}
-                          className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-semibold cursor-pointer
-                     bg-red-50 text-red-600 border border-red-300 hover:bg-red-100 transition-all"
-                        >
-                          {selectedCoupon.code} •{" "}
-                          {selectedCoupon.discount_type === "PERCENT"
-                            ? `${selectedCoupon.discount_value}% OFF`
-                            : `₹${selectedCoupon.discount_value} OFF`}
-                          <span className="text-red-400 text-lg font-bold leading-none ml-1">
-                            ×
-                          </span>
-                        </span>
+                              >
+                                {isSelected && (
+                                  <span className="font-bold text-white">✓</span>
+                                )}
+                                {item.code} •{" "}
+                                {item.discount_type === "PERCENT"
+                                  ? `${item.discount_value}% OFF`
+                                  : `₹${item.discount_value} OFF`}
+                              </button>
+                            );
+                          })}
                       </div>
-                    )}
-                  </div>
-                )}
+
+                      {/* Applied coupon chip */}
+                      {selectedCoupon && (
+                        <div className="mt-1">
+                          <p className="text-xs text-black mb-1">
+                            Applied coupon
+                          </p>
+
+                          <span
+                            onClick={() => handleApplyCoupon(selectedCoupon)}
+                            className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-semibold cursor-pointer
+                     bg-red-50 text-red-600 border border-red-300 hover:bg-red-100 transition-all"
+                          >
+                            {selectedCoupon.code} •{" "}
+                            {selectedCoupon.discount_type === "PERCENT"
+                              ? `${selectedCoupon.discount_value}% OFF`
+                              : `₹${selectedCoupon.discount_value} OFF`}
+                            <span className="text-red-400 text-lg font-bold leading-none ml-1">
+                              ×
+                            </span>
+                          </span>
+                        </div>
+                      )}
+                    </div>
+                  )}
 
                 {/* Dine-In Charge */}
                 <div style={{ width: "100%" }} className="flex flex-col gap-1">
@@ -1422,26 +1579,22 @@ ${
                         </strong>
                       </td>
                     </tr>
-
-                    {Number(invoiceDetails.Service_Charge) > 0 && (
-                      <tr>
-                        <td style={{ padding: "2px 4px" }}>Dine-In Charge</td>
+                    {getTaxBreakdown(
+                      invoiceDetails.Sub_Total,
+                      invoiceDetails.Tax_Type
+                    ).map((tax, index) => (
+                      <tr key={index}>
+                        <td style={{ padding: "2px 4px" }}>
+                          {tax.label}
+                        </td>
 
                         <td style={{ padding: "2px 4px", textAlign: "right" }}>
-                          {invoiceDetails.Service_Charge_Type ===
-                          "percentage" ? (
-                            <>
-                              <span style={{ marginRight: "6px" }}>
-                                {invoiceDetails.Service_Charge}%
-                              </span>
-                              <span>₹{getServiceAmount().toFixed(2)}</span>
-                            </>
-                          ) : (
-                            `₹${Number(invoiceDetails.Service_Charge).toFixed(2)}`
-                          )}
+                          ₹{tax.amount.toFixed(2)}
                         </td>
                       </tr>
-                    )}
+                    ))}
+
+                  
 
                     {Number(invoiceDetails.Discount) > 0 && (
                       <tr>
@@ -1457,6 +1610,26 @@ ${
                             </>
                           ) : (
                             `₹${Number(invoiceDetails.Discount).toFixed(2)}`
+                          )}
+                        </td>
+                      </tr>
+                    )}
+
+                      {Number(invoiceDetails.Service_Charge) > 0 && (
+                      <tr>
+                        <td style={{ padding: "2px 4px" }}>Dine-In Charge</td>
+
+                        <td style={{ padding: "2px 4px", textAlign: "right" }}>
+                          {invoiceDetails.Service_Charge_Type ===
+                            "percentage" ? (
+                            <>
+                              <span style={{ marginRight: "6px" }}>
+                                {invoiceDetails.Service_Charge}%
+                              </span>
+                              <span>₹{getServiceAmount().toFixed(2)}</span>
+                            </>
+                          ) : (
+                            `₹${Number(invoiceDetails.Service_Charge).toFixed(2)}`
                           )}
                         </td>
                       </tr>

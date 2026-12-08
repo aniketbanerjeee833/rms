@@ -1,8 +1,8 @@
 
 import { useState } from "react";
-import { NavLink, useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 
-import { Eye, LayoutDashboard, SquarePen } from "lucide-react";
+import { Eye,  SquarePen } from "lucide-react";
 import { useGetAllMaterialsQuery } from "../../redux/api/materialApi";
 import MaterialModal from "../../components/Modal/MaterialModal";
 
@@ -49,7 +49,7 @@ export default function MaterialsList() {
      //setSelectedDate(dateStr);
      //navigate(`/day-wise-report/${dateStr}`);
      console.log("MaterialName", Material_Name);
-    window.open(`/b/material/material-view/${Material_Name}`,"_blank");
+    window.open(`/material/material-view/${Material_Name}`,"_blank");
      // Remove the manual fetchLeadsByDate call - let the query handle it
    };
 

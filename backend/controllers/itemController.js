@@ -391,8 +391,251 @@ const getAllCategories = async (req, res, next) => {
       if(connection) connection.release();
   }
 }
+const addTaxType = async (req, res) => {
+  let connection;
+
+  try {
+    const { tax_type } = req.body;
+
+    if (!tax_type || typeof tax_type !== "string") {
+      return res.status(400).json({
+        success: false,
+        message: "Tax type is required.",
+      });
+    }
+    // "GST0",
+    //   "IGST0",
+    //"NONE",
+    // const allowedTaxTypes = [
+      
+    //   "GST0.25",
+    //   "IGST0.25",
+    //   "GST3",
+    //   "IGST3",
+    //   "GST5",
+    //   "IGST5",
+    //   "GST12",
+    //   "IGST12",
+    //   "GST18",
+    //   "IGST18",
+    //   "GST28",
+    //   "IGST28",
+    //   "GST40",
+    //   "IGST40",
+      
+    // ];
+    const allowedTaxTypes = [
+  "NONE",
+  "GST0.25",
+  "GST3",
+  "GST5",
+  "GST12",
+  "GST18",
+  "GST28",
+  "GST40",
+];
+
+    if (!allowedTaxTypes.includes(tax_type)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid tax type.",
+      });
+    }
+
+    connection = await db.getConnection();
+
+    await connection.beginTransaction();
+
+    // CHECK IF TAX TYPE ALREADY EXISTS
+    const [existingTax] = await connection.query(
+      `SELECT id, tax_type, is_active
+       FROM tax_settings
+       WHERE tax_type = ?
+       LIMIT 1`,
+      [tax_type]
+    );
+
+    if (existingTax.length > 0) {
+      await connection.rollback();
+
+      return res.status(409).json({
+        success: false,
+        message: `${tax_type} has already been added.`,
+      });
+    }
+
+    // DEACTIVATE PREVIOUS ACTIVE TAX
+    await connection.query(
+      `UPDATE tax_settings
+       SET is_active = 0
+       WHERE is_active = 1`
+    );
+
+    // INSERT NEW ACTIVE TAX
+    const [result] = await connection.query(
+      `INSERT INTO tax_settings (tax_type, is_active)
+       VALUES (?, 1)`,
+      [tax_type]
+    );
+
+    await connection.commit();
+
+    return res.status(201).json({
+      success: true,
+      message: "Tax type added successfully.",
+      data: {
+        id: result.insertId,
+        tax_type,
+        is_active: 1,
+      },
+    });
+
+  } catch (error) {
+    if (connection) {
+      await connection.rollback();
+    }
+
+    console.error("Add tax type error:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Failed to add tax type.",
+    });
+
+  } finally {
+    if (connection) {
+      connection.release();
+    }
+  }
+};
 
 
+// GET CURRENT ACTIVE TAX TYPE
+const getActiveTaxType = async (req, res) => {
+  try {
+    const [rows] = await db.query(
+      `SELECT *
+       FROM tax_settings
+       WHERE is_active = 1
+       ORDER BY id DESC
+       LIMIT 1`
+    );
+
+    return res.status(200).json({
+      success: true,
+      data: rows[0] || null,
+    });
+
+  } catch (error) {
+    console.error("Get active tax type error:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Failed to fetch active tax type.",
+    });
+  }
+};
+
+
+// GET TAX HISTORY
+const getAllTaxTypes = async (req, res) => {
+  try {
+    const [rows] = await db.query(
+      `SELECT *
+       FROM tax_settings
+       ORDER BY id DESC`
+    );
+
+    return res.status(200).json({
+      success: true,
+      data: rows,
+    });
+
+  } catch (error) {
+    console.error("Get tax history error:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Failed to fetch tax settings.",
+    });
+  }
+};
+
+const setTaxStatus = async (req, res) => {
+  let connection;
+
+  try {
+    const { id } = req.params;
+    const { is_active } = req.body;
+
+    if (!id || ![0, 1].includes(Number(is_active))) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid tax status.",
+      });
+    }
+
+    connection = await db.getConnection();
+    await connection.beginTransaction();
+
+    if (Number(is_active) === 1) {
+      // Deactivate all existing tax types first
+      await connection.query(
+        `UPDATE tax_settings SET is_active = 0 WHERE is_active = 1`
+      );
+
+      // Activate selected tax type
+      const [result] = await connection.query(
+        `UPDATE tax_settings SET is_active = 1 WHERE id = ?`,
+        [id]
+      );
+
+      if (result.affectedRows === 0) {
+        await connection.rollback();
+
+        return res.status(404).json({
+          success: false,
+          message: "Tax type not found.",
+        });
+      }
+    } else {
+      // Deactivate selected tax type
+      const [result] = await connection.query(
+        `UPDATE tax_settings SET is_active = 0 WHERE id = ?`,
+        [id]
+      );
+
+      if (result.affectedRows === 0) {
+        await connection.rollback();
+
+        return res.status(404).json({
+          success: false,
+          message: "Tax type not found.",
+        });
+      }
+    }
+
+    await connection.commit();
+
+    return res.status(200).json({
+      success: true,
+      message: "Tax status updated successfully.",
+    });
+
+  } catch (error) {
+    if (connection) await connection.rollback();
+
+    console.error("Set tax status error:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Failed to update tax status.",
+    });
+
+  } finally {
+    if (connection) connection.release();
+  }
+};
 const eachItemSalesPurchaseDetails = async (req, res, next) => {
   let connection;
 
@@ -740,5 +983,6 @@ const printEachItemSalesPurchasesReport = async (req, res) => {
 
 
 export { addItem ,editItem,addCategory,getAllItems,getAllCategories,eachItemSalesPurchaseDetails,
-  printEachItemSalesPurchasesReport,eachItemBillAndInvoiceNumbers
+  printEachItemSalesPurchasesReport,eachItemBillAndInvoiceNumbers,addTaxType,getActiveTaxType,getAllTaxTypes,
+  setTaxStatus
 };

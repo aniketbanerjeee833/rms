@@ -2770,91 +2770,137 @@ const confirmOrderBillPaidAndInvoiceGenerated = async (req, res, next) => {
       });
     }
 
-    if (!Final_Amount) {
-      return res.status(400).json({
-        success: false,
-        message: "Final amount is required",
-      });
-    }
+    // if (!Final_Amount) {
+    //   return res.status(400).json({
+    //     success: false,
+    //     message: "Final amount is required",
+    //   });
+    // }
 
     connection = await db.getConnection();
     await connection.beginTransaction();
-          if (Coupon_Code || Coupon_Id) {
+const normalizedCouponDiscountType = String(
+  Coupon_Discount_Type || ""
+).trim().toUpperCase();
 
-  const [coupon] = await connection.query(
-    `
-    SELECT
-      id,
-      code,
-      discount_type,
-      discount_value,
-      is_active
-    FROM coupons
-    WHERE id = ?
-    `,
-    [Coupon_Id]
+if (Coupon_Code || Coupon_Id) {
+  const [coupons] = await connection.execute(
+    `SELECT
+       id,
+       code,
+       discount_type,
+       discount_value,
+       is_active
+     FROM coupons
+     WHERE (? IS NOT NULL AND id = ?)
+        OR (? IS NOT NULL AND code = ?)
+     LIMIT 1`,
+    [
+      Coupon_Id || null,
+      Coupon_Id || null,
+      Coupon_Code || null,
+      Coupon_Code || null,
+    ]
   );
 
-  // coupon exists?
-  if (coupon.length === 0) {
-     await connection.rollback()
+  if (!coupons.length) {
+    await connection.rollback();
     return res.status(404).json({
       success: false,
-      message: "Coupon not found"
+      message: "Coupon not found",
     });
   }
 
-  const dbCoupon = coupon[0];
+  const dbCoupon = coupons[0];
 
-  // active check
-  if (!dbCoupon.is_active) {
-     await connection.rollback()
+  if (Number(dbCoupon.is_active) !== 1) {
+    await connection.rollback();
     return res.status(400).json({
       success: false,
-      message: "Coupon is inactive"
+      message: "Coupon is inactive",
     });
   }
 
-  // code validation
-  if (dbCoupon.code !== Coupon_Code) {
-     await connection.rollback()
-    return res.status(400).json({
-      success: false,
-      message: "Invalid coupon code"
-    });
-  }
-
-  // type validation
   if (
-    dbCoupon.discount_type !==
-    Coupon_Discount_Type
+    Coupon_Id &&
+    Number(dbCoupon.id) !== Number(Coupon_Id)
   ) {
-     await connection.rollback()
+    await connection.rollback();
     return res.status(400).json({
       success: false,
-      message: "Coupon type mismatch"
+      message: "Invalid coupon ID",
     });
   }
 
-  // value validation
+  if (
+    Coupon_Code &&
+    dbCoupon.code !== Coupon_Code
+  ) {
+    await connection.rollback();
+    return res.status(400).json({
+      success: false,
+      message: "Invalid coupon code",
+    });
+  }
+
+  if (
+    String(dbCoupon.discount_type).toUpperCase() !==
+    normalizedCouponDiscountType
+  ) {
+    await connection.rollback();
+    return res.status(400).json({
+      success: false,
+      message: "Coupon type mismatch",
+    });
+  }
+
   if (
     Number(dbCoupon.discount_value) !==
     Number(Coupon_Discount_Value)
   ) {
-    await connection.rollback()
+    await connection.rollback();
     return res.status(400).json({
       success: false,
-      message: "Coupon value mismatch"
+      message: "Coupon value mismatch",
     });
   }
 }
 /* ---------------- FETCH WAITER ---------------- */
-    const [[orderRow]] = await connection.execute(
-      `SELECT User_Id FROM orders WHERE Order_Id = ? LIMIT 1`,
-      [Order_Id]
-    );
+    // const [[orderRow]] = await connection.execute(
+    //   `SELECT User_Id FROM orders WHERE Order_Id = ? LIMIT 1`,
+    //   [Order_Id]
+    // );
 
-    const Waiter_Id = orderRow?.User_Id || null;
+    // const Waiter_Id = orderRow?.User_Id || null;
+    const [[orderRow]] = await connection.execute(
+  `SELECT User_Id, Sub_Total
+   FROM orders
+   WHERE Order_Id = ?
+   LIMIT 1`,
+  [Order_Id]
+);
+
+if (!orderRow) {
+  await connection.rollback();
+
+  return res.status(404).json({
+    success: false,
+    message: "Order not found",
+  });
+}
+
+const Waiter_Id = orderRow.User_Id || null;
+
+const subTotal = Number(orderRow.Sub_Total);
+
+if (!Number.isFinite(subTotal) || subTotal < 0) {
+  await connection.rollback();
+
+  return res.status(400).json({
+    success: false,
+    message: "Invalid order subtotal",
+  });
+}
     /* ---------------------------------------
      0️⃣ Fetch KOT ID
     --------------------------------------- */
@@ -2890,6 +2936,226 @@ const confirmOrderBillPaidAndInvoiceGenerated = async (req, res, next) => {
     }
 
     const activeFY = fy[0].Financial_Year;
+
+/* =========================================
+   GST CALCULATION
+========================================= */
+
+const [activeTaxRows] = await connection.execute(
+  `SELECT tax_type
+   FROM tax_settings
+   WHERE is_active = 1
+   LIMIT 1`
+);
+
+const invoiceTaxType = activeTaxRows.length
+  ? activeTaxRows[0].tax_type
+  : null;
+
+const taxMatch = String(invoiceTaxType || "")
+  .trim()
+  .match(/^GST\s*(\d+(?:\.\d+)?)\s*%?$/);
+
+const taxRate = taxMatch ? Number(taxMatch[1]) : 0;
+
+const cgstAmount = Number(
+  ((subTotal * (taxRate / 2)) / 100).toFixed(2)
+);
+
+const sgstAmount = Number(
+  ((subTotal * (taxRate / 2)) / 100).toFixed(2)
+);
+
+// Sum the same two rounded amounts shown on the invoice
+const taxAmount = Number(
+  (cgstAmount + sgstAmount).toFixed(2)
+);
+
+const amountAfterGST = Number(
+  (subTotal + taxAmount).toFixed(2)
+);
+
+
+/* =========================================
+   MANUAL DISCOUNT
+========================================= */
+
+const discountValue = Number(Discount || 0);
+
+if (!Number.isFinite(discountValue) || discountValue < 0) {
+  await connection.rollback();
+
+  return res.status(400).json({
+    success: false,
+    message: "Invalid discount value",
+  });
+}
+
+if (
+  Discount_Type === "percentage" &&
+  discountValue > 100
+) {
+  await connection.rollback();
+
+  return res.status(400).json({
+    success: false,
+    message: "Discount percentage cannot exceed 100",
+  });
+}
+
+const actualDiscountAmount = Number(
+  Math.min(
+    amountAfterGST,
+    Math.max(
+      0,
+      Discount_Type === "percentage"
+        ? (amountAfterGST * discountValue) / 100
+        : discountValue
+    )
+  ).toFixed(2)
+);
+
+const amountAfterManualDiscount = Number(
+  (amountAfterGST - actualDiscountAmount).toFixed(2)
+);
+
+
+/* =========================================
+   COUPON DISCOUNT
+========================================= */
+
+const couponDiscountValue = Number(
+  Coupon_Discount_Value || 0
+);
+
+// const normalizedCouponDiscountType = String(
+//   Coupon_Discount_Type || ""
+// ).toUpperCase();
+
+let actualCouponDiscountAmount = 0;
+
+if (Coupon_Id || Coupon_Code) {
+
+  if (
+    !Number.isFinite(couponDiscountValue) ||
+    couponDiscountValue < 0
+  ) {
+    await connection.rollback();
+
+    return res.status(400).json({
+      success: false,
+      message: "Invalid coupon discount value",
+    });
+  }
+
+  if (normalizedCouponDiscountType === "PERCENT") {
+
+    if (couponDiscountValue > 100) {
+      await connection.rollback();
+
+      return res.status(400).json({
+        success: false,
+        message: "Coupon percentage cannot exceed 100",
+      });
+    }
+
+    actualCouponDiscountAmount =
+      (amountAfterManualDiscount * couponDiscountValue) / 100;
+
+  } else if (normalizedCouponDiscountType === "FLAT") {
+
+    actualCouponDiscountAmount = couponDiscountValue;
+
+  } else {
+
+    await connection.rollback();
+
+    return res.status(400).json({
+      success: false,
+      message: "Invalid coupon type. Use FLAT or PERCENT",
+    });
+  }
+}
+
+actualCouponDiscountAmount = Number(
+  Math.min(
+    amountAfterManualDiscount,
+    Math.max(0, actualCouponDiscountAmount)
+  ).toFixed(2)
+);
+
+const amountAfterCoupon = Number(
+  (
+    amountAfterManualDiscount -
+    actualCouponDiscountAmount
+  ).toFixed(2)
+);
+
+
+/* =========================================
+   SERVICE CHARGE
+========================================= */
+
+const serviceChargeValue = Number(Service_Charge || 0);
+
+if (
+  !Number.isFinite(serviceChargeValue) ||
+  serviceChargeValue < 0
+) {
+  await connection.rollback();
+
+  return res.status(400).json({
+    success: false,
+    message: "Invalid service charge",
+  });
+}
+
+const normalizedServiceChargeType = String(
+  Service_Charge_Type || ""
+).toUpperCase();
+
+let actualServiceCharge = 0;
+
+if (
+  normalizedServiceChargeType === "PERCENTAGE" ||
+  normalizedServiceChargeType === "PERCENT"
+) {
+
+  if (serviceChargeValue > 100) {
+    await connection.rollback();
+
+    return res.status(400).json({
+      success: false,
+      message: "Service charge percentage cannot exceed 100",
+    });
+  }
+
+  actualServiceCharge =
+    (amountAfterCoupon * serviceChargeValue) / 100;
+
+} else {
+
+  // Flat service charge
+  actualServiceCharge = serviceChargeValue;
+}
+
+actualServiceCharge = Number(
+  actualServiceCharge.toFixed(2)
+);
+
+
+/* =========================================
+   FINAL AMOUNT
+========================================= */
+
+const calculatedFinalAmount = Number(
+  (
+    amountAfterCoupon +
+    actualServiceCharge
+  ).toFixed(2)
+);
+
+
 
     /* ---------------------------------------
      2⃣ CUSTOMER (OPTIONAL — SAFE)
@@ -2952,38 +3218,109 @@ const confirmOrderBillPaidAndInvoiceGenerated = async (req, res, next) => {
     /* ---------------------------------------
      3 Create Invoice (customer may be NULL)
     --------------------------------------- */
-    const [invoiceResult]=await connection.execute(
-      `INSERT INTO invoices
-      ( Order_Id, Invoice_Date, Financial_Year,
-       Customer_Name, Customer_Phone, Customer_Id,
-       Discount_Type, Discount, Service_Charge, Service_Charge_Type, 
-       Amount, Payment_Type, Coupon_Id,
+    // const [invoiceResult]=await connection.execute(
+    //   `INSERT INTO invoices
+    //   ( Order_Id, Invoice_Date, Financial_Year,
+    //    Customer_Name, Customer_Phone, Customer_Id,
+    //    Discount_Type, Discount, Service_Charge, Service_Charge_Type, 
+    //    Amount, Payment_Type, Coupon_Id,
+    // Coupon_Code,
+    // Coupon_Discount_Type,
+    // Coupon_Discount_Value)
+    //    VALUES ( ?, NOW(), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,?,?,?,?)`,
+    //   [
+        
+    //     Order_Id,
+    //     activeFY,
+    //     normalizedCustomerName,
+    //     Customer_Phone || null,
+    //     Customer_Id,
+    //     Discount_Type,
+    //     Discount || 0,
+    //     Service_Charge || 0,
+    //     Service_Charge_Type,
+    //     Final_Amount,
+    //     Payment_Type,
+    //     Coupon_Id ?? null,
+
+    // Coupon_Code ?? null,
+
+    // Coupon_Discount_Type ?? null,
+
+    // Coupon_Discount_Value
+    //   ]
+    // );
+
+/* =========================================
+   CREATE DINE-IN INVOICE
+========================================= */
+
+const [invoiceResult] = await connection.execute(
+  `INSERT INTO invoices
+  (
+    Order_Id,
+    Invoice_Date,
+    Financial_Year,
+    Customer_Name,
+    Customer_Phone,
+    Customer_Id,
+
+    Tax_Type,
+    Tax_Amount,
+
+    Discount_Type,
+    Discount,
+
+    Service_Charge,
+    Service_Charge_Type,
+
+    Amount,
+    Payment_Type,
+
+    Coupon_Id,
     Coupon_Code,
     Coupon_Discount_Type,
-    Coupon_Discount_Value)
-       VALUES ( ?, NOW(), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,?,?,?,?)`,
-      [
-        
-        Order_Id,
-        activeFY,
-        normalizedCustomerName,
-        Customer_Phone || null,
-        Customer_Id,
-        Discount_Type,
-        Discount || 0,
-        Service_Charge || 0,
-        Service_Charge_Type,
-        Final_Amount,
-        Payment_Type,
-        Coupon_Id ?? null,
-
-    Coupon_Code ?? null,
-
-    Coupon_Discount_Type ?? null,
-
     Coupon_Discount_Value
-      ]
-    );
+  )
+  VALUES (
+    ?, NOW(), ?, ?, ?, ?,
+    ?, ?,
+    ?, ?,
+    ?, ?,
+    ?, ?,
+    ?, ?, ?, ?
+  )`,
+  [
+    Order_Id,
+    activeFY,
+    normalizedCustomerName,
+    Customer_Phone || null,
+    Customer_Id,
+
+    invoiceTaxType,
+    taxAmount,
+
+    Discount_Type ?? "percentage",
+    discountValue,
+
+    actualServiceCharge,
+    normalizedServiceChargeType === "PERCENTAGE" ||
+    normalizedServiceChargeType === "PERCENT"
+      ? "percentage"
+      : "amount",
+
+    calculatedFinalAmount,
+    Payment_Type,
+
+    Coupon_Id ?? null,
+    Coupon_Code ?? null,
+    Coupon_Discount_Type ?? null,
+    couponDiscountValue,
+  ]
+);
+
+
+
     const Invoice_Id = invoiceResult.insertId;
     const InvoiceNum= "INV"+Invoice_Id.toString().padStart(5,"0");
     await connection.execute(`UPDATE invoices SET Invoice_Id = ? WHERE id = ?`,
@@ -2999,27 +3336,7 @@ const confirmOrderBillPaidAndInvoiceGenerated = async (req, res, next) => {
       [Order_Id]
     );
 
-    /* ---------------------------------------
-     ⃣ Free Tables
-    --------------------------------------- */
-  //   const [tableIds] = await connection.execute(
-  //     `SELECT Table_Id FROM order_tables WHERE Order_Id = ?`,
-  //     [Order_Id]
-  //   );
-  //   const tableNames = tableRows
-  // .map((row) => row.Table_Name)
-  // .filter(Boolean);
-
-
-  //   if (tableIds.length) {
-  //     await connection.query(
-  //       `UPDATE add_table
-  //        SET Status = 'available', Start_Time = NULL, End_Time = NOW()
-  //        WHERE Table_Id IN (?)`,
-  //       [tableIds.map((t) => t.Table_Id)]
-  //     );
-  //   }
-  
+    
 /* ---------------- FREE TABLES ---------------- */
 
 const [tableRows] = await connection.execute(
@@ -3123,11 +3440,50 @@ io.to("all_waiters").emit("table_ready_for_order", {
 });
 
 
+    // return res.status(200).json({
+    //   success: true,
+    //   message: "Invoice generated. Order completed.",
+    //   Invoice_Id,
+    // });
     return res.status(200).json({
-      success: true,
-      message: "Invoice generated. Order completed.",
-      Invoice_Id,
-    });
+  success: true,
+  message: "Invoice generated. Order completed.",
+
+  invoice: {
+    Invoice_Id: InvoiceNum,
+    Invoice_Number: InvoiceNum,
+
+    Order_Id,
+
+    Customer_Name: normalizedCustomerName,
+    Customer_Phone,
+
+    Service_Charge: actualServiceCharge,
+    Service_Charge_Type,
+
+    Sub_Total: subTotal,
+
+    Discount: discountValue,
+    Discount_Type: Discount_Type,
+
+    Final_Amount: calculatedFinalAmount,
+
+    Payment_Type,
+
+    Invoice_Date: new Date(),
+    Financial_Year: activeFY,
+
+    Order_Type: "dine-in",
+
+    Coupon_Id,
+    Coupon_Code,
+    Coupon_Discount_Type,
+    Coupon_Discount_Value: couponDiscountValue,
+
+    Tax_Type: invoiceTaxType,
+    Tax_Amount: taxAmount,
+  },
+});
   } catch (err) {
     if (connection) await connection.rollback();
     console.error("❌ Confirm Bill Error:", err);
@@ -3206,6 +3562,7 @@ const stockDate = new Date()
       Customer_Phone,
       Discount_Type,
       Discount,
+      Delivery_Charges,
       Payment_Type,
       Coupon_Id,
       Coupon_Code,
@@ -3230,26 +3587,62 @@ const stockDate = new Date()
       });
     }
 
+    // const subTotal = Number(Sub_Total);
+    // const finalAmount = Number(Final_Amount);
+    // const discountValue = Number(Discount || 0);
+    // const couponDiscountValue= Number(Coupon_Discount_Value || 0);
+
+    // if (Number.isNaN(subTotal) || Number.isNaN(finalAmount)) {
+    //   return res.status(400).json({ message: "Invalid amount values." });
+    // }
+
+    // if (finalAmount > subTotal) {
+    //   return res.status(400).json({
+    //     message: "Final amount cannot be greater than subtotal.",
+    //   });
+    // }
+
+    // if (finalAmount < 0) {
+    //   return res.status(400).json({
+    //     message: "Final amount cannot be negative.",
+    //   });
+    // }
     const subTotal = Number(Sub_Total);
-    const finalAmount = Number(Final_Amount);
-    const discountValue = Number(Discount || 0);
-    const couponDiscountValue= Number(Coupon_Discount_Value || 0);
+const finalAmount = Number(Final_Amount);
+const discountValue = Number(Discount || 0);
+const couponDiscountValue = Number(Coupon_Discount_Value || 0);
+const deliveryCharges = Number(Delivery_Charges || 0);
 
-    if (Number.isNaN(subTotal) || Number.isNaN(finalAmount)) {
-      return res.status(400).json({ message: "Invalid amount values." });
-    }
+if (
+  !Number.isFinite(subTotal) ||
+  !Number.isFinite(finalAmount) ||
+  !Number.isFinite(deliveryCharges) ||
+  !Number.isFinite(discountValue) ||
+  !Number.isFinite(couponDiscountValue)
+) {
+  return res.status(400).json({
+    message: "Invalid amount values.",
+  });
+}
 
-    if (finalAmount > subTotal) {
-      return res.status(400).json({
-        message: "Final amount cannot be greater than subtotal.",
-      });
-    }
+if (subTotal < 0 || deliveryCharges < 0) {
+  return res.status(400).json({
+    message: "Subtotal and delivery charges cannot be negative.",
+  });
+}
 
-    if (finalAmount < 0) {
-      return res.status(400).json({
-        message: "Final amount cannot be negative.",
-      });
-    }
+// Final amount cannot exceed subtotal + delivery charges.
+// if (finalAmount > subTotal + deliveryCharges) {
+//   return res.status(400).json({
+//     message: "Final amount cannot exceed subtotal plus delivery charges.",
+//   });
+// }
+
+if (finalAmount < 0) {
+  return res.status(400).json({
+    message: "Final amount cannot be negative.",
+  });
+}
 
     if (Discount_Type === "percentage" && discountValue > 100) {
       return res.status(400).json({
@@ -3267,6 +3660,25 @@ const stockDate = new Date()
     // ---------------- DB TRANSACTION ----------------
     connection = await db.getConnection();
     await connection.beginTransaction();
+    // Get active tax type for this takeaway invoice
+const [activeTaxRows] = await connection.execute(
+  `SELECT tax_type
+   FROM tax_settings
+   WHERE is_active = 1
+   LIMIT 1`
+);
+
+const invoiceTaxType = activeTaxRows.length
+  ? activeTaxRows[0].tax_type
+  : null;
+
+  const taxMatch = String(invoiceTaxType || "").match(/^GST(\d+(?:\.\d+)?)$/);
+  const taxRate = taxMatch ? Number(taxMatch[1]) : 0;
+
+// Add this BEFORE: if (Coupon_Code || Coupon_Id)
+const normalizedCouponDiscountType = String(
+  Coupon_Discount_Type || ""
+).toUpperCase();
 
       if (Coupon_Code || Coupon_Id) {
 
@@ -3314,16 +3726,27 @@ const stockDate = new Date()
   }
 
   // type validation
+  // if (
+  //   dbCoupon.discount_type !==
+  //   Coupon_Discount_Type
+  // ) {
+  //    await connection.rollback()
+  //   return res.status(400).json({
+  //     success: false,
+  //     message: "Coupon type mismatch"
+  //   });
+  // }
   if (
-    dbCoupon.discount_type !==
-    Coupon_Discount_Type
-  ) {
-     await connection.rollback()
-    return res.status(400).json({
-      success: false,
-      message: "Coupon type mismatch"
-    });
-  }
+  String(dbCoupon.discount_type).toUpperCase() !==
+  normalizedCouponDiscountType
+) {
+  await connection.rollback();
+
+  return res.status(400).json({
+    success: false,
+    message: "Coupon type mismatch"
+  });
+}
 
   // value validation
   if (
@@ -3337,6 +3760,89 @@ const stockDate = new Date()
     });
   }
 }
+if (
+  normalizedCouponDiscountType === "PERCENT" &&
+  couponDiscountValue > 100
+) {
+  await connection.rollback();
+
+  return res.status(400).json({
+    success: false,
+    message: "Coupon percentage cannot exceed 100."
+  });
+}
+// ---------------- DISCOUNT CALCULATION ----------------
+
+
+// ---------------- GST ON FULL SUBTOTAL ----------------
+
+const taxAmount = Number(
+  ((subTotal * taxRate) / 100).toFixed(2)
+);
+
+const amountAfterGST = Number(
+  (subTotal + taxAmount).toFixed(2)
+);
+
+// ---------------- MANUAL DISCOUNT ----------------
+
+const actualDiscountAmount = Number(
+  Math.min(
+    amountAfterGST,
+    Math.max(
+      0,
+      Discount_Type === "percentage"
+        ? (amountAfterGST * discountValue) / 100
+        : discountValue
+    )
+  ).toFixed(2)
+);
+
+const amountAfterManualDiscount = Number(
+  (amountAfterGST - actualDiscountAmount).toFixed(2)
+);
+
+// ---------------- COUPON DISCOUNT ----------------
+
+let actualCouponDiscountAmount = 0;
+
+if (Coupon_Id || Coupon_Code) {
+  if (normalizedCouponDiscountType === "PERCENT") {
+    actualCouponDiscountAmount =
+      (amountAfterManualDiscount * couponDiscountValue) / 100;
+  } else if (normalizedCouponDiscountType === "FLAT") {
+    actualCouponDiscountAmount = couponDiscountValue;
+  } else {
+    await connection.rollback();
+
+    return res.status(400).json({
+      success: false,
+      message: "Invalid coupon type. Use FLAT or PERCENT."
+    });
+  }
+}
+
+actualCouponDiscountAmount = Number(
+  Math.min(
+    amountAfterManualDiscount,
+    Math.max(0, actualCouponDiscountAmount)
+  ).toFixed(2)
+);
+
+// ---------------- FINAL AMOUNT ----------------
+
+const calculatedFinalAmount = Number(
+  (
+    amountAfterManualDiscount -
+    actualCouponDiscountAmount +
+    deliveryCharges
+  ).toFixed(2)
+);
+
+
+
+
+
 
     // ---------------- CUSTOMER (OPTIONAL) ----------------
     let Customer_Id = null;
@@ -3370,29 +3876,22 @@ const stockDate = new Date()
     }
 
     // ---------------- ORDER ----------------
-    // const Takeaway_Order_Id = await generateNextId(
-    //   connection,
-    //   "TKODR",
-    //   "Takeaway_Order_Id",
-    //   "orders_takeaway"
-    // );
-
-    // await connection.execute(
-    //   `INSERT INTO orders_takeaway
-    //    (Takeaway_Order_Id, User_Id, Customer_Id, Status, Sub_Total, Amount, Payment_Status,Delivery_Status)
-    //    VALUES (?, ?, ?, 'completed', ?, ?, 'completed','pending')`,
-    //   [Takeaway_Order_Id, userId, Customer_Id, subTotal, finalAmount]
-    // );
 
         
           //Takeaway_Order_Id = await generateNextId(connection, "TKODR", "Takeaway_Order_Id", "orders_takeaway");
 
-         const[takeawayResult]= await connection.execute(
-            `INSERT INTO orders_takeaway
-             ( User_Id, Customer_Id, Status, Sub_Total, Amount, Payment_Status,Delivery_Status)
-             VALUES ( ?, ?, 'completed', ?, ?, 'completed','pending')`,
-            [ userId, Customer_Id, subTotal, finalAmount]
-          );
+        //  const[takeawayResult]= await connection.execute(
+        //     `INSERT INTO orders_takeaway
+        //      ( User_Id, Customer_Id, Status, Sub_Total, Amount, Payment_Status,Delivery_Status)
+        //      VALUES ( ?, ?, 'completed', ?, ?, 'completed','pending')`,
+        //     [ userId, Customer_Id, subTotal, finalAmount]
+        //   );
+        const [takeawayResult] = await connection.execute(
+  `INSERT INTO orders_takeaway
+   (User_Id, Customer_Id, Status, Sub_Total, Amount, Payment_Status, Delivery_Status)
+   VALUES (?, ?, 'completed', ?, ?, 'completed', 'pending')`,
+  [userId, Customer_Id, subTotal, calculatedFinalAmount]
+);
           const takeawayNum=takeawayResult.insertId
           const Takeaway_Order_Id="TKODR" + takeawayNum.toString().padStart(5,"0")
             await connection.execute(
@@ -3405,20 +3904,7 @@ const stockDate = new Date()
 
 
     // ---------------- KOT ----------------
-    // const KOT_Id = await generateNextId(
-    //   connection,
-    //   "KOT",
-    //   "KOT_Id",
-    //   "kitchen_orders"
-    // );
-
-    // await connection.execute(
-    //   `INSERT INTO kitchen_orders (KOT_Id, Order_Id, Status)
-    //    VALUES (?, ?, 'ready')`,
-    //   [KOT_Id, Takeaway_Order_Id]
-    // );
-     
-          //KOT_Id = await generateNextId(connection, "KOT", "KOT_Id", "kitchen_orders");
+ 
 
          const [kotResult]= await connection.execute(
             `INSERT INTO kitchen_orders ( Order_Id, Status)
@@ -3444,10 +3930,25 @@ const stockDate = new Date()
       if (!item.Item_Quantity || item.Item_Quantity <= 0) {
         throw new Error(`Invalid quantity for item: ${item.Item_Name}`);
       }
+      // const [itemRow] = await connection.execute(
+      //   `SELECT Item_Id FROM add_food_item WHERE Item_Name = ? LIMIT 1`,
+      //   [item.Item_Name]
+      // );
       const [itemRow] = await connection.execute(
-        `SELECT Item_Id FROM add_food_item WHERE Item_Name = ? LIMIT 1`,
-        [item.Item_Name]
-      );
+  `
+  SELECT
+    afi.Item_Id,
+    afi.Tax_Type AS Item_Tax_Type,
+    fp.Tax_Type AS Price_Tax_Type
+  FROM add_food_item afi
+  LEFT JOIN food_item_price fp
+    ON fp.Item_Id = afi.Item_Id
+    AND fp.Order_Type = 'TAKEAWAY'
+  WHERE afi.Item_Name = ?
+  LIMIT 1
+  `,
+  [item.Item_Name]
+);
       if (!itemRow.length) {
        throw new Error(`Item not found: ${item.Item_Name}`);
         }
@@ -3457,44 +3958,12 @@ const stockDate = new Date()
       // }
 
       const Item_Id = itemRow[0].Item_Id;
+      item.Tax_Type =
+  itemRow[0].Price_Tax_Type ||
+  itemRow[0].Item_Tax_Type ||
+  "None";
 
-      // const Order_Item_Id = await generateNextId(
-      //   connection,
-      //   "TKODRITM",
-      //   "Takeaway_Order_Item_Id",
-      //   "order_takeaway_items"
-      // );
-
-      // await connection.execute(
-      //   `INSERT INTO order_takeaway_items
-      //    (Takeaway_Order_Item_Id, Takeaway_Order_Id, Item_Id, Quantity, Price, Amount)
-      //    VALUES (?, ?, ?, ?, ?, ?)`,
-      //   [
-      //     Order_Item_Id,
-      //     Takeaway_Order_Id,
-      //     Item_Id,
-      //     item.Item_Quantity,
-      //     item.Item_Price,
-      //     item.Amount,
-      //   ]
-      // );
-        // let Order_Item_Id;
-        // for (let i = 0; i < 3; i++) {
-        //   try {
-        //     //Order_Item_Id = await generateNextId(connection, "TKODRITM", "Takeaway_Order_Item_Id", "order_takeaway_items");
-
-        //     await connection.execute(
-        //       `INSERT INTO order_takeaway_items
-        //        (Takeaway_Order_Item_Id, Takeaway_Order_Id, Item_Id, Quantity, Price, Amount)
-        //        VALUES (?, ?, ?, ?, ?, ?)`,
-        //       [Order_Item_Id, Takeaway_Order_Id, Item_Id, item.Item_Quantity, item.Item_Price, item.Amount]
-        //     );
-        //     break;
-        //   } catch (err) {
-        //     if (err.code === "ER_DUP_ENTRY" && i < 2) continue;
-        //     throw err;
-        //   }
-        // }
+   
         // ✅ INSERT FIRST
 const [orderItemRes] = await connection.execute(
   `INSERT INTO order_takeaway_items
@@ -3521,43 +3990,7 @@ await connection.execute(
    WHERE id = ?`,
   [Order_Item_Id, orderItemId]
 );
-      // const KOT_Item_Id = await generateNextId(
-      //   connection,
-      //   "KOTITM",
-      //   "KOT_Item_Id",
-      //   "kitchen_order_items"
-      // );
-
-      // await connection.execute(
-      //   `INSERT INTO kitchen_order_items
-      //    (KOT_Item_Id, KOT_Id, Item_Id, Item_Name, Quantity, Item_Status)
-      //    VALUES (?, ?, ?, ?, ?, 'ready')`,
-      //   [
-      //     KOT_Item_Id,
-      //     KOT_Id,
-      //     Item_Id,
-      //     item.Item_Name,
-      //     item.Item_Quantity,
-      //   ]
-      // );
-
-        //   let KOT_Item_Id;
-        // for (let i = 0; i < 3; i++) {
-        //   try {
-        //     KOT_Item_Id = await generateNextId(connection, "KOTITM", "KOT_Item_Id", "kitchen_order_items");
-
-        //     await connection.execute(
-        //       `INSERT INTO kitchen_order_items
-        //        (KOT_Item_Id, KOT_Id, Item_Id, Item_Name, Quantity, Item_Status)
-        //        VALUES (?, ?, ?, ?, ?, 'ready')`,
-        //       [KOT_Item_Id, KOT_Id, Item_Id, item.Item_Name, item.Item_Quantity]
-        //     );
-        //     break;
-        //   } catch (err) {
-        //     if (err.code === "ER_DUP_ENTRY" && i < 2) continue;
-        //     throw err;
-        //   }
-        // }
+     
         // ✅ INSERT FIRST
 const [kotRes] = await connection.execute(
   `INSERT INTO kitchen_order_items
@@ -3578,69 +4011,7 @@ await connection.execute(
    // Ensure today's stock row exists
 /* ================= DAILY STOCK UPDATE ================= */
 
-// 1️⃣ Ensure today's stock row exists
-// await connection.execute(
-//   `
-//   INSERT IGNORE INTO daily_food_stock
-//     (Item_Id, Stock_Date, Opening_Quantity, Added_Quantity, Sold_Quantity, Closing_Quantity)
-//   VALUES (?, ?, 0, 0, 0, 0)
-//   `,
-//   [Item_Id, stockDate]
-// );
 
-// // 2️⃣ Lock today's stock row
-// const [[stock]] = await connection.execute(
-//   `
-//   SELECT id
-//   FROM daily_food_stock
-//   WHERE Item_Id = ?
-//     AND Stock_Date = ?
-//   FOR UPDATE
-//   `,
-//   [Item_Id, stockDate]
-// );
-
-// if (!stock) {
-//   await connection.rollback();
-//   return res.status(400).json({
-//     success: false,
-//     message: `Stock row missing for item ${item.Item_Name}`,
-//   });
-// }
-
-// // 3️⃣ Reduce stock (sale)
-// await connection.execute(
-//   `
-//   UPDATE daily_food_stock
-//   SET
-//     Sold_Quantity = Sold_Quantity + ?,
-//     Closing_Quantity = Closing_Quantity - ?
-//   WHERE id = ?
-//   `,
-//   [
-//     item.Item_Quantity,
-//     item.Item_Quantity,
-//     stock.id,
-//   ]
-// );
-
-// /* ================= STOCK HISTORY (SALE) ================= */
-
-// await connection.execute(
-//   `
-//   INSERT INTO food_stock_movements
-//     (Item_Id,  Stock_Date, Movement_Type, Quantity, Ref_Id, User_Id)
-//   VALUES (?,  ?, 'TAKEAWAY', ?, ?, ?)
-//   `,
-//   [
-//     Item_Id,
-    
-//     stockDate,
-//     item.Item_Quantity,
-//     Takeaway_Order_Id,
-//     userId,
-//   ]
-// );
 await connection.execute(
         `
         INSERT INTO daily_food_stock
@@ -3691,45 +4062,7 @@ await connection.execute(
     }
 
     // ---------------- INVOICE ----------------
-    // const Invoice_Id = await generateNextId(
-    //   connection,
-    //   "TKINV",
-    //   "Invoice_Id",
-    //   "takeaway_invoices"
-    // );
-
-    // const [fy] = await connection.execute(
-    //   `SELECT Financial_Year
-    //    FROM financial_year
-    //    WHERE Current_Financial_Year = 1
-    //    LIMIT 1`
-    // );
-
-    // if (!fy.length) {
-    //   await connection.rollback();
-    //   return res.status(400).json({ message: "No active financial year found." });
-    // }
-
-    // const activeFY = fy[0].Financial_Year;
-
-    // await connection.execute(
-    //   `INSERT INTO takeaway_invoices
-    //    (Invoice_Id, Takeaway_Order_Id, Invoice_Date, Financial_Year, Amount,
-    //     Customer_Name, Customer_Phone, Customer_Id, Discount_Type, Discount, Payment_Type)
-    //    VALUES (?, ?, NOW(), ?, ?, ?, ?, ?, ?, ?, ?)`,
-    //   [
-    //     Invoice_Id,
-    //     Takeaway_Order_Id,
-    //     activeFY,
-    //     finalAmount,                // ✅ TRUST FRONTEND FINAL AMOUNT
-    //     normalizedCustomerName,
-    //     Customer_Phone || null,
-    //     Customer_Id,
-    //     Discount_Type ?? "percentage",
-    //     discountValue,
-    //     Payment_Type ?? "Cash",
-    //   ]
-    // );
+  
     const [fy] = await connection.execute(
   `SELECT Financial_Year
    FROM financial_year
@@ -3746,54 +4079,48 @@ const activeFY = fy[0].Financial_Year;
 
 
 //  INSERT FIRST
+
 const [invoiceRes] = await connection.execute(
-  `INSERT INTO takeaway_invoices
-   (
-    Takeaway_Order_Id,
-    Invoice_Date,
-    Financial_Year,
-    Amount,
-    Customer_Name,
-    Customer_Phone,
-    Customer_Id,
-    Discount_Type,
-    Discount,
-    Payment_Type,
-    Coupon_Id,
-    Coupon_Code,
-    Coupon_Discount_Type,
-    Coupon_Discount_Value
-   )
-   VALUES (?, NOW(), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-  [
-    Takeaway_Order_Id,
-
-    activeFY,
-
-    finalAmount,
-
-    normalizedCustomerName,
-
-    Customer_Phone || null,
-
-    Customer_Id,
-
-    Discount_Type ?? "percentage",
-
-    discountValue, // Discount
-
-    Payment_Type ?? "Cash",
-
-    Coupon_Id ?? null,
-
-    Coupon_Code ?? null,
-
-    Coupon_Discount_Type ?? null,
-
-    couponDiscountValue
-  ]
+ `INSERT INTO takeaway_invoices
+(
+  Takeaway_Order_Id,
+  Invoice_Date,
+  Financial_Year,
+  Amount,
+  Customer_Name,
+  Customer_Phone,
+  Customer_Id,
+  Discount_Type,
+  Discount,
+  Delivery_Charges,
+  Payment_Type,
+  Coupon_Id,
+  Coupon_Code,
+  Coupon_Discount_Type,
+  Coupon_Discount_Value,
+  Tax_Type,
+  Tax_Amount
+)
+VALUES (?, NOW(), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+[
+  Takeaway_Order_Id,
+  activeFY,
+  calculatedFinalAmount,
+  normalizedCustomerName,
+  Customer_Phone || null,
+  Customer_Id,
+  Discount_Type ?? "percentage",
+  discountValue,
+  deliveryCharges,
+  Payment_Type ?? "Cash",
+  Coupon_Id ?? null,
+  Coupon_Code ?? null,
+  Coupon_Discount_Type ?? null,
+  couponDiscountValue,
+  invoiceTaxType,
+  taxAmount,
+]
 );
-
 
 // ✅ generate ID
 const invoiceNum = invoiceRes.insertId;
@@ -3834,17 +4161,21 @@ console.log(
         Takeaway_Order_Id,
         Customer_Name: normalizedCustomerName,
         Customer_Phone,
+        Delivery_Charges: deliveryCharges,
         Sub_Total: subTotal,
         Discount: discountValue,
         Discount_Type,
-        Final_Amount: finalAmount,
+        Final_Amount: calculatedFinalAmount,
+        //Final_Amount: finalAmount,
         Payment_Type,
         Invoice_Date: new Date(),
         Financial_Year: activeFY,
         Order_Type: "takeaway",
         Coupon_Code,
         Coupon_Discount_Type,
-        Coupon_Discount_Value:couponDiscountValue
+        Coupon_Discount_Value:couponDiscountValue,
+        Tax_Type: invoiceTaxType,
+        Tax_Amount: taxAmount,
       },
       items,
     });
@@ -3855,29 +4186,7 @@ console.log(
     console.error("❌ Error:", err);
     next(err);
   } 
-// catch (err) {
-//   if (connection) await connection.rollback();
 
-//   // ❌ Ignore retry errors silently
-//   if (
-//     err.code === "ER_LOCK_DEADLOCK" ||
-//     err.code === "ER_DUP_ENTRY"
-//   ) {
-//     return res.status(200).json({
-//       success: true,
-//       message: "Order processed successfully",
-//     });
-//   }
-
-//   // ✅ Log real errors (stderr)
-//   console.error("❌ Final Error:", err);
-
-//   // ✅ Still return success (your requirement)
-//   return res.status(200).json({
-//     success: true,
-//     message: "Processing... please wait",
-//   });
-// }
   
   finally {
     if (connection) connection.release();
@@ -3985,6 +4294,8 @@ const getAllInvoicesAndOrdersEachDay = async (req, res, next) => {
     Coupon_Code,
     Coupon_Discount_Type,
     Coupon_Discount_Value,
+  Tax_Type,
+Tax_Amount,
     created_at AS sort_time,
     Invoice_Date,
     'dine' AS orderType
@@ -4009,6 +4320,8 @@ UNION ALL
      NULL AS Coupon_Code,
      NULL AS Coupon_Discount_Type,
     0.00 AS Coupon_Discount_Value,
+   NULL AS Tax_Type,
+NULL AS Tax_Amount,
     inv.Pre_Book_Invoice_Date AS sort_time,
     inv.Pre_Book_Invoice_Date AS Invoice_Date,
     'pre-book' AS orderType
@@ -4038,13 +4351,17 @@ LIMIT ? OFFSET ?
           Customer_Phone,
           Amount,
           NULL AS Service_Charge,
+          Delivery_Charges,
           Discount,
           Discount_Type,
           Coupon_Code,
           Coupon_Discount_Type,
           Coupon_Discount_Value,
+          Tax_Type,
+          Tax_Amount,
           created_at AS sort_time,
           Invoice_Date,
+          
           'takeaway' AS orderType
         FROM takeaway_invoices
         WHERE created_at >= ? AND created_at <= ?
@@ -4059,11 +4376,14 @@ LIMIT ? OFFSET ?
           c.Customer_Phone,
           inv.Amount,
           inv.Service_Charge,
+           0.00 AS Delivery_Charges,
           inv.Discount,
           inv.Discount_Type,
             NULL AS Coupon_Code,
             NULL AS Coupon_Discount_Type,
            0.00 AS Coupon_Discount_Value,
+           NULL AS Tax_Type,
+           NULL AS Tax_Amount,
           inv.Pre_Book_Invoice_Date AS sort_time,
           inv.Pre_Book_Invoice_Date AS Invoice_Date,
           'pre-book' AS orderType
@@ -4111,96 +4431,7 @@ const preBookOrderIds = [
   )
 ];
     /* ================= ORDERS ================= */
-//     const [orders] = dineOrderIds.length
-//       ? await connection.query(
-//           `SELECT * FROM orders WHERE Order_Id IN (?)`,
-//           [dineOrderIds]
-//         )
-//       : [[]];
 
-//     const [ordersTakeaway] = sideOrderIds.length
-//       ? await connection.query(
-//           `SELECT * FROM orders_takeaway WHERE Takeaway_Order_Id IN (?)`,
-//           [sideOrderIds]
-//         )
-//       : [[]];
-
-//     const [preBookOrders] = sideOrderIds.length
-//       ? await connection.query(
-//           `SELECT * FROM pre_booked_orders WHERE Pre_Booked_Order_Id IN (?)`,
-//           [sideOrderIds]
-//         )
-//       : [[]];
-
-// const [preBookTables] = sideOrderIds.length
-//   ? await connection.query(
-//       `
-//       SELECT
-//         pbot.Pre_Booked_Order_Id,
-//         t.Table_Id,
-//         t.Table_Name
-//       FROM pre_booked_order_tables pbot
-//       JOIN add_table t ON t.Table_Id = pbot.Table_Id
-//       WHERE pbot.Pre_Booked_Order_Id IN (?)
-//       `,
-//       [sideOrderIds]
-//     )
-//   : [[]];
-
-   
-//     const [items] = dineOrderIds.length
-//       ? await connection.query(
-//           `
-//           SELECT
-//             oi.Order_Id,
-//             oi.Quantity,
-//             oi.Price,
-//             oi.Amount,
-//             f.Item_Name,
-//             f.Item_Category
-//           FROM order_items oi
-//           JOIN add_food_item f ON f.Item_Id = oi.Item_Id
-//           WHERE oi.Order_Id IN (?)
-//           `,
-//           [dineOrderIds]
-//         )
-//       : [[]];
-
-//     const [takeawayItems] = sideOrderIds.length
-//       ? await connection.query(
-//           `
-//           SELECT
-//             oi.Takeaway_Order_Id,
-//             oi.Quantity,
-//             oi.Price,
-//             oi.Amount,
-//             f.Item_Name,
-//             f.Item_Category
-//           FROM order_takeaway_items oi
-//           JOIN add_food_item f ON f.Item_Id = oi.Item_Id
-//           WHERE oi.Takeaway_Order_Id IN (?)
-//           `,
-//           [sideOrderIds]
-//         )
-//       : [[]];
-
-//     const [preBookItems] = sideOrderIds.length
-//       ? await connection.query(
-//           `
-//           SELECT
-//             oi.Pre_Booked_Order_Id,
-//             oi.Item_Name,
-//             oi.Quantity,
-//             oi.Price,
-//             oi.Amount,
-//             f.Item_Category
-//           FROM pre_booked_order_items oi
-//           JOIN add_food_item f ON f.Item_Id = oi.Item_Id
-//           WHERE oi.Pre_Booked_Order_Id IN (?)
-//           `,
-//           [sideOrderIds]
-//         )
-//       : [[]];
 
 const [
   [orders],
@@ -4333,70 +4564,6 @@ const [
     : [[]]
 ]);
 
-//    const [
-//       [orders],
-//       [ordersTakeaway],
-//       [preBookOrders],
-//       [preBookTables],
-//       [items],
-//       [takeawayItems],
-//       [preBookItems],
-//       [tables]
-//     ] = await Promise.all([
-//       dineOrderIds.length ? connection.query(`SELECT * FROM orders WHERE Order_Id IN (?)`,
-//          [dineOrderIds]) : [[]],
-//       sideOrderIds.length ? connection.query(`SELECT * FROM orders_takeaway WHERE Takeaway_Order_Id IN (?)`, [sideOrderIds]) : [[]],
-//       sideOrderIds.length ? connection.query(`SELECT * FROM pre_booked_orders WHERE Pre_Booked_Order_Id IN (?)`, [sideOrderIds]) : [[]],
-//       sideOrderIds.length ? connection.query(`
-//         SELECT pbot.Pre_Booked_Order_Id, t.Table_Name
-//         FROM pre_booked_order_tables pbot
-//         JOIN add_table t ON t.Table_Id = pbot.Table_Id
-//         WHERE pbot.Pre_Booked_Order_Id IN (?)`, [sideOrderIds]) : [[]],
-//       dineOrderIds.length ? connection.query(`
-//         SELECT 
-//   oi.Order_Id,
-//   oi.Quantity,
-//   oi.Amount,
-//   oi.Price,
-//   f.Item_Name
-// FROM order_items oi
-// JOIN add_food_item f ON f.Item_Id = oi.Item_Id
-// WHERE oi.Order_Id IN (?)`, [dineOrderIds]) : [[]],
-//       sideOrderIds.length ? connection.query(`
-//       SELECT 
-//   oi.Takeaway_Order_Id,
-//   oi.Quantity,
-//   oi.Amount,
-//   oi.Price,
-//   f.Item_Name
-// FROM order_takeaway_items oi
-// JOIN add_food_item f ON f.Item_Id = oi.Item_Id
-// WHERE oi.Takeaway_Order_Id IN (?)`, [sideOrderIds]) : [[]],
-//       sideOrderIds.length ? connection.query(`
-//  SELECT 
-//   oi.Pre_Booked_Order_Id,
-//   oi.Quantity,
-//   oi.Amount,
-//   oi.Price,
-//   f.Item_Name
-// FROM pre_booked_order_items oi
-// JOIN add_food_item f ON f.Item_Id = oi.Item_Id
-// WHERE oi.Pre_Booked_Order_Id IN (?)`, [sideOrderIds]) : [[]],
-// dineOrderIds.length
-//       ? await connection.query(
-//           `
-//           SELECT
-//             ot.Order_Id,
-//             t.Table_Id,
-//             t.Table_Name
-//           FROM order_tables ot
-//           JOIN add_table t ON t.Table_Id = ot.Table_Id
-//           WHERE ot.Order_Id IN (?)
-//           `,
-//           [dineOrderIds]
-//         )
-//       : [[]],
-//     ]);
 
     /* ================= TABLES (DINE) ================= */
  ;
@@ -4467,68 +4634,7 @@ SELECT COUNT(*) AS total FROM (
 
     /* ================= FINAL MERGE ================= */
 
-/* ================= FINAL MERGE ================= */
-// const finalData = await Promise.all(
-//   pagedInvoices.map(async (inv) => {
 
-//     let orderItems = [];
-//     let orderTables = [];
-//     let orderType = inv.orderType;
-
-//     if (inv.orderType === "dine") {
-//       orderItems = items.filter(i => i.Order_Id === inv.Order_Id);
-//       orderTables = tables.filter(t => t.Order_Id === inv.Order_Id);
-//     }
-
-//     else if (inv.orderType === "takeaway") {
-//       orderItems = takeawayItems.filter(
-//         i => i.Takeaway_Order_Id === inv.Order_Id
-//       );
-//     }
-
-//     else { // pre-book
-//       orderItems = preBookItems.filter(
-//         i => i.Pre_Booked_Order_Id === inv.Order_Id
-//       );
-
-//       const pbTables = preBookTables.filter(
-//         t => t.Pre_Booked_Order_Id === inv.Order_Id
-//       );
-
-//       orderTables = pbTables;
-
-//       // If pre-book has tables → treat as dine
-//       orderType = pbTables.length > 0 ? "dine" : "takeaway";
-//     }
-
-//     /* ================= KOT ELIGIBILITY ================= */
-//     const kotResult = await checkDineInItemsElligibleForKOTPrint(
-//       orderItems.map(i => ({
-//         Item_Name: i.Item_Name,
-//         Item_Quantity: i.Quantity || 1
-//       }))
-//     );
-
-//     return {
-//       invoice: inv,
-//       order:
-//         inv.orderType === "dine"
-//           ? orders.find(o => o.Order_Id === inv.Order_Id) || null
-//           : inv.orderType === "takeaway"
-//           ? ordersTakeaway.find(o => o.Takeaway_Order_Id === inv.Order_Id) || null
-//           : preBookOrders.find(o => o.Pre_Booked_Order_Id === inv.Order_Id) || null,
-
-//       items: orderItems,
-//       tables: orderTables,
-
-//       // 🔥 THIS IS THE IMPORTANT PART
-//       kitchens: kotResult.success ? kotResult.elligibleItems : {},
-
-//       orderType,
-//       originalOrderType: inv.orderType,
-//     };
-//   })
-// );
 const finalData = await Promise.all(
   pagedInvoices.map(async (inv) => {
 
@@ -4562,46 +4668,89 @@ const finalData = await Promise.all(
 
     // let serviceChargeAmount = 0;
     // let discountAmount = 0;                                                                                                                                                                                                                                                                                                                                
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                      const subTotal = orderItems.reduce(
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                        (sum, item) => sum + Number(item.Amount || 0),
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                        0
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                      );
+const subTotal = orderItems.reduce(
+(sum, item) => sum + Number(item.Amount || 0),0)
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                        
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                      
 
+// let serviceChargeAmount = 0;
+// let couponDiscountAmount=0
+// let discountAmount = 0;
+
+// if (inv.Service_Charge_Type === "percentage") {
+// serviceChargeAmount = (subTotal * Number(inv.Service_Charge || 0)) / 100;
+// } else {
+// serviceChargeAmount = Number(inv.Service_Charge || 0);
+// }
+
+// if (inv.Discount_Type === "percentage") {
+// discountAmount = (subTotal * Number(inv.Discount || 0)) / 100;
+// } else {
+// discountAmount = Number(inv.Discount || 0);
+// }
+// if (inv.Coupon_Discount_Type === "PERCENT") {
+// couponDiscountAmount = (subTotal * Number(inv.Coupon_Discount_Value || 0)) / 100;
+// } else {
+// couponDiscountAmount = Number(inv.Coupon_Discount_Value || 0);
+// }
 let serviceChargeAmount = 0;
-let couponDiscountAmount=0
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                      let discountAmount = 0;
+let couponDiscountAmount = 0;
+let discountAmount = 0;
 
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                      if (inv.Service_Charge_Type === "percentage") {
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                        serviceChargeAmount = (subTotal * Number(inv.Service_Charge || 0)) / 100;
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                      } else {
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                        serviceChargeAmount = Number(inv.Service_Charge || 0);
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                      }
+// GST amount saved in invoice
+const taxAmount = Number(inv.Tax_Amount || 0);
 
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                      if (inv.Discount_Type === "percentage") {
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                        discountAmount = (subTotal * Number(inv.Discount || 0)) / 100;
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                      } else {
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                        discountAmount = Number(inv.Discount || 0);
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                      }
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                      if (inv.Coupon_Discount_Type === "PERCENT") {
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                        couponDiscountAmount = (subTotal * Number(inv.Coupon_Discount_Value || 0)) / 100;
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                      } else {
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                        couponDiscountAmount = Number(inv.Coupon_Discount_Value || 0);
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                      }
+// Subtotal + GST
+const amountAfterGST = Number(
+  (subTotal + taxAmount).toFixed(2)
+);
 
-    // const subTotal = Number(inv.Amount || 0);
+// Service charge (keeping your existing calculation)
+if (inv.Service_Charge_Type === "percentage") {
+  serviceChargeAmount =
+    (subTotal * Number(inv.Service_Charge || 0)) / 100;
+} else {
+  serviceChargeAmount = Number(inv.Service_Charge || 0);
+}
 
-    // if (inv.Service_Charge_Type === "percentage") {
-    //   serviceChargeAmount = (subTotal * Number(inv.Service_Charge || 0)) / 100;
-    // } else {
-    //   serviceChargeAmount = Number(inv.Service_Charge || 0);
-    // }
+// 1. Manual discount AFTER GST
+if (inv.Discount_Type === "percentage") {
+  discountAmount =
+    (amountAfterGST * Number(inv.Discount || 0)) / 100;
+} else {
+  discountAmount = Number(inv.Discount || 0);
+}
 
-    // if (inv.Discount_Type === "percentage") {
-    //   discountAmount = (subTotal * Number(inv.Discount || 0)) / 100;
-    // } else {
-    //   discountAmount = Number(inv.Discount || 0);
-    // }
+discountAmount = Number(
+  Math.min(
+    amountAfterGST,
+    Math.max(0, discountAmount)
+  ).toFixed(2)
+);
 
+// 2. Remaining amount after manual discount
+const amountAfterManualDiscount = Number(
+  (amountAfterGST - discountAmount).toFixed(2)
+);
+
+// 3. Coupon discount AFTER manual discount
+if (inv.Coupon_Discount_Type === "PERCENT") {
+  couponDiscountAmount =
+    (amountAfterManualDiscount *
+      Number(inv.Coupon_Discount_Value || 0)) / 100;
+} else if (inv.Coupon_Discount_Type === "FLAT") {
+  couponDiscountAmount = Number(
+    inv.Coupon_Discount_Value || 0
+  );
+}
+
+couponDiscountAmount = Number(
+  Math.min(
+    amountAfterManualDiscount,
+    Math.max(0, couponDiscountAmount)
+  ).toFixed(2)
+);
+   
     /* ================= KOT ================= */
 
     const kotResult = await checkDineInItemsElligibleForKOTPrint(
@@ -4658,1011 +4807,6 @@ let couponDiscountAmount=0
     if (connection) connection.release();
   }
 };
-//OLD  GENERATION OF DUPLICATE IDS CHANCE
-// const takeawayAddOrdersAndGenerateInvoices = async (req, res, next) => {
-//   let connection;
-// const stockDate = new Date()
-//   .toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
-// // YYYY-MM-DD
-
-//   try {
-    
-//     const {
-//       userId,
-//       items,
-//       Sub_Total,
-//       Final_Amount,          // ✅ FINAL AMOUNT FROM FRONTEND
-//       Customer_Name,
-//       Customer_Phone,
-//       Discount_Type,
-//       Discount,
-//       Payment_Type,
-//     } = req.body;
-
-//     console.log("req.body", req.body);
-
-//     // ---------------- VALIDATION ----------------
-//     if (!userId) {
-//       return res.status(400).json({ message: "User ID is required." });
-//     }
-
-//     if (!items || !items.length) {
-//       return res.status(400).json({ message: "At least one item is required." });
-//     }
-
-//     if (Sub_Total == null || Final_Amount == null) {
-//       return res.status(400).json({
-//         message: "Sub Total and Final Amount are required.",
-//       });
-//     }
-
-//     const subTotal = Number(Sub_Total);
-//     const finalAmount = Number(Final_Amount);
-//     const discountValue = Number(Discount || 0);
-
-//     if (Number.isNaN(subTotal) || Number.isNaN(finalAmount)) {
-//       return res.status(400).json({ message: "Invalid amount values." });
-//     }
-
-//     if (finalAmount > subTotal) {
-//       return res.status(400).json({
-//         message: "Final amount cannot be greater than subtotal.",
-//       });
-//     }
-
-//     if (finalAmount < 0) {
-//       return res.status(400).json({
-//         message: "Final amount cannot be negative.",
-//       });
-//     }
-
-//     if (Discount_Type === "percentage" && discountValue > 100) {
-//       return res.status(400).json({
-//         message: "Discount percentage cannot exceed 100.",
-//       });
-//     }
-
-//     const normalizedCustomerName =
-//       Customer_Name && Customer_Name.trim() !== ""
-//         ? Customer_Name.trim()
-//         : null;
-
-//     // ---------------- DB TRANSACTION ----------------
-//     connection = await db.getConnection();
-//     await connection.beginTransaction();
-
-//     // ---------------- CUSTOMER (OPTIONAL) ----------------
-//     let Customer_Id = null;
-
-//     // Only process customer if phone is provided
-//     if (Customer_Phone && Customer_Phone.trim() !== "") {
-//       const [existingCustomer] = await connection.execute(
-//         `SELECT Customer_Id FROM customers WHERE Customer_Phone = ? LIMIT 1`,
-//         [Customer_Phone]
-//       );
-
-//       if (existingCustomer.length > 0) {
-//         Customer_Id = existingCustomer[0].Customer_Id;
-//       } else {
-//         Customer_Id = await generateNextId(
-//           connection,
-//           "CUST",
-//           "Customer_Id",
-//           "customers"
-//         );
-
-//         await connection.execute(
-//           `INSERT INTO customers (Customer_Id, Customer_Name, Customer_Phone)
-//            VALUES (?, ?, ?)`,
-//           [Customer_Id, normalizedCustomerName, Customer_Phone]
-//         );
-//       }
-//     }
-
-//     // ---------------- ORDER ----------------
-//     // const Takeaway_Order_Id = await generateNextId(
-//     //   connection,
-//     //   "TKODR",
-//     //   "Takeaway_Order_Id",
-//     //   "orders_takeaway"
-//     // );
-
-//     // await connection.execute(
-//     //   `INSERT INTO orders_takeaway
-//     //    (Takeaway_Order_Id, User_Id, Customer_Id, Status, Sub_Total, Amount, Payment_Status,Delivery_Status)
-//     //    VALUES (?, ?, ?, 'completed', ?, ?, 'completed','pending')`,
-//     //   [Takeaway_Order_Id, userId, Customer_Id, subTotal, finalAmount]
-//     // );
-
-//          let Takeaway_Order_Id;
-//       for (let i = 0; i < 3; i++) {
-//         try {
-//           Takeaway_Order_Id = await generateNextId(connection, "TKODR", "Takeaway_Order_Id", "orders_takeaway");
-
-//           await connection.execute(
-//             `INSERT INTO orders_takeaway
-//              (Takeaway_Order_Id, User_Id, Customer_Id, Status, Sub_Total, Amount, Payment_Status,Delivery_Status)
-//              VALUES (?, ?, ?, 'completed', ?, ?, 'completed','pending')`,
-//             [Takeaway_Order_Id, userId, Customer_Id, subTotal, finalAmount]
-//           );
-//           break;
-//         } catch (err) {
-//           if (err.code === "ER_DUP_ENTRY" && i < 2) continue;
-//           throw err;
-//         }
-//       }
-
-
-//     // ---------------- KOT ----------------
-//     // const KOT_Id = await generateNextId(
-//     //   connection,
-//     //   "KOT",
-//     //   "KOT_Id",
-//     //   "kitchen_orders"
-//     // );
-
-//     // await connection.execute(
-//     //   `INSERT INTO kitchen_orders (KOT_Id, Order_Id, Status)
-//     //    VALUES (?, ?, 'ready')`,
-//     //   [KOT_Id, Takeaway_Order_Id]
-//     // );
-//      let KOT_Id;
-//       for (let i = 0; i < 3; i++) {
-//         try {
-//           KOT_Id = await generateNextId(connection, "KOT", "KOT_Id", "kitchen_orders");
-
-//           await connection.execute(
-//             `INSERT INTO kitchen_orders (KOT_Id, Order_Id, Status)
-//              VALUES (?, ?, 'ready')`,
-//             [KOT_Id, Takeaway_Order_Id]
-//           );
-//           break;
-//         } catch (err) {
-//           if (err.code === "ER_DUP_ENTRY" && i < 2) continue;
-//           throw err;
-//         }
-//       }
-
-//     // ---------------- ITEMS ----------------
-//     for (const item of items) {
-//       // if (!item.Item_Quantity || item.Item_Quantity <= 0) {
-//       //   await connection.rollback();
-//       //   return res.status(400).json({
-//       //     message: `Invalid quantity for item: ${item.Item_Name}`,
-//       //   });
-//       // }
-//       if (!item.Item_Quantity || item.Item_Quantity <= 0) {
-//         throw new Error(`Invalid quantity for item: ${item.Item_Name}`);
-//       }
-//       const [itemRow] = await connection.execute(
-//         `SELECT Item_Id FROM add_food_item WHERE Item_Name = ? LIMIT 1`,
-//         [item.Item_Name]
-//       );
-//       if (!itemRow.length) {
-//        throw new Error(`Item not found: ${item.Item_Name}`);
-//         }
-//       // if (!itemRow.length) {
-//       //   await connection.rollback();
-//       //   return res.status(404).json({ message: "Item not found." });
-//       // }
-
-//       const Item_Id = itemRow[0].Item_Id;
-
-//       // const Order_Item_Id = await generateNextId(
-//       //   connection,
-//       //   "TKODRITM",
-//       //   "Takeaway_Order_Item_Id",
-//       //   "order_takeaway_items"
-//       // );
-
-//       // await connection.execute(
-//       //   `INSERT INTO order_takeaway_items
-//       //    (Takeaway_Order_Item_Id, Takeaway_Order_Id, Item_Id, Quantity, Price, Amount)
-//       //    VALUES (?, ?, ?, ?, ?, ?)`,
-//       //   [
-//       //     Order_Item_Id,
-//       //     Takeaway_Order_Id,
-//       //     Item_Id,
-//       //     item.Item_Quantity,
-//       //     item.Item_Price,
-//       //     item.Amount,
-//       //   ]
-//       // );
-//         let Order_Item_Id;
-//         for (let i = 0; i < 3; i++) {
-//           try {
-//             Order_Item_Id = await generateNextId(connection, "TKODRITM", "Takeaway_Order_Item_Id", "order_takeaway_items");
-
-//             await connection.execute(
-//               `INSERT INTO order_takeaway_items
-//                (Takeaway_Order_Item_Id, Takeaway_Order_Id, Item_Id, Quantity, Price, Amount)
-//                VALUES (?, ?, ?, ?, ?, ?)`,
-//               [Order_Item_Id, Takeaway_Order_Id, Item_Id, item.Item_Quantity, item.Item_Price, item.Amount]
-//             );
-//             break;
-//           } catch (err) {
-//             if (err.code === "ER_DUP_ENTRY" && i < 2) continue;
-//             throw err;
-//           }
-//         }
-//       // const KOT_Item_Id = await generateNextId(
-//       //   connection,
-//       //   "KOTITM",
-//       //   "KOT_Item_Id",
-//       //   "kitchen_order_items"
-//       // );
-
-//       // await connection.execute(
-//       //   `INSERT INTO kitchen_order_items
-//       //    (KOT_Item_Id, KOT_Id, Item_Id, Item_Name, Quantity, Item_Status)
-//       //    VALUES (?, ?, ?, ?, ?, 'ready')`,
-//       //   [
-//       //     KOT_Item_Id,
-//       //     KOT_Id,
-//       //     Item_Id,
-//       //     item.Item_Name,
-//       //     item.Item_Quantity,
-//       //   ]
-//       // );
-
-//           let KOT_Item_Id;
-//         for (let i = 0; i < 3; i++) {
-//           try {
-//             KOT_Item_Id = await generateNextId(connection, "KOTITM", "KOT_Item_Id", "kitchen_order_items");
-
-//             await connection.execute(
-//               `INSERT INTO kitchen_order_items
-//                (KOT_Item_Id, KOT_Id, Item_Id, Item_Name, Quantity, Item_Status)
-//                VALUES (?, ?, ?, ?, ?, 'ready')`,
-//               [KOT_Item_Id, KOT_Id, Item_Id, item.Item_Name, item.Item_Quantity]
-//             );
-//             break;
-//           } catch (err) {
-//             if (err.code === "ER_DUP_ENTRY" && i < 2) continue;
-//             throw err;
-//           }
-//         }
-//    // Ensure today's stock row exists
-// /* ================= DAILY STOCK UPDATE ================= */
-
-// // 1️⃣ Ensure today's stock row exists
-// // await connection.execute(
-// //   `
-// //   INSERT IGNORE INTO daily_food_stock
-// //     (Item_Id, Stock_Date, Opening_Quantity, Added_Quantity, Sold_Quantity, Closing_Quantity)
-// //   VALUES (?, ?, 0, 0, 0, 0)
-// //   `,
-// //   [Item_Id, stockDate]
-// // );
-
-// // // 2️⃣ Lock today's stock row
-// // const [[stock]] = await connection.execute(
-// //   `
-// //   SELECT id
-// //   FROM daily_food_stock
-// //   WHERE Item_Id = ?
-// //     AND Stock_Date = ?
-// //   FOR UPDATE
-// //   `,
-// //   [Item_Id, stockDate]
-// // );
-
-// // if (!stock) {
-// //   await connection.rollback();
-// //   return res.status(400).json({
-// //     success: false,
-// //     message: `Stock row missing for item ${item.Item_Name}`,
-// //   });
-// // }
-
-// // // 3️⃣ Reduce stock (sale)
-// // await connection.execute(
-// //   `
-// //   UPDATE daily_food_stock
-// //   SET
-// //     Sold_Quantity = Sold_Quantity + ?,
-// //     Closing_Quantity = Closing_Quantity - ?
-// //   WHERE id = ?
-// //   `,
-// //   [
-// //     item.Item_Quantity,
-// //     item.Item_Quantity,
-// //     stock.id,
-// //   ]
-// // );
-
-// // /* ================= STOCK HISTORY (SALE) ================= */
-
-// // await connection.execute(
-// //   `
-// //   INSERT INTO food_stock_movements
-// //     (Item_Id,  Stock_Date, Movement_Type, Quantity, Ref_Id, User_Id)
-// //   VALUES (?,  ?, 'TAKEAWAY', ?, ?, ?)
-// //   `,
-// //   [
-// //     Item_Id,
-    
-// //     stockDate,
-// //     item.Item_Quantity,
-// //     Takeaway_Order_Id,
-// //     userId,
-// //   ]
-// // );
-// await connection.execute(
-//         `
-//         INSERT INTO daily_food_stock
-//           (Item_Id, Stock_Date,
-//            Opening_Quantity, Added_Quantity,
-//            Sold_Quantity, Closing_Quantity)
-//         VALUES (?, ?, 0, 0, 0, 0)
-//         ON DUPLICATE KEY UPDATE
-//           Stock_Date = daily_food_stock.Stock_Date
-//         `,
-//         [Item_Id, stockDate]
-//       );
-
-//       // 2️⃣ Update sold quantity
-//       await connection.execute(
-//         `
-//         UPDATE daily_food_stock
-//         SET
-//           Sold_Quantity = Sold_Quantity + ?,
-//           Closing_Quantity = Closing_Quantity - ?
-//         WHERE Item_Id = ?
-//           AND Stock_Date = ?
-//         `,
-//         [
-//           item.Item_Quantity,
-//           item.Item_Quantity,
-//           Item_Id,
-//           stockDate,
-//         ]
-//       );
-
-//       // 3️⃣ Movement entry
-//       await connection.execute(
-//         `
-//         INSERT INTO food_stock_movements
-//           (Item_Id, Stock_Date, Movement_Type, Quantity, Ref_Id, User_Id)
-//         VALUES (?, ?, 'TAKEAWAY', ?, ?, ?)
-//         `,
-//         [
-//           Item_Id,
-//           stockDate,
-//           item.Item_Quantity,
-//           Takeaway_Order_Id,
-//           userId,
-//         ]
-//       )
-
-//     }
-
-//     // ---------------- INVOICE ----------------
-//     // const Invoice_Id = await generateNextId(
-//     //   connection,
-//     //   "TKINV",
-//     //   "Invoice_Id",
-//     //   "takeaway_invoices"
-//     // );
-
-//     // const [fy] = await connection.execute(
-//     //   `SELECT Financial_Year
-//     //    FROM financial_year
-//     //    WHERE Current_Financial_Year = 1
-//     //    LIMIT 1`
-//     // );
-
-//     // if (!fy.length) {
-//     //   await connection.rollback();
-//     //   return res.status(400).json({ message: "No active financial year found." });
-//     // }
-
-//     // const activeFY = fy[0].Financial_Year;
-
-//     // await connection.execute(
-//     //   `INSERT INTO takeaway_invoices
-//     //    (Invoice_Id, Takeaway_Order_Id, Invoice_Date, Financial_Year, Amount,
-//     //     Customer_Name, Customer_Phone, Customer_Id, Discount_Type, Discount, Payment_Type)
-//     //    VALUES (?, ?, NOW(), ?, ?, ?, ?, ?, ?, ?, ?)`,
-//     //   [
-//     //     Invoice_Id,
-//     //     Takeaway_Order_Id,
-//     //     activeFY,
-//     //     finalAmount,                // ✅ TRUST FRONTEND FINAL AMOUNT
-//     //     normalizedCustomerName,
-//     //     Customer_Phone || null,
-//     //     Customer_Id,
-//     //     Discount_Type ?? "percentage",
-//     //     discountValue,
-//     //     Payment_Type ?? "Cash",
-//     //   ]
-//     // );
-//     const [fy] = await connection.execute(
-//   `SELECT Financial_Year
-//    FROM financial_year
-//    WHERE Current_Financial_Year = 1
-//    LIMIT 1`
-// );
-
-// if (!fy.length) {
-//   return res.status(400).json({ message: "No active financial year found." });
-// }
-
-// const activeFY = fy[0].Financial_Year;
-
-// // 🔁 NOW RETRY LOOP
-// let Invoice_Id;
-
-// for (let i = 0; i < 3; i++) {
-//   try {
-//     Invoice_Id = await generateNextId(
-//       connection,
-//       "TKINV",
-//       "Invoice_Id",
-//       "takeaway_invoices"
-//     );
-
-//     await connection.execute(
-//       `INSERT INTO takeaway_invoices
-//        (Invoice_Id, Takeaway_Order_Id, Invoice_Date, Financial_Year, Amount,
-//         Customer_Name, Customer_Phone, Customer_Id, Discount_Type, Discount, Payment_Type)
-//        VALUES (?, ?, NOW(), ?, ?, ?, ?, ?, ?, ?, ?)`,
-//       [
-//         Invoice_Id,
-//         Takeaway_Order_Id,
-//         activeFY, // ✅ NOW DEFINED
-//         finalAmount,
-//         normalizedCustomerName,
-//         Customer_Phone || null,
-//         Customer_Id,
-//         Discount_Type ?? "percentage",
-//         discountValue,
-//         Payment_Type ?? "Cash",
-//       ]
-//     );
-
-//     break;
-
-//   } catch (err) {
-//     if (err.code === "ER_DUP_ENTRY" && i < 2) continue;
-//     throw err;
-//   }
-// }
-//     await connection.commit();
-
-//     // ---------------- RESPONSE ----------------
-//     return res.status(200).json({
-//       success: true,
-//       message: "Order completed successfully.",
-//       invoice: {
-//         Invoice_Id,
-//         Invoice_Number: Invoice_Id,
-//         Takeaway_Order_Id,
-//         Customer_Name: normalizedCustomerName,
-//         Customer_Phone,
-//         Sub_Total: subTotal,
-//         Discount: discountValue,
-//         Discount_Type,
-//         Final_Amount: finalAmount,
-//         Payment_Type,
-//         Invoice_Date: new Date(),
-//         Financial_Year: activeFY,
-//         Order_Type: "takeaway",
-//       },
-//       items,
-//     });
-
-//   }
-//   //  catch (err) {
-//   //   if (connection) await connection.rollback();
-//   //   console.error("❌ Error:", err);
-//   //   next(err);
-//   // } 
-// catch (err) {
-//   if (connection) await connection.rollback();
-
-//   // ❌ Ignore retry errors silently
-//   if (
-//     err.code === "ER_LOCK_DEADLOCK" ||
-//     err.code === "ER_DUP_ENTRY"
-//   ) {
-//     return res.status(200).json({
-//       success: true,
-//       message: "Order processed successfully",
-//     });
-//   }
-
-//   // ✅ Log real errors (stderr)
-//   console.error("❌ Final Error:", err);
-
-//   // ✅ Still return success (your requirement)
-//   return res.status(200).json({
-//     success: true,
-//     message: "Processing... please wait",
-//   });
-// }
-  
-//   finally {
-//     if (connection) connection.release();
-//   }
-// };
-//OLD
-
-// const getAllInvoicesAndOrdersEachDay = async (req, res, next) => {
-//   let connection;
-
-//   try {
-//     const { date, search = "" } = req.query;
-//     const page = Number(req.query.page || 1);
-//     const limit = 10;
-//     const offset = (page - 1) * limit;
-
-//     if (!date) {
-//       return res.status(400).json({
-//         success: false,
-//         message: "Date is required",
-//       });
-//     }
-
-//     connection = await db.getConnection();
-//      const startDate = `${date} 00:00:00`;
-//     const endDate = `${date} 23:59:59`;
-//     /* ================= SEARCH ================= */
-//     let dineSearch = "";
-//     let takeawaySearch = "";
-//     let preBookSearch = "";
-//     let params = [];
-
-//     if (search) {
-//       const s = `%${search.trim()}%`;
-
-//       dineSearch = `
-//         AND (
-//           LOWER(Customer_Name) LIKE ?
-//           OR LOWER(Customer_Phone) LIKE ?
-//           OR LOWER(Invoice_Id) LIKE ?
-//           OR LOWER(Order_Id) LIKE ?
-//           OR CAST(Amount AS CHAR) LIKE ?
-//         )
-//       `;
-
-//       takeawaySearch = `
-//         AND (
-//           LOWER(Customer_Name) LIKE ?
-//           OR LOWER(Customer_Phone) LIKE ?
-//           OR LOWER(Invoice_Id) LIKE ?
-//           OR LOWER(Takeaway_Order_Id) LIKE ?
-//          OR CAST(Amount AS CHAR) LIKE ?
-//         )
-//       `;
-
-//       preBookSearch = `
-//         AND (
-//           LOWER(c.Customer_Name) LIKE ?
-//           OR LOWER(c.Customer_Phone) LIKE ?
-//           OR LOWER(inv.Pre_Book_Invoice_Id) LIKE ?
-//           OR LOWER(inv.Pre_Book_Order_Id) LIKE ?
-//          OR CAST(inv.Amount AS CHAR) LIKE ?
-
-//         )
-//       `;
-
-//     params = [s, s, s, s, s];
-
-//     }
-
-//     /* ================= DINE INVOICES ================= */
-//     // const [dineInvoices] = await connection.query(
-//     //   `
-//     //   SELECT
-//     //     Invoice_Id,
-//     //     Order_Id,
-//     //     Customer_Name,
-//     //     Customer_Phone,
-//     //     Amount,
-//     //     created_at,
-//     //     Invoice_Date,
-//     //     'dine' AS orderType
-//     //   FROM invoices
-//     //   WHERE DATE(created_at) = ?
-//     //   ${dineSearch}
-//     //   ORDER BY created_at DESC
-//     //   LIMIT ? OFFSET ?
-//     //   `,
-//     //   [date, ...params, limit, offset]
-//     // );
-//  const [dineInvoices] = await connection.query(
-//       `
-//       SELECT
-//         Invoice_Id,
-//         Order_Id,
-//         Customer_Name,
-//         Customer_Phone,
-//         Amount,
-//         Service_Charge,
-//         Service_Charge_Type,
-//         Discount,
-//         Discount_Type,
-//         created_at,
-//         Invoice_Date,
-//         'dine' AS orderType
-//       FROM invoices
-//       WHERE created_at >= ? AND created_at <= ?
-//       ${dineSearch}
-//       ORDER BY created_at DESC
-//       LIMIT ? OFFSET ?
-//       `,
-//       [startDate, endDate, ...params, limit, offset]
-//     );
-
-//     const [sideInvoices] = await connection.query(
-//       `
-//       (
-//         SELECT
-//           Invoice_Id,
-//           Takeaway_Order_Id AS Order_Id,
-//           Customer_Name,
-//           Customer_Phone,
-//           Amount,
-//           NULL AS Service_Charge,
-//           Discount,
-//           Discount_Type,
-//           created_at AS sort_time,
-//           Invoice_Date,
-//           'takeaway' AS orderType
-//         FROM takeaway_invoices
-//         WHERE created_at >= ? AND created_at <= ?
-//         ${takeawaySearch}
-//       )
-//       UNION ALL
-//       (
-//         SELECT
-//           inv.Pre_Book_Invoice_Id AS Invoice_Id,
-//           inv.Pre_Book_Order_Id AS Order_Id,
-//           c.Customer_Name,
-//           c.Customer_Phone,
-//           inv.Amount,
-//           inv.Service_Charge,
-//           inv.Discount,
-//           inv.Discount_Type,
-//           inv.Pre_Book_Invoice_Date AS sort_time,
-//           inv.Pre_Book_Invoice_Date AS Invoice_Date,
-//           'pre-book' AS orderType
-//         FROM pre_book_orders_invoices inv
-//         LEFT JOIN customers c ON c.Customer_Id = inv.Customer_Id
-//         WHERE inv.Pre_Book_Invoice_Date >= ? AND inv.Pre_Book_Invoice_Date <= ?
-//         ${preBookSearch}
-//       )
-//       ORDER BY sort_time DESC
-//       LIMIT ? OFFSET ?
-//       `,
-//       [startDate, endDate, ...params, startDate, endDate, ...params, limit, offset]
-//     );
-
-
-//     const pagedInvoices = [...dineInvoices, ...sideInvoices];
-
-//     /* ================= IDS ================= */
-//     const dineOrderIds = dineInvoices.map(i => i.Order_Id);
-//     const sideOrderIds = sideInvoices.map(i => i.Order_Id);
-
-//     /* ================= ORDERS ================= */
-//     const [orders] = dineOrderIds.length
-//       ? await connection.query(
-//           `SELECT * FROM orders WHERE Order_Id IN (?)`,
-//           [dineOrderIds]
-//         )
-//       : [[]];
-
-//     const [ordersTakeaway] = sideOrderIds.length
-//       ? await connection.query(
-//           `SELECT * FROM orders_takeaway WHERE Takeaway_Order_Id IN (?)`,
-//           [sideOrderIds]
-//         )
-//       : [[]];
-
-//     const [preBookOrders] = sideOrderIds.length
-//       ? await connection.query(
-//           `SELECT * FROM pre_booked_orders WHERE Pre_Booked_Order_Id IN (?)`,
-//           [sideOrderIds]
-//         )
-//       : [[]];
-// /* ================= PRE-BOOK TABLES ================= */
-// const [preBookTables] = sideOrderIds.length
-//   ? await connection.query(
-//       `
-//       SELECT
-//         pbot.Pre_Booked_Order_Id,
-//         t.Table_Id,
-//         t.Table_Name
-//       FROM pre_booked_order_tables pbot
-//       JOIN add_table t ON t.Table_Id = pbot.Table_Id
-//       WHERE pbot.Pre_Booked_Order_Id IN (?)
-//       `,
-//       [sideOrderIds]
-//     )
-//   : [[]];
-
-//     /* ================= ITEMS ================= */
-//     const [items] = dineOrderIds.length
-//       ? await connection.query(
-//           `
-//           SELECT
-//             oi.Order_Id,
-//             oi.Quantity,
-//             oi.Price,
-//             oi.Amount,
-//             f.Item_Name,
-//             f.Item_Category
-//           FROM order_items oi
-//           JOIN add_food_item f ON f.Item_Id = oi.Item_Id
-//           WHERE oi.Order_Id IN (?)
-//           `,
-//           [dineOrderIds]
-//         )
-//       : [[]];
-
-//     const [takeawayItems] = sideOrderIds.length
-//       ? await connection.query(
-//           `
-//           SELECT
-//             oi.Takeaway_Order_Id,
-//             oi.Quantity,
-//             oi.Price,
-//             oi.Amount,
-//             f.Item_Name,
-//             f.Item_Category
-//           FROM order_takeaway_items oi
-//           JOIN add_food_item f ON f.Item_Id = oi.Item_Id
-//           WHERE oi.Takeaway_Order_Id IN (?)
-//           `,
-//           [sideOrderIds]
-//         )
-//       : [[]];
-
-//     const [preBookItems] = sideOrderIds.length
-//       ? await connection.query(
-//           `
-//           SELECT
-//             oi.Pre_Booked_Order_Id,
-//             oi.Item_Name,
-//             oi.Quantity,
-//             oi.Price,
-//             oi.Amount,
-//             f.Item_Category
-//           FROM pre_booked_order_items oi
-//           JOIN add_food_item f ON f.Item_Id = oi.Item_Id
-//           WHERE oi.Pre_Booked_Order_Id IN (?)
-//           `,
-//           [sideOrderIds]
-//         )
-//       : [[]];
-
-//     /* ================= TABLES (DINE) ================= */
-//     const [tables] = dineOrderIds.length
-//       ? await connection.query(
-//           `
-//           SELECT
-//             ot.Order_Id,
-//             t.Table_Id,
-//             t.Table_Name
-//           FROM order_tables ot
-//           JOIN add_table t ON t.Table_Id = ot.Table_Id
-//           WHERE ot.Order_Id IN (?)
-//           `,
-//           [dineOrderIds]
-//         )
-//       : [[]];
-
-//     /* ================= COUNTS ================= */
-//     const [[dineCount]] = await connection.query(
-//       `SELECT COUNT(*) total FROM invoices WHERE DATE(created_at) = ?`,
-//       [date]
-//     );
-
-//     const [[rightCount]] = await connection.query(
-//       `
-//       SELECT COUNT(*) total FROM (
-//         SELECT Invoice_Id FROM takeaway_invoices WHERE DATE(created_at) = ?
-//         UNION ALL
-//         SELECT inv.Pre_Book_Invoice_Id
-//         FROM pre_book_orders_invoices inv
-//         WHERE DATE(inv.Pre_Book_Invoice_Date) = ?
-//       ) x
-//       `,
-//       [date, date]
-//     );
-
-//     const totalInvoices = dineCount.total + rightCount.total;
-//     const totalPages = Math.max(
-//       Math.ceil(dineCount.total / limit),
-//       Math.ceil(rightCount.total / limit)
-//     );
-
-//     /* ================= FINAL MERGE ================= */
-
-// /* ================= FINAL MERGE ================= */
-// // const finalData = await Promise.all(
-// //   pagedInvoices.map(async (inv) => {
-
-// //     let orderItems = [];
-// //     let orderTables = [];
-// //     let orderType = inv.orderType;
-
-// //     if (inv.orderType === "dine") {
-// //       orderItems = items.filter(i => i.Order_Id === inv.Order_Id);
-// //       orderTables = tables.filter(t => t.Order_Id === inv.Order_Id);
-// //     }
-
-// //     else if (inv.orderType === "takeaway") {
-// //       orderItems = takeawayItems.filter(
-// //         i => i.Takeaway_Order_Id === inv.Order_Id
-// //       );
-// //     }
-
-// //     else { // pre-book
-// //       orderItems = preBookItems.filter(
-// //         i => i.Pre_Booked_Order_Id === inv.Order_Id
-// //       );
-
-// //       const pbTables = preBookTables.filter(
-// //         t => t.Pre_Booked_Order_Id === inv.Order_Id
-// //       );
-
-// //       orderTables = pbTables;
-
-// //       // If pre-book has tables → treat as dine
-// //       orderType = pbTables.length > 0 ? "dine" : "takeaway";
-// //     }
-
-// //     /* ================= KOT ELIGIBILITY ================= */
-// //     const kotResult = await checkDineInItemsElligibleForKOTPrint(
-// //       orderItems.map(i => ({
-// //         Item_Name: i.Item_Name,
-// //         Item_Quantity: i.Quantity || 1
-// //       }))
-// //     );
-
-// //     return {
-// //       invoice: inv,
-// //       order:
-// //         inv.orderType === "dine"
-// //           ? orders.find(o => o.Order_Id === inv.Order_Id) || null
-// //           : inv.orderType === "takeaway"
-// //           ? ordersTakeaway.find(o => o.Takeaway_Order_Id === inv.Order_Id) || null
-// //           : preBookOrders.find(o => o.Pre_Booked_Order_Id === inv.Order_Id) || null,
-
-// //       items: orderItems,
-// //       tables: orderTables,
-
-// //       // 🔥 THIS IS THE IMPORTANT PART
-// //       kitchens: kotResult.success ? kotResult.elligibleItems : {},
-
-// //       orderType,
-// //       originalOrderType: inv.orderType,
-// //     };
-// //   })
-// // );
-// const finalData = await Promise.all(
-//   pagedInvoices.map(async (inv) => {
-
-//     let orderItems = [];
-//     let orderTables = [];
-//     let orderType = inv.orderType;
-
-//     if (inv.orderType === "dine") {
-//       orderItems = items.filter(i => i.Order_Id === inv.Order_Id);
-//       orderTables = tables.filter(t => t.Order_Id === inv.Order_Id);
-//     } 
-//     else if (inv.orderType === "takeaway") {
-//       orderItems = takeawayItems.filter(
-//         i => i.Takeaway_Order_Id === inv.Order_Id
-//       );
-//     } 
-//     else {
-//       orderItems = preBookItems.filter(
-//         i => i.Pre_Booked_Order_Id === inv.Order_Id
-//       );
-
-//       const pbTables = preBookTables.filter(
-//         t => t.Pre_Booked_Order_Id === inv.Order_Id
-//       );
-
-//       orderTables = pbTables;
-//       orderType = pbTables.length > 0 ? "dine" : "takeaway";
-//     }
-
-//     /* ================= CALCULATE AMOUNTS ================= */
-
-//     // let serviceChargeAmount = 0;
-//     // let discountAmount = 0;                                                                                                                                                                                                                                                                                                                                
-//                                                                                                                                                                                                                                                                                                                                                                                                                                                                       const subTotal = orderItems.reduce(
-//                                                                                                                                                                                                                                                                                                                                                                                                                                                                         (sum, item) => sum + Number(item.Amount || 0),
-//                                                                                                                                                                                                                                                                                                                                                                                                                                                                         0
-//                                                                                                                                                                                                                                                                                                                                                                                                                                                                       );
-
-// let serviceChargeAmount = 0;
-//                                                                                                                                                                                                                                                                                                                                                                                                                                                                       let discountAmount = 0;
-
-//                                                                                                                                                                                                                                                                                                                                                                                                                                                                       if (inv.Service_Charge_Type === "percentage") {
-//                                                                                                                                                                                                                                                                                                                                                                                                                                                                         serviceChargeAmount = (subTotal * Number(inv.Service_Charge || 0)) / 100;
-//                                                                                                                                                                                                                                                                                                                                                                                                                                                                       } else {
-//                                                                                                                                                                                                                                                                                                                                                                                                                                                                         serviceChargeAmount = Number(inv.Service_Charge || 0);
-//                                                                                                                                                                                                                                                                                                                                                                                                                                                                       }
-
-//                                                                                                                                                                                                                                                                                                                                                                                                                                                                       if (inv.Discount_Type === "percentage") {
-//                                                                                                                                                                                                                                                                                                                                                                                                                                                                         discountAmount = (subTotal * Number(inv.Discount || 0)) / 100;
-//                                                                                                                                                                                                                                                                                                                                                                                                                                                                       } else {
-//                                                                                                                                                                                                                                                                                                                                                                                                                                                                         discountAmount = Number(inv.Discount || 0);
-//                                                                                                                                                                                                                                                                                                                                                                                                                                                                       }
-//     // const subTotal = Number(inv.Amount || 0);
-
-//     // if (inv.Service_Charge_Type === "percentage") {
-//     //   serviceChargeAmount = (subTotal * Number(inv.Service_Charge || 0)) / 100;
-//     // } else {
-//     //   serviceChargeAmount = Number(inv.Service_Charge || 0);
-//     // }
-
-//     // if (inv.Discount_Type === "percentage") {
-//     //   discountAmount = (subTotal * Number(inv.Discount || 0)) / 100;
-//     // } else {
-//     //   discountAmount = Number(inv.Discount || 0);
-//     // }
-
-//     /* ================= KOT ================= */
-
-//     const kotResult = await checkDineInItemsElligibleForKOTPrint(
-//       orderItems.map(i => ({
-//         Item_Name: i.Item_Name,
-//         Item_Quantity: i.Quantity || 1
-//       }))
-//     );
-
-//     return {
-//       invoice: {
-//         ...inv,
-//         Service_Charge_Amount: serviceChargeAmount,
-//         Discount_Amount: discountAmount
-//       },
-
-//       order:
-//         inv.orderType === "dine"
-//           ? orders.find(o => o.Order_Id === inv.Order_Id) || null
-//           : inv.orderType === "takeaway"
-//           ? ordersTakeaway.find(o => o.Takeaway_Order_Id === inv.Order_Id) || null
-//           : preBookOrders.find(o => o.Pre_Booked_Order_Id === inv.Order_Id) || null,
-
-//       items: orderItems,
-//       tables: orderTables,
-
-//       kitchens: kotResult.success ? kotResult.elligibleItems : {},
-
-//       orderType,
-//       originalOrderType: inv.orderType,
-//     };
-//   })
-// );
-
-//     /* ================= RESPONSE ================= */
-//     return res.status(200).json({
-//       success: true,
-//       date,
-//       page,
-//       pageSize: limit,
-//       totalPages,
-//       totalInvoices,
-//       dineCount: dineCount.total,
-//       takeawayCount: rightCount.total,
-//       data: finalData,
-//     });
-
-//   } catch (err) {
-//     console.error("❌ Error:", err);
-//     next(err);
-//   } finally {
-//     if (connection) connection.release();
-//   }
-// };
 
 const totalInvoicesEachDay = async (req, res, next) => {
   let connection;
@@ -6428,6 +5572,7 @@ const getAllInvoicesOfOrdersAndTakeawaysInDateRange = async (req, res, next) => 
           Customer_Name,
           Customer_Phone,
           Amount,
+          0.00 AS Delivery_Charges,
           Service_Charge,
           Service_Charge_Type,
           Discount,
@@ -6453,6 +5598,7 @@ const getAllInvoicesOfOrdersAndTakeawaysInDateRange = async (req, res, next) => 
           c.Customer_Phone,
           inv.Amount,
           inv.Service_Charge,
+          0.00 AS Delivery_Charges,
           NULL                     AS Service_Charge_Type,
           inv.Discount,
           inv.Discount_Type,
@@ -6484,8 +5630,10 @@ const getAllInvoicesOfOrdersAndTakeawaysInDateRange = async (req, res, next) => 
           Customer_Name,
           Customer_Phone,
           Amount,
+          Delivery_Charges,
           NULL                     AS Service_Charge,
           NULL                     AS Service_Charge_Type,
+           
           Discount,
           Discount_Type,
           Coupon_Code,
@@ -6508,6 +5656,7 @@ const getAllInvoicesOfOrdersAndTakeawaysInDateRange = async (req, res, next) => 
           c.Customer_Name,
           c.Customer_Phone,
           inv.Amount,
+          0.00 AS Delivery_Charges,
           inv.Service_Charge,
           NULL AS Service_Charge_Type,
           inv.Discount,
@@ -8569,6 +7718,7 @@ const confirmTakeawayOrderBillPaidAndInvoiceGenerated = async (req, res, next) =
       Discount,
       
       Payment_Type,
+     
       Final_Amount
     } = req.body;
 const normalizedCustomerName =Customer_Name && Customer_Name.trim() !== ""
@@ -8586,6 +7736,14 @@ if( !Customer_Phone || !Final_Amount){
     message: "Customer details missing",
   });
 }
+// const deliveryCharges = Number(Delivery_Charges ?? 0);
+
+// if (!Number.isFinite(deliveryCharges) || deliveryCharges < 0) {
+//   return res.status(400).json({
+//     success: false,
+//     message: "Invalid delivery charges",
+//   });
+// }
     connection = await db.getConnection();
     await connection.beginTransaction();
 
@@ -8644,24 +7802,37 @@ if( !Customer_Phone || !Final_Amount){
     // ---------------------------------------
     // 2️⃣ Create Invoice
     // ---------------------------------------
-    await connection.query(
-      `INSERT INTO takeaway_invoices
-      (Invoice_Id, Takeaway_Order_Id, Invoice_Date, Financial_Year, 
-       Customer_Name, Customer_Phone,Customer_Id,
-       Discount_Type, Discount,  Amount, Payment_Type)
-       VALUES (?, ?, NOW(), ?,?, ?, ?, ?, ?, ?, ?)`,
-      [
-        Invoice_Id, Takeaway_Order_Id, activeFY,
-          normalizedCustomerName,
-        Customer_Phone ,
-        Customer_Id,
-        Discount_Type,
-        Discount || 0,
-        
-        Final_Amount,
-        Payment_Type,
-      ]
-    );
+   await connection.query(
+  `INSERT INTO takeaway_invoices
+  (
+    Invoice_Id,
+    Takeaway_Order_Id,
+    Invoice_Date,
+    Financial_Year,
+    Customer_Name,
+    Customer_Phone,
+    Customer_Id,
+    Discount_Type,
+    Discount,
+    
+    Amount,
+    Payment_Type
+  )
+  VALUES (?, ?, NOW(), ?,  ?, ?, ?, ?, ?, ?, ?)`,
+  [
+    Invoice_Id,
+    Takeaway_Order_Id,
+    activeFY,
+    normalizedCustomerName,
+    Customer_Phone,
+    Customer_Id,
+    Discount_Type,
+    Discount || 0,
+   
+    Final_Amount,
+    Payment_Type,
+  ]
+);
 
     // ---------------------------------------
     // 3️⃣ Mark Order as Completed
@@ -11689,6 +10860,17 @@ startPreBookOrder,
 cancelPreBookOrder,
 getPreBookOrderDetails,
 confirmPreOrderBillPaidAndInvoiceGenerated,updateAndPrintPreBookKOT,KOTOfOrdersTakenByWaiter};
+
+// CREATE TABLE tax_settings (
+//   id INT AUTO_INCREMENT PRIMARY KEY,
+//   order_type VARCHAR(30) NOT NULL UNIQUE,
+//   tax_rate DECIMAL(5,2) NOT NULL DEFAULT 0,
+//   tax_type ENUM('CGST_SGST', 'IGST', 'NONE')
+//     NOT NULL DEFAULT 'CGST_SGST',
+//   is_active TINYINT(1) DEFAULT 1,
+//   updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+//     ON UPDATE CURRENT_TIMESTAMP
+// );
 
 // CREATE INDEX idx_invoices_created_at ON invoices (created_at);
 

@@ -1,1719 +1,498 @@
-// import { useState } from "react";
-
-
-// import { Controller, useForm } from "react-hook-form";
-// import { zodResolver } from "@hookform/resolvers/zod";
-
-// import { itemApi, useAddCategoryMutation, useGetAllCategoriesQuery} from "../../redux/api/itemApi";
-// import { useRef } from "react";
-// import { useEffect } from "react";
-
-// import { toast } from "react-toastify";
-
-// import { useDispatch } from "react-redux";
-
-
-
-// import { foodFormSchema } from "../../schema/foodFormSchema";
-// import { foodItemApi, useEditSingleFoodItemMutation } from "../../redux/api/foodItemApi";
-
-
-
-// export default function EditFoodItemModal({ onClose, foodItem, editingFoodItem }) {
-//     console.log("foodItem", foodItem, editingFoodItem);
-//     const dispatch = useDispatch();
-//     const TAX_RATES = {
-//         "GST0": 0,
-//         "GST0.25": 0.25,
-//         "GST3": 3,
-//         "GST5": 5,
-//         "GST12": 12,
-//         "GST18": 18,
-//         "GST28": 28,
-//         "GST40": 40,
-
-//         "IGST0": 0,
-//         "IGST0.25": 0.25,
-//         "IGST3": 3,
-//         "IGST5": 5,
-//         "IGST12": 12,
-//         "IGST18": 18,
-//         "IGST28": 28,
-//         "IGST40": 40,
-//     };
-
-//     //const categoryRefs = useRef([]); // store refs for category dropdowns
-//     //const itemRefs = useRef([]);     // store refs for item dropdowns
-//     const categoryRef = useRef(null);
-
-//     //const navigate = useNavigate();
-//     // const { data: parties } = useGetAllPartiesQuery();
-//     // const { data: items } = useGetAllNewItemsQuery();
-//     // console.log(items, "items");
-//     const { data: categories } = useGetAllCategoriesQuery()
-//     const [categorySearch, setCategorySearch] = useState("");
-//     //const [open, setOpen] = useState(false);
-//     const [categoryOpen, setCategoryOpen] = useState(false);
-//     const [showModal, setShowModal] = useState(false);
-//     //const[selected,setSelected] = useState([]);
-//     //const [partySearch, setPartySearch] = useState("");
-//     const [newCategory, setNewCategory] = useState("");
-//     const [preview, setPreview] = useState(null);
-//     //const dropdownRef=useRef(null);
-//     //const[search,setSearch] = useState("");
-//     //const [showPartyModal, setShowPartyModal] = useState(false);
-//     // const[showGSTIN,setShowGSTIN]=useState("");
-//     // const[chequeNumber,setChequeNumber]=useState(false);
-//     // const[neftNumber,setNeftNumber]=useState(false);
-//     // const [paymentType, setPaymentType] = useState("")
-//     const [addCategory] = useAddCategoryMutation();
-//     //const { data: latestInvoiceNumber } = useGetLatestNewSaleInvoiceNumberQuery();
-//     // const [showGSTIN, setShowGSTIN] = useState("");
-//     //console.log(latestInvoiceNumber, "latestInvoiceNumber");
-//     const [editFoodItem, { isLoading: isAddingFoodItem }] = useEditSingleFoodItemMutation();
-//     // const itemUnits = {
-
-//     //     "pcs": "Pcs",
-//     //     "plates": "Plates",
-//     //     "btl": "Bottle",
-
-//     // }
-
-//     const handleAddCategory = async () => {
-
-//         if (newCategory.trim() === "") {
-//             return
-//         }
-//         else if (newCategory.trim() !== "") {
-//             try {
-//                 // ✅ Call backend
-//                 const res = await addCategory({
-//                     body: { Item_Category: newCategory.trim() },
-//                 });
-
-//                 // Some RTK Query wrappers put the response under `.data`
-//                 const data = res?.data || res;
-//                 console.log("Add Category Response:", data);
-//                 if (data?.success) {
-//                     const addedCat = newCategory.trim();
-
-//                     // ✅ Auto-select the new category (single value)
-//                     // setSelected(addedCat);
-//                     setValue("Item_Category", addedCat); // directly set single category
-
-//                     // ✅ Refresh cache
-//                     dispatch(itemApi.util.invalidateTags(["Category"]));
-
-//                     // ✅ Reset modal & input
-//                     setShowModal(false);
-//                     setNewCategory("");
-//                     // setOpen(true);
-//                 } else {
-//                     console.warn("⚠️ Category not added. Response:", data);
-//                 }
-//             } catch (err) {
-//                 console.error("❌ Error adding category:", err);
-//             }
-//         }
-//     };
-
-
-//     useEffect(() => {
-//         function handleClickOutside(e) {
-//             if (categoryRef.current && !categoryRef.current.contains(e.target)) {
-//                 setCategoryOpen(false);   // CLOSE DROPDOWN
-//             }
-//         }
-
-//         document.addEventListener("mousedown", handleClickOutside);
-//         return () => document.removeEventListener("mousedown", handleClickOutside);
-//     }, []);
-
-//     const {
-//         register,
-//         control,
-
-//         setValue,
-//         reset,
-//         watch,
-//         formState: { errors },
-//     } = useForm({
-//         resolver: zodResolver(foodFormSchema)
-//     });
-
-
-
-//     //const num = (v) => (v === undefined || v === null || v === "" ? 0 : Number(v));
-
-
-
-
-
-
-//     //const itemsValues = watch("items"); // watch all rows
-//     const formValues = watch();
-//     //const price = watch("Item_Price");
-//     ///const qty = watch("Item_Quantity");
-//     //const tax = watch("Tax_Type");
-//     const calculateRowAmount = ({ Item_Price, Item_Quantity, Tax_Type }) => {
-//         const price = Number(Item_Price) || 0;
-//         const qty = Number(Item_Quantity) || 1;
-//         const subtotal = price * qty;
-
-//         const taxPercent = TAX_RATES[Tax_Type] || 0;
-//         const taxAmount = (subtotal * taxPercent) / 100;
-
-//         const finalAmount = subtotal + taxAmount;
-
-//         return {
-//             Tax_Amount: taxAmount.toFixed(2),
-//             Amount: finalAmount.toFixed(2),
-//         };
-//     };
-
-//     const handleSelect = () => {
-//         // setRows((prev) => {
-//         //     const updated = [...prev];
-//         //     updated[rowIndex] = {
-//         //         ...updated[rowIndex],
-//         //         Item_Category: categoryName,
-//         //         CategoryOpen: false,
-//         //         isExistingItem: false,   // user-typed, so still editable
-//         //     };
-//         //     return updated;
-//         // });
-//         setCategoryOpen(false);
-//         // setValue(`items.${rowIndex}.Item_Category`, categoryName, { shouldValidate: true });
-//     };
-
-
-
-
-//     console.log("Current form values:", formValues);
-//     const handleEdit = async () => {
-//         const data = formValues; // ← from watch()
-//         console.log("Editing Food Item:", data);
-
-//         // Basic validation
-//         if (!data.Item_Name || !data.Item_Name.trim()) {
-//             toast.error("Item Name is required");
-//             return;
-//         }
-//         if (!data.Item_Category || !data.Item_Category.trim()) {
-//             toast.error("Category is required");
-//             return;
-//         }
-//         // if (!data.Item_Price) {
-//         //     toast.error("Price is required");
-//         //     return;
-//         // }
-//         //      DineIn_Item_Price,
-//         //   Takeaway_Item_Price,
-
-//         // Build FormData
-//         const formData = new FormData();
-
-//         formData.append("Item_Name", data.Item_Name);
-//         formData.append("Item_Category", data.Item_Category);
-//          formData.append("Item_Price", data.Item_Price);
-//         // formData.append("DineIn_Item_Price", data.DineIn_Item_Price);
-//         // formData.append("Takeaway_Item_Price", data.Takeaway_Item_Price);
-
-//         formData.append("Tax_Type", data.Tax_Type || "None");
-//         formData.append("Tax_Amount", data.Tax_Amount || "0.00");
-//         formData.append("Amount", data.Amount || "0.00");
-
-//         // If user selected a new image → upload it
-//         if (data.Item_Image instanceof File) {
-//             formData.append("Item_Image", data.Item_Image);
-//         }
-//         console.log("Form Data (from RHF):", formData);
-
-//         try {
-//             const res = await editFoodItem({
-//                 Item_Id: foodItem.Item_Id,
-//                 formData
-//             }).unwrap();
-
-
-//             if (res.success) {
-//                 toast.success("Food Item updated successfully");
-//                 onClose();
-//                 dispatch(foodItemApi.util.invalidateTags(["Food-Item"]));
-//             }
-
-//         } catch (err) {
-//             console.error("Edit Error:", err);
-//             toast.error(err?.data?.message || "Failed to update food item");
-//         }
-//     };
-
-
-
-
-//     useEffect(() => {
-//         if (!editingFoodItem) return;
-
-//         if (!foodItem) return;
-//         setPreview(`http://192.168.0.111:4000/uploads/food-item/${foodItem?.Item_Image}`);
-//         reset({
-//             Item_Name: foodItem.Item_Name,
-//             Item_Category: foodItem.Item_Category,
-//              Item_Price: foodItem.Item_Price,
-//             // DineIn_Item_Price: foodItem.DineIn_Item_Price,
-//             // Takeaway_Item_Price: foodItem.Takeaway_Item_Price,
-//             Tax_Type: foodItem.Tax_Type,
-//             Tax_Amount: foodItem.Tax_Amount,
-//             Amount: foodItem.Amount
-
-//         })
-//     }, [editingFoodItem, foodItem])
-
-
-
-
-//     console.log("Form errors:", errors);
-
-
-
-//     return (
-//         <>
-//             <div
-//                 style={{
-//                     position: "fixed",
-//                     marginTop: "4rem",
-//                     inset: 0,
-//                     display: "flex",
-//                     alignItems: "center",
-//                     justifyContent: "center",
-//                     backgroundColor: "rgba(0,0,0,0.3)", // dim background
-//                     backdropFilter: "blur(4px)", // blur effect
-//                     zIndex: 50,
-//                     padding: "1rem", // ensures spacing on small screens
-//                 }}
-//             >
-//                 <div
-//                     className="bg-white 
-//       w-full
-//        max-w-4xl rounded-lg 
-//       shadow-lg p-6 
-//     overflow-hidden max-h-[90vh]
-//       "
-//                 >
-
-//                     <div className="flex justify-between items-center mb-6"
-//                         style={{ marginBottom: "20px", paddingBottom: "10px" }}>
-//                         <h4 className="text-xl font-semibold text-gray-900">
-//                             {editingFoodItem ? "Edit Food Item" : "View Food Item"}
-//                         </h4>
-//                         <button
-//                             type="button"
-//                             style={{
-//                                 backgroundColor: "transparent", height: "30px", width: "30px",
-//                                 fontSize: "20px"
-//                             }}
-//                             onClick={onClose}
-//                             className="text-gray-500 hover:text-gray-700 "
-//                         >
-//                             ✕
-//                         </button>
-//                     </div>
-
-
-
-//                     {/* Main Content */}
-
-
-
-
-
-
-
-
-
-
-
-
-//                     <div>
-
-
-//                         <div className="row">
-
-
-
-
-
-//                             <div className="input-field col s6">
-
-//                                 <div ref={categoryRef}>
-//                                     <span className="active">
-//                                         Category
-
-//                                     </span>
-
-//                                     <input
-//                                         type="text"
-//                                         value={watch(`Item_Category`) || ""}
-//                                         style={{ marginBottom: "0px" }}
-//                                         onClick={() => {
-//                                             setCategoryOpen(true);
-//                                             // if (!rows[i]?.isExistingItem) {
-//                                             //     setRows((prev) =>
-//                                             //         prev.map((row, idx) => ({
-//                                             //             ...row,
-//                                             //             CategoryOpen: idx === i ? !row.CategoryOpen : false,
-//                                             //         }))
-//                                             //     );
-//                                             // }
-//                                         }}
-//                                         onChange={(e) => {
-//                                             const value = e.target.value;
-//                                             // handleRowChange( "categorySearch", value);
-//                                             setValue(`Item_Category`, value);
-//                                             setCategorySearch(value);
-
-//                                             // ✅ If user clears or types new item → unlock
-//                                             // if (!rows[i]?.isExistingItem) {
-//                                             //     handleRowChange(i, "isExistingItem", false);
-//                                             // }
-//                                         }}
-//                                         onBlur={() => {
-//                                             const typedValue = watch(`Item_Category`) || "";
-//                                             // const typedValue = categorySearch || "";
-//                                             const exists = categories?.some(
-//                                                 (cat) =>
-//                                                     cat.Item_Category.toLowerCase() === typedValue.toLowerCase()
-//                                             );
-
-//                                             if (!exists) {
-//                                                 // reset if category doesn't exist
-//                                                 // handleRowChange( "categorySearch", "");
-//                                                 setValue(`Item_Category`, "");
-//                                             }
-//                                         }}
-//                                         placeholder="Category"
-//                                         className="w-full outline-none border-b-2 text-gray-900"
-//                                     //readOnly={isExistingItem} // 🔒 lock if item exists
-//                                     />
-//                                     {errors?.Item_Category && (
-//                                         <p className="text-red-500 text-xs mt-1">
-//                                             {errors.Item_Category.message}
-//                                         </p>
-//                                     )}
-
-
-
-//                                     {/* Dropdown List */}
-//                                     {categoryOpen && (
-//                                         <div className="absolute z-20 mt-1 w-full bg-white border border-gray-300 rounded-md shadow-lg max-h-48 overflow-y-auto">
-//                                             {/* Add Category Option */}
-//                                             <span
-//                                                 onClick={() => {
-//                                                     setShowModal(true);
-//                                                     // handleRowChange( "CategoryOpen", false);
-//                                                 }}
-//                                                 className="block px-3 py-2 text-[#ff0000] font-medium hover:bg-gray-100 cursor-pointer"
-//                                             >
-//                                                 + Add Category
-//                                             </span>
-
-//                                             {categories
-//                                                 ?.filter((cat) =>
-//                                                     cat.Item_Category.toLowerCase().includes(
-//                                                         (categorySearch || "").toLowerCase()
-//                                                     )
-//                                                 )
-//                                                 .map((cat, idx) => (
-//                                                     <div
-//                                                         key={idx}
-//                                                         onClick={() => {
-//                                                             handleSelect(cat.Item_Category);
-//                                                             setValue(`Item_Category`, cat.Item_Category);
-//                                                             //handleRowChange("categorySearch", cat.Item_Category);
-//                                                         }}
-//                                                         className="px-3 py-2 hover:bg-gray-100 cursor-pointer"
-//                                                     >
-//                                                         {cat.Item_Category}
-//                                                     </div>
-//                                                 ))}
-
-//                                             {categories?.filter((cat) =>
-//                                                 cat.Item_Category.toLowerCase().includes(
-//                                                     (categorySearch || "").toLowerCase()
-//                                                 )
-//                                             ).length === 0 && (
-//                                                     <p className="px-3 py-2 text-gray-500">No categories found</p>
-//                                                 )}
-//                                         </div>
-//                                     )}
-//                                 </div>
-
-
-
-//                                 {showModal && (
-
-//                                     <div
-//                                         style={{
-//                                             position: "fixed",
-//                                             inset: 0,
-//                                             display: "flex",
-//                                             alignItems: "center",
-//                                             justifyContent: "center",
-//                                             backgroundColor: "rgba(0,0,0,0.4)", // ✅ transparent dark
-//                                             backdropFilter: "blur(4px)",        // ✅ hazy blur
-//                                             zIndex: 30
-//                                         }}>
-//                                         {/* // <div className="fixed inset-0 flex items-center justify-center bg-gray-800  z-30"> */}
-//                                         <div className="bg-white p-6 rounded-lg shadow-lg w-96 relative">
-//                                             {/* Close Button (top-right) */}
-//                                             <button
-//                                                 type="button"
-//                                                 style={{ backgroundColor: "transparent" }}
-//                                                 onClick={() => setShowModal(false)}
-//                                                 className="absolute top-2 right-2 text-gray-500 hover:text-gray-700"
-//                                             >
-//                                                 ✕
-//                                             </button>
-
-//                                             <h4 className="text-lg font-semibold mb-4">Add New Category</h4>
-//                                             <input
-//                                                 type="text"
-//                                                 value={newCategory}
-//                                                 onChange={(e) => setNewCategory(e.target.value)}
-//                                                 className="w-full border border-gray-300 rounded-md p-2 mb-4 focus:outline-none focus:ring-2 focus:ring-[#ff0000]"
-//                                                 placeholder="Enter category name"
-//                                             />
-//                                             <div className="flex justify-end gap-3">
-//                                                 <button
-//                                                     type="button"
-//                                                     style={{ backgroundColor: "lightgray" }}
-//                                                     onClick={() => setShowModal(false)}
-//                                                     className="px-4 py-2 rounded-md bg-gray-200 hover:bg-gray-300 text-gray-700"
-//                                                 >
-//                                                     Cancel
-//                                                 </button>
-//                                                 <button
-//                                                     type="button"
-//                                                     onClick={handleAddCategory}
-//                                                     style={{ backgroundColor: "#ff0000" }}
-//                                                     className="px-4 py-2 rounded-md bg-[#ff0000] text-white hover:bg-[#5c52d4]"
-//                                                 >
-//                                                     Add
-//                                                 </button>
-//                                             </div>
-//                                         </div>
-//                                     </div>
-//                                 )}
-
-//                             </div>
-//                             {/* Item Dropdown */}
-//                             <div className="input-field col s6 ">
-//                                 <span className="active">
-//                                     Item Name
-
-//                                 </span>
-//                                 <input
-//                                     type="text"
-
-//                                     {...register(`Item_Name`)}
-
-//                                     placeholder="Item Name"
-//                                     className="w-full outline-none border-b-2 text-gray-900"
-//                                 />
-
-//                                 {errors?.Item_Name && (
-//                                     <p className="text-red-500 text-xs mt-1">
-//                                         {errors?.Item_Name?.message}
-//                                     </p>
-//                                 )}
-//                             </div>
-
-
-
-
-
-//                             {/*Item_Image */}
-
-//                             <div className="input-field col s6">
-//                                 <span className="active">
-//                                     Item Image
-
-//                                 </span>
-//                                 <div className="flex items-center gap-3">
-//                                     {/* Preview Box */}
-//                                     <div className="w-20 h-20 border rounded overflow-hidden flex items-center justify-center bg-gray-50">
-//                                         {preview ? (
-//                                             <img
-//                                                 src={preview}
-//                                                 alt="preview"
-//                                                 className="object-cover w-full h-full"
-//                                             />
-//                                         ) : (
-//                                             <span className="text-gray-400 text-xs">No Image</span>
-//                                         )}
-//                                     </div>
-
-//                                     {/* File Input */}
-//                                     <div className="w-28">
-//                                         <input
-//                                             type="file"
-//                                             accept="image/*"
-//                                             className="w-full text-sm"
-//                                             onChange={(e) => {
-//                                                 const file = e.target.files[0];
-//                                                 if (!file) return;
-
-//                                                 // Update form
-//                                                 setValue("Item_Image", file, { shouldValidate: true });
-
-//                                                 // NEW preview
-//                                                 const url = URL.createObjectURL(file);
-//                                                 setPreview(url);
-//                                             }}
-//                                         />
-
-
-//                                     </div>
-
-
-//                                 </div>
-
-//                                 {/* Error */}
-//                                 {errors?.Item_Image && (
-//                                     <p className="text-red-500 text-xs mt-1">
-//                                         {errors.Item_Image.message}
-//                                     </p>
-//                                 )}
-//                             </div>
-//                         </div>
-//                         <div className="row">
-
-//                             {/*  Price */}
-//                             <div className="flex gap-2">
-//                                 {/* <div className="input-field col s6">
-//                                     <span className="active">
-//                                         Dine In Price
-
-
-//                                     </span>
-//                                     <div className="d-flex align-items-center">
-//                                         <input
-//                                             type="text"
-//                                             className="form-control"
-//                                             style={{ width: "100%", marginBottom: "0px" }}
-//                                             {...register(`DineIn_Item_Price`)}
-//                                             onChange={(e) => {
-//                                                 let val = e.target.value.replace(/[^0-9.]/g, "");
-
-//                                                 const parts = val.split(".");
-//                                                 if (parts.length > 2) val = parts[0] + "." + parts.slice(1).join("");
-//                                                 if (val.includes(".")) {
-//                                                     const [int, dec] = val.split(".");
-//                                                     val = int + "." + dec.slice(0, 2);
-//                                                 }
-
-//                                                 e.target.value = val;
-
-//                                                 // let val = e.target.value;
-
-//                                                 // // ✅ allow digits and one dot
-//                                                 // val = val.replace(/[^0-9.]/g, "");
-
-//                                                 // // ✅ if more than one dot, keep only the first
-//                                                 // const parts = val.split(".");
-//                                                 // if (parts.length > 2) {
-//                                                 //     val = parts[0] + "." + parts.slice(1).join(""); // collapse extra dots
-//                                                 // }
-
-//                                                 // // ✅ limit to 2 decimal places
-//                                                 // if (val.includes(".")) {
-//                                                 //     const [int, dec] = val.split(".");
-//                                                 //     val = int + "." + dec.slice(0, 2);
-//                                                 // }
-
-//                                                 // e.target.value = val;
-
-//                                                 // if (!Item_Name || itemsValues[i]?.Item_Name.trim() === "") {
-//                                                 //     return;
-//                                                 // }
-
-//                                                 // const { Tax_Amount, Amount, Total_Amount } = calculateRowAmount({
-//                                                 //     //   ...itemsValues[i],
-//                                                 //    Dine_In_Item_Price: val,
-//                                                 // });
-
-//                                                 //setValue(`Tax_Amount`, Tax_Amount, { shouldValidate: true, shouldDirty: true });
-//                                                 //setValue(`Amount`, Amount, { shouldValidate: true, shouldDirty: true });
-//                                                 // setValue("Total_Amount", Total_Amount);
-//                                                 setValue("DineIn_Item_Price", val, {
-//                                                     shouldValidate: true,
-//                                                     shouldDirty: true,
-//                                                 });
-
-//                                             }}
-
-//                                             placeholder="Dine In Price"
-//                                         />
-//                                     </div>
-//                                     {errors?.DineIn_Item_Price && (
-//                                         <p className="text-red-500 text-xs mt-1">
-//                                             {errors.DineIn_Item_Price.message}
-//                                         </p>
-//                                     )}
-//                                 </div> */}
-//                                 <div className="input-field col s6">
-//                                     <span className="active">
-//                                         Item Price
-
-
-//                                     </span>
-//                                     <div className="d-flex align-items-center">
-//                                         <input
-//                                             type="text"
-//                                             className="form-control"
-//                                             style={{ width: "100%", marginBottom: "0px" }}
-//                                             {...register("Item_Price")}
-//                                             onChange={(e) => {
-//                                                 let val = e.target.value.replace(/[^0-9.]/g, "");
-
-//                                                 const parts = val.split(".");
-//                                                 if (parts.length > 2) val = parts[0] + "." + parts.slice(1).join("");
-//                                                 if (val.includes(".")) {
-//                                                     const [int, dec] = val.split(".");
-//                                                     val = int + "." + dec.slice(0, 2);
-//                                                 }
-
-//                                                 e.target.value = val;
-
-//                                                 // 🔥 use current form values
-//                                                 const currentQty = watch("Item_Quantity");
-//                                                 const currentTax = watch("Tax_Type");
-
-//                                                 const { Tax_Amount, Amount } = calculateRowAmount({
-//                                                     Item_Price: val,
-//                                                     Item_Quantity: currentQty,
-//                                                     Tax_Type: currentTax,
-//                                                 });
-//                                                 setValue("Item_Price", val, { shouldValidate: true });
-//                                                 setValue("Tax_Amount", Tax_Amount, { shouldValidate: true });
-//                                                 setValue("Amount", Amount, { shouldValidate: true });
-//                                                     setValue("Item_Price", val, {
-//                                                     shouldValidate: true,
-//                                                     shouldDirty: true,
-//                                                 });
-
-//                                             }}
-//                                             placeholder="Item Price"
-//                                         />
-
-
-//                                     </div>
-//                                     {errors?.Item_Price && (
-//                                         <p className="text-red-500 text-xs mt-1">
-//                                             {errors.Item_Price.message}
-//                                         </p>
-//                                     )}
-//                                 </div>
-
-//                             </div>
-
-
-
-
-//                         </div>
-//                         {/* Tax Amount */}
-//                         <div className="row">
-//                             <div className="input-field col s6">
-//                                 <span className="active">
-//                                     Tax Type
-
-
-//                                 </span>
-//                                 <Controller
-//                                     control={control}
-//                                     name={`Tax_Type`}
-//                                     render={({ field }) => (
-//                                         <select
-//                                             {...field}
-//                                             className="form-select"
-//                                             style={{ width: "100%", fontSize: "12px", marginBottom: "0px" }}
-//                                             onChange={(e) => {
-//                                                 field.onChange(e); // ✅ update RHF value
-
-
-//                                                 // const { Tax_Amount, Amount, Total_Amount } = calculateRowAmount(
-//                                                 //     { Tax_Type: e.target.value },
-
-//                                                 //     // itemsValues
-//                                                 // );
-//                                                 //const price = watch("Item_Price");
-//                                                 //const qty = watch("Item_Quantity");
-
-
-//                                                 // const { Tax_Amount, Amount } = calculateRowAmount({
-//                                                 //     Item_Price: price,
-//                                                 //     Item_Quantity: qty,
-//                                                 //     Tax_Type: e.target.value, // 👈 updated tax type
-//                                                 // });
-//                                                 //setValue(`Tax_Amount`, Tax_Amount, { shouldValidate: true, shouldDirty: true });
-//                                                 //setValue(`Amount`, Amount, { shouldValidate: true, shouldDirty: true });
-//                                                 // setValue("Total_Amount", Total_Amount);
-
-//                                             }}
-//                                         >
-//                                             <option value="None">None</option>
-//                                             <option value="GST0">GST @0%</option>
-//                                             <option value="IGST0">IGST @0%</option>
-//                                             <option value="GST0.25">GST @0.25%</option>
-//                                             <option value="IGST0.25">IGST @0.25%</option>
-//                                             <option value="GST3">GST @3%</option>
-//                                             <option value="IGST3">IGST @3%</option>
-//                                             <option value="GST5">GST @5%</option>
-//                                             <option value="IGST5">IGST @5%</option>
-//                                             <option value="GST12">GST @12%</option>
-//                                             <option value="IGST12">IGST @12%</option>
-//                                             <option value="GST18">GST @18%</option>
-//                                             <option value="IGST18">IGST @18%</option>
-//                                             <option value="GST28">GST @28%</option>
-//                                             <option value="IGST28">IGST @28%</option>
-//                                             <option value="GST40">GST @40%</option>
-//                                             <option value="IGST40">IGST @40%</option>
-//                                         </select>
-//                                     )}
-//                                 />
-//                             </div>
-//                             <div className="input-field col s6 mt-3">
-//                                 <span className="active">
-//                                     Tax Amount
-
-
-//                                 </span>
-//                                 <input
-//                                     type="text"
-//                                     className="form-control"
-//                                     style={{ backgroundColor: "transparent" }}
-//                                     {...register(`Tax_Amount`)}
-//                                     readOnly
-//                                 />
-//                             </div>
-
-//                             {/* Amount */}
-//                             <div className="input-field col s6">
-//                                 <span className="active">
-//                                     Amount
-
-
-//                                 </span>
-//                                 <input
-//                                     type="text"
-//                                     className="form-control"
-//                                     style={{ backgroundColor: "transparent" }}
-//                                     {...register(`Amount`)}
-//                                     readOnly
-//                                 />
-//                             </div>
-//                         </div>
-
-
-//                     </div>
-
-
-
-
-
-//                     <div className="flex justify-end gap-4">
-//                         <button
-//                             type="button"
-
-//                             onClick={onClose}
-//                             className=" text-white font-bold py-2 px-4 rounded"
-//                             style={{ backgroundColor: "black" }}
-//                         >
-//                             Cancel
-//                         </button>
-//                         <button
-//                             type="button"
-//                             disabled={formValues.errorCount > 0 || isAddingFoodItem}
-//                             onClick={() => handleEdit()}
-
-//                             className=" text-white font-bold py-2 px-4 rounded"
-//                             style={{ backgroundColor: "#ff0000" }}
-//                         >
-//                             {isAddingFoodItem ? "Saving..." : "Save"}
-//                         </button>
-//                     </div>
-
-
-
-
-
-
-
-
-
-//                 </div>
-//             </div>
-
-//         </>
-//     );
-// }
-import { useState } from "react";
-
-
+import { useEffect, useRef, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-
-import { itemApi, useAddCategoryMutation, useGetAllCategoriesQuery, useGetAllNewItemsQuery } from "../../redux/api/itemApi";
-import { useRef } from "react";
-import { useEffect } from "react";
-
+import { useDispatch } from "react-redux";
 import { toast } from "react-toastify";
 
-import { useDispatch } from "react-redux";
-
-
-
+import {
+  itemApi,
+  useAddCategoryMutation,
+  useGetAllCategoriesQuery,
+} from "../../redux/api/itemApi";
+import {
+  foodItemApi,
+  useEditSingleFoodItemMutation,
+} from "../../redux/api/foodItemApi";
 import { foodFormSchema } from "../../schema/foodFormSchema";
-import { foodItemApi, useEditSingleFoodItemMutation } from "../../redux/api/foodItemApi";
 
+const cleanMoney = (value) => {
+  let val = String(value ?? "").replace(/[^0-9.]/g, "");
+  const parts = val.split(".");
+  if (parts.length > 2) val = `${parts[0]}.${parts.slice(1).join("")}`;
+  if (val.includes(".")) {
+    const [integer, decimal] = val.split(".");
+    val = `${integer}.${decimal.slice(0, 2)}`;
+  }
+  return val;
+};
 
+const TAX_OPTIONS = [
+  ["None", "None"],
+  ["GST0", "GST @0%"], ["IGST0", "IGST @0%"],
+  ["GST0.25", "GST @0.25%"], ["IGST0.25", "IGST @0.25%"],
+  ["GST3", "GST @3%"], ["IGST3", "IGST @3%"],
+  ["GST5", "GST @5%"], ["IGST5", "IGST @5%"],
+  ["GST12", "GST @12%"], ["IGST12", "IGST @12%"],
+  ["GST18", "GST @18%"], ["IGST18", "IGST @18%"],
+  ["GST28", "GST @28%"], ["IGST28", "IGST @28%"],
+  ["GST40", "GST @40%"], ["IGST40", "IGST @40%"],
+];
 
 export default function EditFoodItemModal({ onClose, foodItem, editingFoodItem }) {
-    console.log("foodItem", foodItem, editingFoodItem);
-    const dispatch = useDispatch();
-    const TAX_RATES = {
-        "GST0": 0,
-        "GST0.25": 0.25,
-        "GST3": 3,
-        "GST5": 5,
-        "GST12": 12,
-        "GST18": 18,
-        "GST28": 28,
-        "GST40": 40,
+  const dispatch = useDispatch();
+  const categoryRef = useRef(null);
+  const { data: categories } = useGetAllCategoriesQuery();
+  const [categorySearch, setCategorySearch] = useState("");
+  const [categoryOpen, setCategoryOpen] = useState(false);
+  const [showModal, setShowModal] = useState(false);
+  const [newCategory, setNewCategory] = useState("");
+  const [preview, setPreview] = useState(null);
+  const [addCategory] = useAddCategoryMutation();
+  const [editFoodItem, { isLoading: isAddingFoodItem }] = useEditSingleFoodItemMutation();
 
-        "IGST0": 0,
-        "IGST0.25": 0.25,
-        "IGST3": 3,
-        "IGST5": 5,
-        "IGST12": 12,
-        "IGST18": 18,
-        "IGST28": 28,
-        "IGST40": 40,
+  const {
+    register,
+    control,
+    setValue,
+    reset,
+    watch,
+    formState: { errors },
+  } = useForm({
+    resolver: zodResolver(foodFormSchema),
+    defaultValues: {
+      Item_Name: "",
+      Item_Category: "",
+      Tax_Type: "None",
+      DineIn_Item_Price: "",
+      DineIn_Tax_Amount: "0.00",
+      DineIn_Amount: "0.00",
+      Takeaway_Item_Price: "",
+      Takeaway_Tax_Amount: "0.00",
+      Takeaway_Amount: "0.00",
+      Item_Image: undefined,
+    },
+  });
+
+  // Tax is calculated from the selected GST/IGST rate and added to the base price.
+  const getTaxRate = (taxType) => {
+    if (!taxType || taxType === "None") return 0;
+    const match = String(taxType).match(/^(?:GST|IGST)(\d+(?:\.\d+)?)$/);
+    return match ? Number(match[1]) : 0;
+  };
+
+  const calculateAmounts = (price, taxType) => {
+    const basePrice = Number(price) || 0;
+    const taxRate = getTaxRate(taxType);
+    const taxAmount = Number(((basePrice * taxRate) / 100).toFixed(2));
+    const finalAmount = Number((basePrice + taxAmount).toFixed(2));
+    return {
+      taxAmount: taxAmount.toFixed(2),
+      finalAmount: finalAmount.toFixed(2),
     };
+  };
 
-    //const categoryRefs = useRef([]); // store refs for category dropdowns
-    //const itemRefs = useRef([]);     // store refs for item dropdowns
-    const categoryRef = useRef(null);
+  const recalculateBothOrderTypes = (taxType, dineInPrice, takeawayPrice) => {
+    const dineIn = calculateAmounts(dineInPrice, taxType);
+    const takeaway = calculateAmounts(takeawayPrice, taxType);
 
-    //const navigate = useNavigate();
-    // const { data: parties } = useGetAllPartiesQuery();
-    // const { data: items } = useGetAllNewItemsQuery();
-    // console.log(items, "items");
-    const { data: categories } = useGetAllCategoriesQuery()
-    const [categorySearch, setCategorySearch] = useState("");
-    //const [open, setOpen] = useState(false);
-    const [categoryOpen, setCategoryOpen] = useState(false);
-    const [showModal, setShowModal] = useState(false);
-    //const[selected,setSelected] = useState([]);
-    //const [partySearch, setPartySearch] = useState("");
-    const [newCategory, setNewCategory] = useState("");
-    const [preview, setPreview] = useState(null);
-    //const dropdownRef=useRef(null);
-    //const[search,setSearch] = useState("");
-    //const [showPartyModal, setShowPartyModal] = useState(false);
-    // const[showGSTIN,setShowGSTIN]=useState("");
-    // const[chequeNumber,setChequeNumber]=useState(false);
-    // const[neftNumber,setNeftNumber]=useState(false);
-    // const [paymentType, setPaymentType] = useState("")
-    const [addCategory] = useAddCategoryMutation();
-    //const { data: latestInvoiceNumber } = useGetLatestNewSaleInvoiceNumberQuery();
-    // const [showGSTIN, setShowGSTIN] = useState("");
-    //console.log(latestInvoiceNumber, "latestInvoiceNumber");
-    const [editFoodItem, { isLoading: isAddingFoodItem }] = useEditSingleFoodItemMutation();
-    // const itemUnits = {
+    setValue("DineIn_Tax_Amount", dineIn.taxAmount, { shouldValidate: true });
+    setValue("DineIn_Amount", dineIn.finalAmount, { shouldValidate: true });
+    setValue("Takeaway_Tax_Amount", takeaway.taxAmount, { shouldValidate: true });
+    setValue("Takeaway_Amount", takeaway.finalAmount, { shouldValidate: true });
+  };
 
-    //     "pcs": "Pcs",
-    //     "plates": "Plates",
-    //     "btl": "Bottle",
-
-    // }
-
-    const handleAddCategory = async () => {
-
-        if (newCategory.trim() === "") {
-            return
-        }
-        else if (newCategory.trim() !== "") {
-            try {
-                // ✅ Call backend
-                const res = await addCategory({
-                    body: { Item_Category: newCategory.trim() },
-                });
-
-                // Some RTK Query wrappers put the response under `.data`
-                const data = res?.data || res;
-                console.log("Add Category Response:", data);
-                if (data?.success) {
-                    const addedCat = newCategory.trim();
-
-                    // ✅ Auto-select the new category (single value)
-                    // setSelected(addedCat);
-                    setValue("Item_Category", addedCat); // directly set single category
-
-                    // ✅ Refresh cache
-                    dispatch(itemApi.util.invalidateTags(["Category"]));
-
-                    // ✅ Reset modal & input
-                    setShowModal(false);
-                    setNewCategory("");
-                    // setOpen(true);
-                } else {
-                    console.warn("⚠️ Category not added. Response:", data);
-                }
-            } catch (err) {
-                console.error("❌ Error adding category:", err);
-            }
-        }
-    };
-
-
-    useEffect(() => {
-        function handleClickOutside(e) {
-            if (categoryRef.current && !categoryRef.current.contains(e.target)) {
-                setCategoryOpen(false);   // CLOSE DROPDOWN
-            }
-        }
-
-        document.addEventListener("mousedown", handleClickOutside);
-        return () => document.removeEventListener("mousedown", handleClickOutside);
-    }, []);
-
-    const {
-        register,
-        control,
-
-        setValue,
-        reset,
-        watch,
-        formState: { errors },
-    } = useForm({
-        resolver: zodResolver(foodFormSchema)
+  const handlePriceChange = (fieldName, value) => {
+    const cleanValue = cleanMoney(value);
+    setValue(fieldName, cleanValue, {
+      shouldValidate: true,
+      shouldDirty: true,
     });
 
+    const current = watch();
+    const dineInPrice = fieldName === "DineIn_Item_Price"
+      ? cleanValue
+      : current.DineIn_Item_Price;
+    const takeawayPrice = fieldName === "Takeaway_Item_Price"
+      ? cleanValue
+      : current.Takeaway_Item_Price;
 
+    recalculateBothOrderTypes(current.Tax_Type, dineInPrice, takeawayPrice);
+  };
 
-    //const num = (v) => (v === undefined || v === null || v === "" ? 0 : Number(v));
+  useEffect(() => {
+    if (!foodItem) return;
+    const initialTaxType = foodItem.Tax_Type ?? "None";
+    const initialDineInPrice = foodItem.DineIn_Item_Price ?? "";
+    const initialTakeawayPrice = foodItem.Takeaway_Item_Price ?? "";
+    const initialDineInAmounts = calculateAmounts(initialDineInPrice, initialTaxType);
+    const initialTakeawayAmounts = calculateAmounts(initialTakeawayPrice, initialTaxType);
 
+    reset({
+      Item_Name: foodItem.Item_Name ?? "",
+      Item_Category: foodItem.Item_Category ?? "",
+      Tax_Type: initialTaxType,
+      DineIn_Item_Price: initialDineInPrice,
+      DineIn_Tax_Amount: initialDineInAmounts.taxAmount,
+      DineIn_Amount: initialDineInAmounts.finalAmount,
+      Takeaway_Item_Price: initialTakeawayPrice,
+      Takeaway_Tax_Amount: initialTakeawayAmounts.taxAmount,
+      Takeaway_Amount: initialTakeawayAmounts.finalAmount,
+      Item_Image: undefined,
+    });
+    setPreview(
+      foodItem.Item_Image
+        ? `http://192.168.1.45:4000/uploads/food-item/${foodItem.Item_Image}`
+        : null
+    );
+  }, [foodItem, reset]);
 
-
-
-
-
-    //const itemsValues = watch("items"); // watch all rows
-    const formValues = watch();
-    //const price = watch("Item_Price");
-    ///const qty = watch("Item_Quantity");
-    //const tax = watch("Tax_Type");
-    // const calculateRowAmount = ({ Item_Price, Item_Quantity, Tax_Type }) => {
-    //     const price = Number(Item_Price) || 0;
-    //     const qty = Number(Item_Quantity) || 1;
-    //     const subtotal = price * qty;
-
-    //     const taxPercent = TAX_RATES[Tax_Type] || 0;
-    //     const taxAmount = (subtotal * taxPercent) / 100;
-
-    //     const finalAmount = subtotal + taxAmount;
-
-    //     return {
-    //         Tax_Amount: taxAmount.toFixed(2),
-    //         Amount: finalAmount.toFixed(2),
-    //     };
-    // };
-
-    const handleSelect = () => {
-        // setRows((prev) => {
-        //     const updated = [...prev];
-        //     updated[rowIndex] = {
-        //         ...updated[rowIndex],
-        //         Item_Category: categoryName,
-        //         CategoryOpen: false,
-        //         isExistingItem: false,   // user-typed, so still editable
-        //     };
-        //     return updated;
-        // });
+  useEffect(() => {
+    const handleClickOutside = (event) => {
+      if (categoryRef.current && !categoryRef.current.contains(event.target)) {
         setCategoryOpen(false);
-        // setValue(`items.${rowIndex}.Item_Category`, categoryName, { shouldValidate: true });
+      }
     };
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, []);
 
+  const handleAddCategory = async () => {
+    const categoryName = newCategory.trim();
+    if (!categoryName) return;
+    try {
+      const response = await addCategory({
+        body: { Item_Category: categoryName },
+      }).unwrap();
+      if (response?.success) {
+        setValue("Item_Category", categoryName, { shouldDirty: true });
+        setCategorySearch(categoryName);
+        dispatch(itemApi.util.invalidateTags(["Category"]));
+        setShowModal(false);
+        setNewCategory("");
+        toast.success("Category added successfully");
+      } else {
+        toast.error(response?.message || "Unable to add category");
+      }
+    } catch (error) {
+      toast.error(error?.data?.message || "Unable to add category");
+    }
+  };
 
+  const handleEdit = async () => {
+    const data = watch();
+    if (!data.Item_Name?.trim()) {
+      toast.error("Item Name is required");
+      return;
+    }
+    if (!data.Item_Category?.trim()) {
+      toast.error("Category is required");
+      return;
+    }
 
+    const formData = new FormData();
+    formData.append("Item_Name", data.Item_Name.trim());
+    formData.append("Item_Category", data.Item_Category.trim());
+    formData.append("Tax_Type", data.Tax_Type || "None");
+    formData.append("DineIn_Item_Price", data.DineIn_Item_Price ?? "");
+    formData.append("DineIn_Tax_Amount", data.DineIn_Tax_Amount ?? "0.00");
+    formData.append("DineIn_Amount", data.DineIn_Amount ?? "0.00");
+    formData.append("Takeaway_Item_Price", data.Takeaway_Item_Price ?? "");
+    formData.append("Takeaway_Tax_Amount", data.Takeaway_Tax_Amount ?? "0.00");
+    formData.append("Takeaway_Amount", data.Takeaway_Amount ?? "0.00");
 
-    console.log("Current form values:", formValues);
-    const handleEdit = async () => {
-        const data = formValues; // ← from watch()
-        console.log("Editing Food Item:", data);
+    if (typeof File !== "undefined" && data.Item_Image instanceof File) {
+      formData.append("Item_Image", data.Item_Image);
+    }
 
-        // Basic validation
-        if (!data.Item_Name || !data.Item_Name.trim()) {
-            toast.error("Item Name is required");
-            return;
-        }
-        if (!data.Item_Category || !data.Item_Category.trim()) {
-            toast.error("Category is required");
-            return;
-        }
-        // if (!data.Item_Price) {
-        //     toast.error("Price is required");
-        //     return;
-        // }
-        //      DineIn_Item_Price,
-        //   Takeaway_Item_Price,
+    try {
+      const response = await editFoodItem({
+        Item_Id: foodItem.Item_Id,
+        formData,
+      }).unwrap();
+      if (response?.success) {
+        toast.success("Food Item updated successfully");
+        dispatch(foodItemApi.util.invalidateTags(["Food-Item"]));
+        onClose();
+      } else {
+        toast.error(response?.message || "Food Item update failed");
+      }
+    } catch (error) {
+      console.error("Edit Error:", error);
+      toast.error(error?.data?.message || "Failed to update food item");
+    }
+  };
 
-        // Build FormData
-        const formData = new FormData();
+  const renderPriceInput = (name, placeholder, editable = false) => (
+    <input
+      type="text"
+      inputMode="decimal"
+      className="form-control"
+      style={{
+        width: "100%",
+        marginBottom: "0px",
+        backgroundColor: editable ? "#fff" : "#f3f4f6",
+        cursor: editable ? "text" : "not-allowed",
+      }}
+      value={watch(name) ?? ""}
+      onChange={editable ? (e) => handlePriceChange(name, e.target.value) : undefined}
+      placeholder={placeholder}
+      readOnly={!editingFoodItem || !editable}
+    />
+  );
 
-        formData.append("Item_Name", data.Item_Name);
-        formData.append("Item_Category", data.Item_Category);
-        // formData.append("Item_Price", data.Item_Price);
-        formData.append("DineIn_Item_Price", data.DineIn_Item_Price);
-        formData.append("Takeaway_Item_Price", data.Takeaway_Item_Price);
+  return (
+    <>
+   <div
+  style={{
+    position: "fixed",
+    
+    inset: "4rem 0 0 0",
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "rgba(0,0,0,0.3)",
+    backdropFilter: "blur(4px)",
+    zIndex: 50,
+    padding: "1rem",
+    overflowY: "auto",
+    boxSizing: "border-box",
+  }}
 
-        formData.append("Tax_Type", data.Tax_Type || "None");
-        formData.append("Tax_Amount", data.Tax_Amount || "0.00");
-        formData.append("Amount", data.Amount || "0.00");
-
-        // If user selected a new image → upload it
-        if (data.Item_Image instanceof File) {
-            formData.append("Item_Image", data.Item_Image);
-        }
-        console.log("Form Data (from RHF):", formData);
-
-        try {
-            const res = await editFoodItem({
-                Item_Id: foodItem.Item_Id,
-                formData
-            }).unwrap();
-
-
-            if (res.success) {
-                toast.success("Food Item updated successfully");
-                onClose();
-                dispatch(foodItemApi.util.invalidateTags(["Food-Item"]));
-            }
-
-        } catch (err) {
-            console.error("Edit Error:", err);
-            toast.error(err?.data?.message || "Failed to update food item");
-        }
-    };
-
-
-
-
-    useEffect(() => {
-        if (!editingFoodItem) return;
-
-        if (!foodItem) return;
-        //setPreview(`https://ancoinnovation.com/b/backendhttp://192.168.0.111:4000/uploads/food-item/${foodItem?.Item_Image}`);
-        setPreview(`http://192.168.0.111:4000/uploads/food-item/${foodItem?.Item_Image}`);
-        reset({
-            Item_Name: foodItem.Item_Name,
-            Item_Category: foodItem.Item_Category,
-            // Item_Price: foodItem.Item_Price,
-            DineIn_Item_Price: foodItem.DineIn_Item_Price,
-            Takeaway_Item_Price: foodItem.Takeaway_Item_Price,
-            Tax_Type: foodItem.Tax_Type,
-            Tax_Amount: foodItem.Tax_Amount,
-            Amount: foodItem.Amount
-
-        })
-    }, [editingFoodItem, foodItem])
-
-
-
-
-    console.log("Form errors:", errors);
-
-
-
-    return (
-        <>
-            <div
-                style={{
-                    position: "fixed",
-                    marginTop: "4rem",
-                    inset: 0,
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    backgroundColor: "rgba(0,0,0,0.3)", // dim background
-                    backdropFilter: "blur(4px)", // blur effect
-                    zIndex: 50,
-                    padding: "1rem", // ensures spacing on small screens
-                }}
+      >
+      <div
+  className="bg-white w-full max-w-2xl rounded-lg shadow-lg p-8"
+  style={{
+    maxHeight: "calc(100vh - 6rem)",
+    overflowY: "auto",
+    overscrollBehavior: "contain",
+  }}
+>
+          <div className="flex justify-between items-center mb-3" style={{ paddingBottom: "4px" }}>
+            <h4 className="text-lg font-semibold text-gray-900">
+              {editingFoodItem ? "Edit Food Item" : "View Food Item"}
+            </h4>
+            <button
+              type="button"
+              onClick={onClose}
+              className="text-gray-500 hover:text-gray-700"
+              style={{ backgroundColor: "transparent", height: "30px", width: "30px", fontSize: "20px" }}
             >
-                <div
-                    className="bg-white 
-      w-full
-       max-w-4xl rounded-lg 
-      shadow-lg p-6 
-    overflow-hidden max-h-[90vh]
-      "
-                >
+              ✕
+            </button>
+          </div>
 
-                    <div className="flex justify-between items-center mb-6"
-                        style={{ marginBottom: "20px", paddingBottom: "10px" }}>
-                        <h4 className="text-xl font-semibold text-gray-900">
-                            {editingFoodItem ? "Edit Food Item" : "View Food Item"}
-                        </h4>
-                        <button
-                            type="button"
-                            style={{
-                                backgroundColor: "transparent", height: "30px", width: "30px",
-                                fontSize: "20px"
-                            }}
-                            onClick={onClose}
-                            className="text-gray-500 hover:text-gray-700 "
+          <div>
+            {/* Top three columns - using the same Materialize/input-field structure */}
+            <div className="row" style={{ marginBottom: "6px" }}>
+              <div className="input-field col s12 m4" ref={categoryRef} style={{ position: "relative" }}>
+                <span className="active">Category</span>
+                <input
+                  type="text"
+                  className="form-control"
+                  style={{ width: "100%", marginBottom: "0px" }}
+                  value={watch("Item_Category") || ""}
+                  onClick={() => editingFoodItem && setCategoryOpen(true)}
+                  onChange={(e) => {
+                    setValue("Item_Category", e.target.value, { shouldDirty: true });
+                    setCategorySearch(e.target.value);
+                    setCategoryOpen(true);
+                  }}
+                  onBlur={() => {
+                    const typedValue = watch("Item_Category") || "";
+                    const exists = categories?.some(
+                      (cat) => cat.Item_Category?.toLowerCase() === typedValue.toLowerCase()
+                    );
+                    if (typedValue && !exists) setValue("Item_Category", "");
+                  }}
+                  placeholder="Category"
+                  readOnly={!editingFoodItem}
+                />
+                {errors?.Item_Category && <p className="text-red-500 text-xs mt-1">{errors.Item_Category.message}</p>}
+
+                {categoryOpen && editingFoodItem && (
+                  <div className="absolute z-50 mt-1 w-full bg-white border border-gray-300 rounded-md shadow-lg max-h-48 overflow-y-auto">
+                    <span
+                      onClick={() => { setShowModal(true); setCategoryOpen(false); }}
+                      className="block px-3 py-2 text-[#ff0000] font-medium hover:bg-gray-100 cursor-pointer"
+                    >
+                      + Add Category
+                    </span>
+                    {categories
+                      ?.filter((cat) => cat.Item_Category?.toLowerCase().includes((categorySearch || "").toLowerCase()))
+                      .map((cat) => (
+                        <div
+                          key={cat.Item_Category}
+                          onClick={() => {
+                            setValue("Item_Category", cat.Item_Category, { shouldDirty: true });
+                            setCategorySearch(cat.Item_Category);
+                            setCategoryOpen(false);
+                          }}
+                          className="px-3 py-2 hover:bg-gray-100 cursor-pointer"
                         >
-                            ✕
-                        </button>
-                    </div>
-
-
-
-                    {/* Main Content */}
-
-
-
-
-
-
-
-
-
-
-
-
-                    <div>
-
-
-                        <div className="row">
-
-
-
-
-
-                            <div className="input-field col s6">
-
-                                <div ref={categoryRef}>
-                                    <span className="active">
-                                        Category
-
-                                    </span>
-
-                                    <input
-                                        type="text"
-                                        value={watch(`Item_Category`) || ""}
-                                        style={{ marginBottom: "0px" }}
-                                        onClick={() => {
-                                            setCategoryOpen(true);
-                                            // if (!rows[i]?.isExistingItem) {
-                                            //     setRows((prev) =>
-                                            //         prev.map((row, idx) => ({
-                                            //             ...row,
-                                            //             CategoryOpen: idx === i ? !row.CategoryOpen : false,
-                                            //         }))
-                                            //     );
-                                            // }
-                                        }}
-                                        onChange={(e) => {
-                                            const value = e.target.value;
-                                            // handleRowChange( "categorySearch", value);
-                                            setValue(`Item_Category`, value);
-                                            setCategorySearch(value);
-
-                                            // ✅ If user clears or types new item → unlock
-                                            // if (!rows[i]?.isExistingItem) {
-                                            //     handleRowChange(i, "isExistingItem", false);
-                                            // }
-                                        }}
-                                        onBlur={() => {
-                                            const typedValue = watch(`Item_Category`) || "";
-                                            // const typedValue = categorySearch || "";
-                                            const exists = categories?.some(
-                                                (cat) =>
-                                                    cat.Item_Category.toLowerCase() === typedValue.toLowerCase()
-                                            );
-
-                                            if (!exists) {
-                                                // reset if category doesn't exist
-                                                // handleRowChange( "categorySearch", "");
-                                                setValue(`Item_Category`, "");
-                                            }
-                                        }}
-                                        placeholder="Category"
-                                        className="w-full outline-none border-b-2 text-gray-900"
-                                    //readOnly={isExistingItem} // 🔒 lock if item exists
-                                    />
-                                    {errors?.Item_Category && (
-                                        <p className="text-red-500 text-xs mt-1">
-                                            {errors.Item_Category.message}
-                                        </p>
-                                    )}
-
-
-
-                                    {/* Dropdown List */}
-                                    {categoryOpen && (
-                                        <div className="absolute z-20 mt-1 w-full bg-white border border-gray-300 rounded-md shadow-lg max-h-48 overflow-y-auto">
-                                            {/* Add Category Option */}
-                                            <span
-                                                onClick={() => {
-                                                    setShowModal(true);
-                                                    // handleRowChange( "CategoryOpen", false);
-                                                }}
-                                                className="block px-3 py-2 text-[#ff0000] font-medium hover:bg-gray-100 cursor-pointer"
-                                            >
-                                                + Add Category
-                                            </span>
-
-                                            {categories
-                                                ?.filter((cat) =>
-                                                    cat.Item_Category.toLowerCase().includes(
-                                                        (categorySearch || "").toLowerCase()
-                                                    )
-                                                )
-                                                .map((cat, idx) => (
-                                                    <div
-                                                        key={idx}
-                                                        onClick={() => {
-                                                            handleSelect(cat.Item_Category);
-                                                            setValue(`Item_Category`, cat.Item_Category);
-                                                            //handleRowChange("categorySearch", cat.Item_Category);
-                                                        }}
-                                                        className="px-3 py-2 hover:bg-gray-100 cursor-pointer"
-                                                    >
-                                                        {cat.Item_Category}
-                                                    </div>
-                                                ))}
-
-                                            {categories?.filter((cat) =>
-                                                cat.Item_Category.toLowerCase().includes(
-                                                    (categorySearch || "").toLowerCase()
-                                                )
-                                            ).length === 0 && (
-                                                    <p className="px-3 py-2 text-gray-500">No categories found</p>
-                                                )}
-                                        </div>
-                                    )}
-                                </div>
-
-
-
-                                {showModal && (
-
-                                    <div
-                                        style={{
-                                            position: "fixed",
-                                            inset: 0,
-                                            display: "flex",
-                                            alignItems: "center",
-                                            justifyContent: "center",
-                                            backgroundColor: "rgba(0,0,0,0.4)", // ✅ transparent dark
-                                            backdropFilter: "blur(4px)",        // ✅ hazy blur
-                                            zIndex: 30
-                                        }}>
-                                        {/* // <div className="fixed inset-0 flex items-center justify-center bg-gray-800  z-30"> */}
-                                        <div className="bg-white p-6 rounded-lg shadow-lg w-96 relative">
-                                            {/* Close Button (top-right) */}
-                                            <button
-                                                type="button"
-                                                style={{ backgroundColor: "transparent" }}
-                                                onClick={() => setShowModal(false)}
-                                                className="absolute top-2 right-2 text-gray-500 hover:text-gray-700"
-                                            >
-                                                ✕
-                                            </button>
-
-                                            <h4 className="text-lg font-semibold mb-4">Add New Category</h4>
-                                            <input
-                                                type="text"
-                                                value={newCategory}
-                                                onChange={(e) => setNewCategory(e.target.value)}
-                                                className="w-full border border-gray-300 rounded-md p-2 mb-4 focus:outline-none focus:ring-2 focus:ring-[#ff0000]"
-                                                placeholder="Enter category name"
-                                            />
-                                            <div className="flex justify-end gap-3">
-                                                <button
-                                                    type="button"
-                                                    style={{ backgroundColor: "lightgray" }}
-                                                    onClick={() => setShowModal(false)}
-                                                    className="px-4 py-2 rounded-md bg-gray-200 hover:bg-gray-300 text-gray-700"
-                                                >
-                                                    Cancel
-                                                </button>
-                                                <button
-                                                    type="button"
-                                                    onClick={handleAddCategory}
-                                                    style={{ backgroundColor: "#ff0000" }}
-                                                    className="px-4 py-2 rounded-md bg-[#ff0000] text-white hover:bg-[#5c52d4]"
-                                                >
-                                                    Add
-                                                </button>
-                                            </div>
-                                        </div>
-                                    </div>
-                                )}
-
-                            </div>
-                            {/* Item Dropdown */}
-                            <div className="input-field col s6 ">
-                                <span className="active">
-                                    Item Name
-
-                                </span>
-                                <input
-                                    type="text"
-
-                                    {...register(`Item_Name`)}
-
-                                    placeholder="Item Name"
-                                    className="w-full outline-none border-b-2 text-gray-900"
-                                />
-
-                                {errors?.Item_Name && (
-                                    <p className="text-red-500 text-xs mt-1">
-                                        {errors?.Item_Name?.message}
-                                    </p>
-                                )}
-                            </div>
-
-
-
-
-
-                            {/*Item_Image */}
-
-                            <div className="input-field col s6">
-                                <span className="active">
-                                    Item Image
-
-                                </span>
-                                <div className="flex items-center gap-3">
-                                    {/* Preview Box */}
-                                    <div className="w-20 h-20 border rounded overflow-hidden flex items-center justify-center bg-gray-50">
-                                        {preview ? (
-                                            <img
-                                                src={preview}
-                                                alt="preview"
-                                                className="object-cover w-full h-full"
-                                            />
-                                        ) : (
-                                            <span className="text-gray-400 text-xs">No Image</span>
-                                        )}
-                                    </div>
-
-                                    {/* File Input */}
-                                    <div className="w-28">
-                                        <input
-                                            type="file"
-                                            accept="image/*"
-                                            className="w-full text-sm"
-                                            onChange={(e) => {
-                                                const file = e.target.files[0];
-                                                if (!file) return;
-
-                                                // Update form
-                                                setValue("Item_Image", file, { shouldValidate: true });
-
-                                                // NEW preview
-                                                const url = URL.createObjectURL(file);
-                                                setPreview(url);
-                                            }}
-                                        />
-
-
-                                    </div>
-
-
-                                </div>
-
-                                {/* Error */}
-                                {errors?.Item_Image && (
-                                    <p className="text-red-500 text-xs mt-1">
-                                        {errors.Item_Image.message}
-                                    </p>
-                                )}
-                            </div>
+                          {cat.Item_Category}
                         </div>
-                        <div className="row">
+                      ))}
+                    {categories?.filter((cat) => cat.Item_Category?.toLowerCase().includes((categorySearch || "").toLowerCase())).length === 0 && (
+                      <p className="px-3 py-2 text-gray-500">No categories found</p>
+                    )}
+                  </div>
+                )}
+              </div>
 
-                            {/*  Price */}
-                            <div className="flex gap-2">
-                                <div className="input-field col s6">
-                                    <span className="active">
-                                        Dine In Price
+              <div className="input-field col s12 m4">
+                <span className="active">Item Name</span>
+                <input
+                  type="text"
+                  className="form-control"
+                  style={{ width: "100%", marginBottom: "0px" }}
+                  {...register("Item_Name")}
+                  placeholder="Item Name"
+                  readOnly={!editingFoodItem}
+                />
+                {errors?.Item_Name && <p className="text-red-500 text-xs mt-1">{errors.Item_Name.message}</p>}
+              </div>
 
-
-                                    </span>
-                                    <div className="d-flex align-items-center">
-                                        <input
-                                            type="text"
-                                            className="form-control"
-                                            style={{ width: "100%", marginBottom: "0px" }}
-                                            {...register(`DineIn_Item_Price`)}
-                                            onChange={(e) => {
-                                                let val = e.target.value.replace(/[^0-9.]/g, "");
-
-                                                const parts = val.split(".");
-                                                if (parts.length > 2) val = parts[0] + "." + parts.slice(1).join("");
-                                                if (val.includes(".")) {
-                                                    const [int, dec] = val.split(".");
-                                                    val = int + "." + dec.slice(0, 2);
-                                                }
-
-                                                e.target.value = val;
-
-                                                // let val = e.target.value;
-
-                                                // // ✅ allow digits and one dot
-                                                // val = val.replace(/[^0-9.]/g, "");
-
-                                                // // ✅ if more than one dot, keep only the first
-                                                // const parts = val.split(".");
-                                                // if (parts.length > 2) {
-                                                //     val = parts[0] + "." + parts.slice(1).join(""); // collapse extra dots
-                                                // }
-
-                                                // // ✅ limit to 2 decimal places
-                                                // if (val.includes(".")) {
-                                                //     const [int, dec] = val.split(".");
-                                                //     val = int + "." + dec.slice(0, 2);
-                                                // }
-
-                                                // e.target.value = val;
-
-                                                // if (!Item_Name || itemsValues[i]?.Item_Name.trim() === "") {
-                                                //     return;
-                                                // }
-
-                                                // const { Tax_Amount, Amount, Total_Amount } = calculateRowAmount({
-                                                //     //   ...itemsValues[i],
-                                                //    Dine_In_Item_Price: val,
-                                                // });
-
-                                                //setValue(`Tax_Amount`, Tax_Amount, { shouldValidate: true, shouldDirty: true });
-                                                //setValue(`Amount`, Amount, { shouldValidate: true, shouldDirty: true });
-                                                // setValue("Total_Amount", Total_Amount);
-                                                setValue("DineIn_Item_Price", val, {
-                                                    shouldValidate: true,
-                                                    shouldDirty: true,
-                                                });
-
-                                            }}
-
-                                            placeholder="Dine In Price"
-                                        />
-                                    </div>
-                                    {errors?.DineIn_Item_Price && (
-                                        <p className="text-red-500 text-xs mt-1">
-                                            {errors.DineIn_Item_Price.message}
-                                        </p>
-                                    )}
-                                </div>
-                                <div className="input-field col s6">
-                                    <span className="active">
-                                        Takeaway Price
-
-
-                                    </span>
-                                    <div className="d-flex align-items-center">
-                                        <input
-                                            type="text"
-                                            className="form-control"
-                                            style={{ width: "100%", marginBottom: "0px" }}
-                                            {...register("Takeaway_Item_Price")}
-                                            onChange={(e) => {
-                                                let val = e.target.value.replace(/[^0-9.]/g, "");
-
-                                                const parts = val.split(".");
-                                                if (parts.length > 2) val = parts[0] + "." + parts.slice(1).join("");
-                                                if (val.includes(".")) {
-                                                    const [int, dec] = val.split(".");
-                                                    val = int + "." + dec.slice(0, 2);
-                                                }
-
-                                                e.target.value = val;
-
-                                                // 🔥 use current form values
-                                                //const currentQty = watch("Item_Quantity");
-                                                //const currentTax = watch("Tax_Type");
-
-                                                // const { Tax_Amount, Amount } = calculateRowAmount({
-                                                //     Item_Price: val,
-                                                //     Item_Quantity: currentQty,
-                                                //     Tax_Type: currentTax,
-                                                // });
-                                                //setValue("Item_Price", val, { shouldValidate: true });
-                                                //setValue("Tax_Amount", Tax_Amount, { shouldValidate: true });
-                                                //setValue("Amount", Amount, { shouldValidate: true });
-                                                    setValue("Takeaway_Item_Price", val, {
-                                                    shouldValidate: true,
-                                                    shouldDirty: true,
-                                                });
-
-                                            }}
-                                            placeholder="Takeaway Price"
-                                        />
-
-
-                                    </div>
-                                    {errors?.Takeaway_Item_Price && (
-                                        <p className="text-red-500 text-xs mt-1">
-                                            {errors.Takeaway_Item_Price.message}
-                                        </p>
-                                    )}
-                                </div>
-
-                            </div>
-
-
-
-
-                        </div>
-                        {/* Tax Amount */}
-                        <div className="row">
-                            <div className="input-field col s6">
-                                <span className="active">
-                                    Tax Type
-
-
-                                </span>
-                                <Controller
-                                    control={control}
-                                    name={`Tax_Type`}
-                                    render={({ field }) => (
-                                        <select
-                                            {...field}
-                                            className="form-select"
-                                            style={{ width: "100%", fontSize: "12px", marginBottom: "0px" }}
-                                            onChange={(e) => {
-                                                field.onChange(e); // ✅ update RHF value
-
-
-                                                // const { Tax_Amount, Amount, Total_Amount } = calculateRowAmount(
-                                                //     { Tax_Type: e.target.value },
-
-                                                //     // itemsValues
-                                                // );
-                                                //const price = watch("Item_Price");
-                                                //const qty = watch("Item_Quantity");
-
-
-                                                // const { Tax_Amount, Amount } = calculateRowAmount({
-                                                //     Item_Price: price,
-                                                //     Item_Quantity: qty,
-                                                //     Tax_Type: e.target.value, // 👈 updated tax type
-                                                // });
-                                                //setValue(`Tax_Amount`, Tax_Amount, { shouldValidate: true, shouldDirty: true });
-                                                //setValue(`Amount`, Amount, { shouldValidate: true, shouldDirty: true });
-                                                // setValue("Total_Amount", Total_Amount);
-
-                                            }}
-                                        >
-                                            <option value="None">None</option>
-                                            <option value="GST0">GST @0%</option>
-                                            <option value="IGST0">IGST @0%</option>
-                                            <option value="GST0.25">GST @0.25%</option>
-                                            <option value="IGST0.25">IGST @0.25%</option>
-                                            <option value="GST3">GST @3%</option>
-                                            <option value="IGST3">IGST @3%</option>
-                                            <option value="GST5">GST @5%</option>
-                                            <option value="IGST5">IGST @5%</option>
-                                            <option value="GST12">GST @12%</option>
-                                            <option value="IGST12">IGST @12%</option>
-                                            <option value="GST18">GST @18%</option>
-                                            <option value="IGST18">IGST @18%</option>
-                                            <option value="GST28">GST @28%</option>
-                                            <option value="IGST28">IGST @28%</option>
-                                            <option value="GST40">GST @40%</option>
-                                            <option value="IGST40">IGST @40%</option>
-                                        </select>
-                                    )}
-                                />
-                            </div>
-                            <div className="input-field col s6 mt-3">
-                                <span className="active">
-                                    Tax Amount
-
-
-                                </span>
-                                <input
-                                    type="text"
-                                    className="form-control"
-                                    style={{ backgroundColor: "transparent" }}
-                                    {...register(`Tax_Amount`)}
-                                    readOnly
-                                />
-                            </div>
-
-                            {/* Amount */}
-                            <div className="input-field col s6">
-                                <span className="active">
-                                    Amount
-
-
-                                </span>
-                                <input
-                                    type="text"
-                                    className="form-control"
-                                    style={{ backgroundColor: "transparent" }}
-                                    {...register(`Amount`)}
-                                    readOnly
-                                />
-                            </div>
-                        </div>
-
-
-                    </div>
-
-
-
-
-
-                    <div className="flex justify-end gap-4">
-                        <button
-                            type="button"
-
-                            onClick={onClose}
-                            className=" text-white font-bold py-2 px-4 rounded"
-                            style={{ backgroundColor: "black" }}
-                        >
-                            Cancel
-                        </button>
-                        <button
-                            type="button"
-                            disabled={formValues.errorCount > 0 || isAddingFoodItem}
-                            onClick={() => handleEdit()}
-
-                            className=" text-white font-bold py-2 px-4 rounded"
-                            style={{ backgroundColor: "#ff0000" }}
-                        >
-                            {isAddingFoodItem ? "Saving..." : "Save"}
-                        </button>
-                    </div>
-
-
-
-
-
-
-
-
-
+              <div className="input-field col s12 m4">
+                <span className="active">Item Image</span>
+                <div className="d-flex align-items-center" style={{ gap: "12px" }}>
+                  <div className="w-16 h-16 border rounded overflow-hidden flex items-center justify-center bg-gray-50">
+                    {preview ? (
+                      <img src={preview} alt="preview" className="object-cover w-full h-full" />
+                    ) : (
+                      <span className="text-gray-400 text-xs">No Image</span>
+                    )}
+                  </div>
+                  {editingFoodItem && (
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="form-control"
+                      style={{ maxWidth: "180px", marginBottom: "0px" }}
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        if (!file) return;
+                        setValue("Item_Image", file, { shouldValidate: true, shouldDirty: true });
+                        setPreview(URL.createObjectURL(file));
+                      }}
+                    />
+                  )}
                 </div>
+                {errors?.Item_Image && <p className="text-red-500 text-xs mt-1">{errors.Item_Image.message}</p>}
+              </div>
             </div>
 
-        </>
-    );
+            {showModal && (
+              <div style={{ position: "fixed", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", backgroundColor: "rgba(0,0,0,0.4)", backdropFilter: "blur(4px)", zIndex: 60 }}>
+                <div className="bg-white p-6 rounded-lg shadow-lg w-96 relative">
+                  <button type="button" onClick={() => setShowModal(false)} className="absolute top-2 right-2 text-gray-500" style={{ backgroundColor: "transparent" }}>✕</button>
+                  <h4 className="text-lg font-semibold mb-4">Add New Category</h4>
+                  <input
+                    type="text"
+                    value={newCategory}
+                    onChange={(e) => setNewCategory(e.target.value)}
+                    className="form-control"
+                    style={{ width: "100%", marginBottom: "16px" }}
+                    placeholder="Enter category name"
+                  />
+                  <div className="flex justify-end gap-3">
+                    <button type="button" onClick={() => setShowModal(false)} className="px-4 py-2 rounded" style={{ backgroundColor: "lightgray" }}>Cancel</button>
+                    <button type="button" onClick={handleAddCategory} className="px-4 py-2 rounded text-white" style={{ backgroundColor: "#ff0000" }}>Add</button>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Shared tax type */}
+            <div className="row" style={{ marginBottom: "6px" }}>
+              <div className="input-field col s12 m4">
+                <span className="active">Tax Type</span>
+                <Controller
+                  control={control}
+                  name="Tax_Type"
+                  render={({ field }) => (
+                    <select
+                      {...field}
+                      onChange={(e) => {
+                        const nextTaxType = e.target.value;
+                        field.onChange(nextTaxType);
+                        const current = watch();
+                        recalculateBothOrderTypes(
+                          nextTaxType,
+                          current.DineIn_Item_Price,
+                          current.Takeaway_Item_Price
+                        );
+                      }}
+                      className="form-select"
+                      style={{ width: "100%", fontSize: "12px", marginBottom: "0px" }}
+                      disabled={!editingFoodItem}
+                    >
+                      {TAX_OPTIONS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                    </select>
+                  )}
+                />
+              </div>
+            </div>
+
+            {/* Responsive order-type pricing: stacked on mobile, two columns on desktop */}
+            <div className="row" style={{ marginTop: "4px", marginBottom: "4px" }}>
+              <div className="col s12">
+                <h6 style={{ fontWeight: 600, marginBottom: "8px" }}>Order Type Pricing</h6>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <section className="min-w-0 rounded-lg border border-gray-200 bg-white p-3">
+                    <h6 className="font-semibold mb-3">Dine-In</h6>
+                    <div className="mb-2 last:mb-0">
+                      <label>Dine-In Price</label>
+                      {renderPriceInput("DineIn_Item_Price", "Dine-In Price", true)}
+                    </div>
+                    <div className="mb-2 last:mb-0">
+                      <label>Tax Amount</label>
+                      {renderPriceInput("DineIn_Tax_Amount", "Tax Amount")}
+                    </div>
+                    <div className="mb-2 last:mb-0">
+                      <label>Final Amount</label>
+                      {renderPriceInput("DineIn_Amount", "Final Amount")}
+                    </div>
+                  </section>
+
+                  <section className="min-w-0 rounded-lg border border-gray-200 bg-white p-3">
+                    <h6 className="font-semibold mb-3">Takeaway</h6>
+                    <div className="mb-2 last:mb-0">
+                      <label>Takeaway Price</label>
+                      {renderPriceInput("Takeaway_Item_Price", "Takeaway Price", true)}
+                    </div>
+                    <div className="mb-2 last:mb-0">
+                      <label>Tax Amount</label>
+                      {renderPriceInput("Takeaway_Tax_Amount", "Tax Amount")}
+                    </div>
+                    <div className="mb-2 last:mb-0">
+                      <label>Final Amount</label>
+                      {renderPriceInput("Takeaway_Amount", "Final Amount")}
+                    </div>
+                  </section>
+                </div>
+                
+              </div>
+            </div>
+          </div>
+
+          <div className="flex justify-end gap-4" style={{ marginTop: "10px" }}>
+            <button type="button" onClick={onClose} className="text-white font-bold py-2 px-4 rounded" style={{ backgroundColor: "black" }}>
+              Cancel
+            </button>
+            {editingFoodItem && (
+              <button
+                type="button"
+                disabled={isAddingFoodItem}
+                onClick={handleEdit}
+                className="text-white font-bold py-2 px-4 rounded"
+                style={{ backgroundColor: "#ff0000", opacity: isAddingFoodItem ? 0.6 : 1 }}
+              >
+                {isAddingFoodItem ? "Saving..." : "Save"}
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+    </>
+  );
 }

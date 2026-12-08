@@ -42,6 +42,28 @@ export default function AddFoodItem() {
         "IGST40": 40,
     };
 
+    // Calculate GST independently for Dine In and Takeaway prices.
+    const calculatePriceDetails = (price, taxType) => {
+        const basePrice = Number(price) || 0;
+        const taxPercent = TAX_RATES[taxType] ?? 0;
+        const taxAmount = (basePrice * taxPercent) / 100;
+
+        return {
+            taxAmount: taxAmount.toFixed(2),
+            amount: (basePrice + taxAmount).toFixed(2),
+        };
+    };
+
+    const updateTaxCalculations = (index, taxType, dineInPrice, takeawayPrice) => {
+        const dineIn = calculatePriceDetails(dineInPrice, taxType);
+        const takeaway = calculatePriceDetails(takeawayPrice, taxType);
+
+        setValue(`items.${index}.DineIn_Tax_Amount`, dineIn.taxAmount, { shouldDirty: true });
+        setValue(`items.${index}.DineIn_Amount`, dineIn.amount, { shouldDirty: true });
+        setValue(`items.${index}.Takeaway_Tax_Amount`, takeaway.taxAmount, { shouldDirty: true });
+        setValue(`items.${index}.Takeaway_Amount`, takeaway.amount, { shouldDirty: true });
+    };
+
     const categoryRefs = useRef([]); // store refs for category dropdowns
     const itemRefs = useRef([]);     // store refs for item dropdowns
 
@@ -184,8 +206,10 @@ export default function AddFoodItem() {
                     Takeaway_Item_Price: "",
                     // Item_Quantity: "1",
                     Tax_Type: "None",
-                    Tax_Amount: "0.00",
-                    Amount: "0.00",
+                    DineIn_Tax_Amount: "0.00",
+                    DineIn_Amount: "0.00",
+                    Takeaway_Tax_Amount: "0.00",
+                    Takeaway_Amount: "0.00",
                 },
             ],
         },
@@ -222,8 +246,10 @@ export default function AddFoodItem() {
             DineIn_Item_Price: "",
             Takeaway_Item_Price: "",
             Tax_Type: "None",
-            Tax_Amount: "0.00",
-            Amount: "0.00",
+            DineIn_Tax_Amount: "0.00",
+            DineIn_Amount: "0.00",
+            Takeaway_Tax_Amount: "0.00",
+            Takeaway_Amount: "0.00",
             // Item_Price: "",
             // Item_Quantity: "1",
         });
@@ -339,8 +365,10 @@ export default function AddFoodItem() {
         const itemsSafe = cleanedItems.map((item) => ({
             ...item,
             Tax_Type: item.Tax_Type || "None",
-            Tax_Amount: item.Tax_Amount || "0.00",
-            Amount: item.Amount || "0.00",
+            DineIn_Tax_Amount: item.DineIn_Tax_Amount || "0.00",
+            DineIn_Amount: item.DineIn_Amount || "0.00",
+            Takeaway_Tax_Amount: item.Takeaway_Tax_Amount || "0.00",
+            Takeaway_Amount: item.Takeaway_Amount || "0.00",
         }));
 
         // ------------------------------
@@ -658,8 +686,9 @@ export default function AddFoodItem() {
                 </div>
                 <div
                     style={{ padding: "0", backgroundColor: "#f1f1f19d" }}
-                    className="flex min-w-[500px] overflow-x-auto">
+                    className="food-items-scroll flex w-full min-w-0 overflow-x-auto">
                     <form
+                        className="w-full min-w-0"
                         onSubmit={handleSubmit(onSubmit)}>
 
 
@@ -668,20 +697,37 @@ export default function AddFoodItem() {
 
 
 
-                        <div className="table-responsive table-desi">
-                            <table className="table table-hover">
+                        <div className="table-responsive table-desi food-items-table-wrap w-full min-w-0">
+                            <table className="table table-hover food-items-table w-full"> 
+                                <colgroup>
+                                    <col style={{ width: "4%" }} />
+                                    <col style={{ width: "12%" }} />
+                                    <col style={{ width: "12%" }} />
+                                    <col style={{ width: "16%" }} />
+                                    <col style={{ width: "8%" }} />
+                                    <col style={{ width: "8%" }} />
+                                    <col style={{ width: "8%" }} />
+                                    <col style={{ width: "8%" }} />
+                                    <col style={{ width: "8%" }} />
+                                    <col style={{ width: "8%" }} />
+                                    <col style={{ width: "8%" }} />
+                                </colgroup>
                                 <thead>
                                     <tr>
-
-                                        <th>Sl.No</th>
-                                        <th>Category</th>
-                                        <th>Name</th>
-                                        <th>Image</th>
-                                        {/* <th>Qty</th> */}
-                                        {/* <th>Unit</th> */}
-                                        <th>Price/Unit</th>
-                                        {/* <th>Discount</th> */}
-                                        <th>Tax</th>
+                                        <th rowSpan="2">Sl.No</th>
+                                        <th rowSpan="2">Category</th>
+                                        <th rowSpan="2">Name</th>
+                                        <th rowSpan="2">Image</th>
+                                        <th colSpan="2" className="text-center">Prices</th>
+                                        <th rowSpan="2">Tax</th>
+                                        <th colSpan="2" className="text-center">Dine In</th>
+                                        <th colSpan="2" className="text-center">Takeaway</th>
+                                    </tr>
+                                    <tr>
+                                        <th className="text-center">Dine In</th>
+                                        <th className="text-center">Takeaway</th>
+                                        <th>Tax Amount</th>
+                                        <th>Amount</th>
                                         <th>Tax Amount</th>
                                         <th>Amount</th>
                                     </tr>
@@ -881,6 +927,7 @@ export default function AddFoodItem() {
                                                 <div ref={(el) => (itemRefs.current[i] = el)}> {/* ✅ attach ref */}
                                                     <input
                                                         type="text"
+                                                        style={{ marginBottom: "0px" }}
 
                                                         {...register(`items.${i}.Item_Name`)}
                                                         // onChange={(e) => {
@@ -918,7 +965,7 @@ export default function AddFoodItem() {
                                             {/* <td style={{ padding: "0px", width: "15%" }}>
                                                 <div className="flex items-center gap-2">
                                                     {/* Preview Box 
-                                                    <div className="w-20 h-20 border rounded overflow-hidden flex items-center justify-center bg-gray-50">
+                                                    <div className="food-image-preview w-16 h-16 shrink-0 border rounded-md overflow-hidden flex items-center justify-center bg-gray-50">
                                                         {rows[i]?.preview ? (
                                                             <img
                                                                 src={rows[i].preview}
@@ -931,8 +978,8 @@ export default function AddFoodItem() {
                                                     </div>
 
                                                     
-                                                    <div className="w-28">
-                                                        <input style={{ color: "grey" }}
+                                                    <div className="food-image-upload min-w-0 flex-1">
+                                                        <input style={{ color: "grey", width: "100%", fontSize: "11px" }}
                                                             type="file"
                                                             accept="image/*"
 
@@ -994,8 +1041,8 @@ export default function AddFoodItem() {
                                                     </div>
 
                                                     {/* File Input */}
-                                                    <div className="w-28">
-                                                        <input style={{ color: "grey" }}
+                                                    <div className="food-image-upload min-w-0 flex-1">
+                                                        <input style={{ color: "grey", width: "100%", fontSize: "11px" }}
                                                             type="file"
                                                             accept="image/*"
 
@@ -1108,162 +1155,79 @@ export default function AddFoodItem() {
                                                             )}
                                                         </td> */}
 
-                                            {/*  Price */}
-                                            <td
-                                                style={{ padding: "0px", width: "25%" }}>
-                                                {/* <div className="d-flex align-items-center">
-                                                                <input
-                                                                    type="text"
-                                                                    className="form-control"
-                                                                    style={{ width: "100%", marginBottom: "0px" }}
-                                                                    {...register(`items.${i}.Item_Price`)}
-                                                                    onChange={(e) => {
-                                                                        let val = e.target.value;
-
-                                                                        
-                                                                        val = val.replace(/[^0-9.]/g, "");
-
-                                                                        
-                                                                        const parts = val.split(".");
-                                                                        if (parts.length > 2) {
-                                                                            val = parts[0] + "." + parts.slice(1).join(""); // collapse extra dots
-                                                                        }
-
-                                                                        // ✅ limit to 2 decimal places
-                                                                        if (val.includes(".")) {
-                                                                            const [int, dec] = val.split(".");
-                                                                            val = int + "." + dec.slice(0, 2);
-                                                                        }
-
-                                                                        e.target.value = val;
-
-                                                                        if (!itemsValues[i]?.Item_Name || itemsValues[i]?.Item_Name.trim() === "") {
-                                                                            return;
-                                                                        }
-
-                                                                        const { Tax_Amount, Amount,Total_Amount } = calculateRowAmount({
-                                                                          ...itemsValues[i],
-                                                                          Item_Price: val,
-                                                                        });
-                                                                       
-                                                                            setValue(`items.${i}.Tax_Amount`, Tax_Amount);
-                                                                            setValue(`items.${i}.Amount`, Amount);
-                                                                            
-
-                                                                        
-                                                                    }}
-
-                                                                    placeholder="Price"
-                                                                />
-
-                                                            </div> */}
-                                                <div
-                                                    className="flex gap-2">
-                                                    <div className="input-field col s6">
-                                                        <span className="active">
-                                                            Dine In Price
-
-
-                                                        </span>
-                                                        <div className="d-flex align-items-center">
-                                                            <input
-                                                                type="text"
-                                                                className="form-control"
-                                                                style={{ width: "100%", marginBottom: "0px" }}
-                                                                {...register(`items.${i}.DineIn_Item_Price`)}
-                                                                onChange={(e) => {
-                                                                    let val = e.target.value.replace(/[^0-9.]/g, "");
-
-                                                                    const parts = val.split(".");
-                                                                    if (parts.length > 2) val = parts[0] + "." + parts.slice(1).join("");
-                                                                    if (val.includes(".")) {
-                                                                        const [int, dec] = val.split(".");
-                                                                        val = int + "." + dec.slice(0, 2);
-                                                                    }
-
-                                                                    e.target.value = val;
-
-                                                                    setValue(`items.${i}.DineIn_Item_Price`, val, {
-                                                                        shouldValidate: true,
-                                                                        shouldDirty: true,
-                                                                    });
-
-                                                                }}
-
-                                                                placeholder="Dine In Price"
-                                                            />
-                                                        </div>
-                                                        {errors?.DineIn_Item_Price && (
-                                                            <p className="text-red-500 text-xs mt-1">
-                                                                {errors.DineIn_Item_Price.message}
-                                                            </p>
-                                                        )}
-                                                    </div>
-                                                    <div className="input-field col s6">
-                                                        <span className="active">
-                                                            Takeaway Price
-
-
-                                                        </span>
-                                                        <div className="d-flex align-items-center">
-                                                            <input
-                                                                type="text"
-                                                                className="form-control"
-                                                                style={{ width: "100%", marginBottom: "0px" }}
-                                                                {...register(`items.${i}.Takeaway_Item_Price`)}
-                                                                onChange={(e) => {
-                                                                    let val = e.target.value.replace(/[^0-9.]/g, "");
-
-                                                                    const parts = val.split(".");
-                                                                    if (parts.length > 2) val = parts[0] + "." + parts.slice(1).join("");
-                                                                    if (val.includes(".")) {
-                                                                        const [int, dec] = val.split(".");
-                                                                        val = int + "." + dec.slice(0, 2);
-                                                                    }
-
-                                                                    e.target.value = val;
-
-                                                                    // 🔥 use current form values
-                                                                    //const currentQty = watch("Item_Quantity");
-                                                                    //const currentTax = watch("Tax_Type");
-
-                                                                    // const { Tax_Amount, Amount } = calculateRowAmount({
-                                                                    //     Item_Price: val,
-                                                                    //     Item_Quantity: currentQty,
-                                                                    //     Tax_Type: currentTax,
-                                                                    // });
-                                                                    //setValue("Item_Price", val, { shouldValidate: true });
-                                                                    //setValue("Tax_Amount", Tax_Amount, { shouldValidate: true });
-                                                                    //setValue("Amount", Amount, { shouldValidate: true });
-                                                                    setValue(`items.${i}.Takeaway_Item_Price`, val, {
-                                                                        shouldValidate: true,
-                                                                        shouldDirty: true,
-                                                                    });
-
-                                                                }}
-                                                                placeholder="Takeaway Price"
-                                                            />
-
-
-                                                        </div>
-                                                        {errors?.Takeaway_Item_Price && (
-                                                            <p className="text-red-500 text-xs mt-1">
-                                                                {errors.Takeaway_Item_Price.message}
-                                                            </p>
-                                                        )}
-                                                    </div>
-
-                                                </div>
-                                                {/* {errors?.items?.[i]?.Item_Price && (
-                                                                <p className="text-red-500 text-xs mt-1">
-                                                                    {errors.items[i].Item_Price.message}
-                                                                </p>
-                                                            )} */}
+                                            {/* Dine In Price */}
+                                            <td style={{ padding: "8px 6px", verticalAlign: "middle" }}>
+                                                <input
+                                                    type="text"
+                                                    className="form-control"
+                                                    style={{ width: "100%", marginBottom: "0px" }}
+                                                    {...register(`items.${i}.DineIn_Item_Price`)}
+                                                    onChange={(e) => {
+                                                        let val = e.target.value.replace(/[^0-9.]/g, "");
+                                                        const parts = val.split(".");
+                                                        if (parts.length > 2) val = parts[0] + "." + parts.slice(1).join("");
+                                                        if (val.includes(".")) {
+                                                            const [int, dec] = val.split(".");
+                                                            val = int + "." + dec.slice(0, 2);
+                                                        }
+                                                        e.target.value = val;
+                                                        setValue(`items.${i}.DineIn_Item_Price`, val, {
+                                                            shouldValidate: true,
+                                                            shouldDirty: true,
+                                                        });
+                                                        updateTaxCalculations(
+                                                            i,
+                                                            watch(`items.${i}.Tax_Type`),
+                                                            val,
+                                                            watch(`items.${i}.Takeaway_Item_Price`)
+                                                        );
+                                                    }}
+                                                    placeholder="Dine In Price"
+                                                />
+                                                {errors?.items?.[i]?.DineIn_Item_Price && (
+                                                    <p className="text-red-500 text-xs mt-1">
+                                                        {errors.items[i].DineIn_Item_Price.message}
+                                                    </p>
+                                                )}
                                             </td>
 
+                                            {/* Takeaway Price */}
+                                            <td style={{ padding: "8px 6px", verticalAlign: "middle" }}>
+                                                <input
+                                                    type="text"
+                                                    className="form-control"
+                                                    style={{ width: "100%", marginBottom: "0px" }}
+                                                    {...register(`items.${i}.Takeaway_Item_Price`)}
+                                                    onChange={(e) => {
+                                                        let val = e.target.value.replace(/[^0-9.]/g, "");
+                                                        const parts = val.split(".");
+                                                        if (parts.length > 2) val = parts[0] + "." + parts.slice(1).join("");
+                                                        if (val.includes(".")) {
+                                                            const [int, dec] = val.split(".");
+                                                            val = int + "." + dec.slice(0, 2);
+                                                        }
+                                                        e.target.value = val;
+                                                        setValue(`items.${i}.Takeaway_Item_Price`, val, {
+                                                            shouldValidate: true,
+                                                            shouldDirty: true,
+                                                        });
+                                                        updateTaxCalculations(
+                                                            i,
+                                                            watch(`items.${i}.Tax_Type`),
+                                                            watch(`items.${i}.DineIn_Item_Price`),
+                                                            val
+                                                        );
+                                                    }}
+                                                    placeholder="Takeaway Price"
+                                                />
+                                                {errors?.items?.[i]?.Takeaway_Item_Price && (
+                                                    <p className="text-red-500 text-xs mt-1">
+                                                        {errors.items[i].Takeaway_Item_Price.message}
+                                                    </p>
+                                                )}
+                                            </td>
 
-
-                                            <td style={{ padding: "0px", width: "10%" }}>
+                                            <td style={{ padding: "8px 6px" }}>
                                                 <Controller
                                                     control={control}
                                                     name={`items.${i}.Tax_Type`}
@@ -1273,23 +1237,14 @@ export default function AddFoodItem() {
                                                             className="form-select"
                                                             style={{ width: "100%", fontSize: "12px", marginBottom: "0px" }}
                                                             onChange={(e) => {
-                                                                field.onChange(e); // ✅ update RHF value
-
-                                                                // const { Tax_Amount, Amount,Total_Amount } = calculateRowAmount({
-                                                                //   ...itemsValues[i],
-                                                                //   Tax_Type: e.target.value,
-                                                                // });
-                                                                // const { Tax_Amount, Amount, Total_Amount } =
-                                                                // calculateRowAmount(
-                                                                //     { ...itemsValues[i], Tax_Type: e.target.value },
-                                                                //     i,
-                                                                //     itemsValues
-                                                                // );
-
-                                                                //setValue(`items.${i}.Tax_Amount`, Tax_Amount);
-                                                                //setValue(`items.${i}.Amount`, Amount);
-                                                                // setValue("Total_Amount", Total_Amount);
-
+                                                                const taxType = e.target.value;
+                                                                field.onChange(taxType);
+                                                                updateTaxCalculations(
+                                                                    i,
+                                                                    taxType,
+                                                                    watch(`items.${i}.DineIn_Item_Price`),
+                                                                    watch(`items.${i}.Takeaway_Item_Price`)
+                                                                );
                                                             }}
                                                         >
                                                             <option value="None">None</option>
@@ -1314,24 +1269,42 @@ export default function AddFoodItem() {
                                                 />
                                             </td>
 
-                                            {/* Tax Amount */}
-                                            <td style={{ width: "8%" }}>
+                                            {/* Dine In Tax Amount */}
+                                            <td style={{ padding: "8px 6px",marginBottom: "0px" }}>
                                                 <input
                                                     type="text"
                                                     className="form-control"
-                                                    style={{ backgroundColor: "transparent" }}
-                                                    {...register(`items.${i}.Tax_Amount`)}
+                                                    {...register(`items.${i}.DineIn_Tax_Amount`)}
                                                     readOnly
                                                 />
                                             </td>
 
-                                            {/* Amount */}
-                                            <td style={{ width: "8%" }}>
+                                            {/* Dine In Final Amount */}
+                                            <td style={{ padding: "8px 6px", marginBottom: "0px"  }}>
                                                 <input
                                                     type="text"
                                                     className="form-control"
-                                                    style={{ backgroundColor: "transparent" }}
-                                                    {...register(`items.${i}.Amount`)}
+                                                    {...register(`items.${i}.DineIn_Amount`)}
+                                                    readOnly
+                                                />
+                                            </td>
+
+                                            {/* Takeaway Tax Amount */}
+                                            <td style={{ padding: "8px 6px" }}>
+                                                <input
+                                                    type="text"
+                                                    className="form-control"
+                                                    {...register(`items.${i}.Takeaway_Tax_Amount`)}
+                                                    readOnly
+                                                />
+                                            </td>
+
+                                            {/* Takeaway Final Amount */}
+                                            <td style={{ padding: "8px 6px" }}>
+                                                <input
+                                                    type="text"
+                                                    className="form-control"
+                                                    {...register(`items.${i}.Takeaway_Amount`)}
                                                     readOnly
                                                 />
                                             </td>
@@ -1354,344 +1327,9 @@ export default function AddFoodItem() {
                                         + Add Row
                                     </button>
 
-                                    {/* <div className="flex flex-col  mt-3 gap-2  w-full sm:w-64">
-                                                    <div className="flex flex-col w-full">
-                                                        <span className="active">Payment Type</span>
-
-                                                        <select id="Payment_Type" {...register("Payment_Type")}
-                                                        >
-                                                            <option value="">Select Payment Type</option>
-                                                            <option value="Cash">Cash</option>
-                                                            <option value="Cheque">Cheque</option>
-                                                            <option value="Neft">Neft</option>
-                                                        </select>
-                                                        {errors?.Payment_Type && (
-                                                            <p className="text-red-500 text-xs mt-1">
-                                                                {errors?.Payment_Type?.message}
-                                                            </p>
-                                                        )}
-                                                    </div>
-
-
-
-
-                                                    {(paymentType === "Cheque" || paymentType === "Neft") && (
-
-                                                        <div className="flex flex-col w-full ">
-                                                            <span className="active whitespace-nowrap">
-                                                                {paymentType === "Cheque" ? "Cheque Number" : "NEFT Reference Number"}
-                                                            </span>
-
-                                                            <input
-                                                                type="text"
-                                                                id="Reference_Number"
-                                                                {...register("Reference_Number")}
-                                                                placeholder={`Enter ${paymentType} number`}
-                                                                className="w-full outline-none border-b-2 text-gray-900"
-                                                            />
-
-                                                            {errors?.Reference_Number && (
-                                                                <p className="text-red-500 text-xs mt-1">
-                                                                    {errors?.Reference_Number?.message}
-                                                                </p>
-                                                            )}
-                                                        </div>
-
-                                                    )}
-                                                </div> */}
+                                    
                                 </div>
-                                {/* <div className="grid grid-rows-3 gap-2 w-full sm:w-1/2 lg:w-1/3 ml-auto mr-2 sale-right">
-                                                
-                                                <div className="flex  gap-3 items-center justify-end w-full sm:w-auto">
-                                                    <span className="font-medium whitespace-nowrap"
-                                                    >Total Amount</span>
-                                                    <input
-                                                        style={{
-                                                            backgroundColor: "transparent", marginBottom: "0px", width: "50%",
-                                                            height: "1rem"
-                                                        }}
-                                                        type="text"
-                                                        className="form-control  "
-                                                        {...register("Total_Amount")}
-                                                        value={watch("Total_Amount") || ""}
-                                                        readOnly
-                                                    />
-                                                </div>
-
-                                               
-                                                <div className="flex items-center  gap-3 relative justify-end">
-
-                                                  
-                                                    <div className="flex items-center gap-4 relative">
-                                                        <input
-                                                            type="checkbox"
-
-
-                                                            id="totalPaidCheck"
-                                                            className="w-4 h-4 cursor-pointer "
-                                                            onChange={(e) => {
-                                                                const isChecked = e.target.checked;
-                                                                const totalAmount = parseFloat(watch("Total_Amount"));
-
-                                                                // 🧠 If no total amount entered, do nothing
-                                                                if (!totalAmount || isNaN(totalAmount)) {
-                                                                    // Optional: visually reset the checkbox
-
-
-                                                                    // Clear both fields to stay consistent
-                                                                    setValue("Total_Received", "");
-                                                                    setValue("Balance_Due", "");
-                                                                    return;
-                                                                }
-
-                                                                if (isChecked) {
-                                                                    // ✅ Set Total_Received = Total_Amount, Balance_Due = 0
-                                                                    setValue("Total_Received", totalAmount.toFixed(2));
-                                                                    setValue("Balance_Due", 0);
-                                                                } else {
-                                                                    // ✅ When unchecked, restore Balance_Due = Total_Amount
-                                                                    setValue("Total_Received", "");
-                                                                    setValue("Balance_Due", totalAmount.toFixed(2));
-                                                                }
-                                                            }}
-                                                        />
-                                                       
-                                                        <span
-                                                            htmlFor="totalReceivedCheck"
-                                                            className="font-medium whitespace-nowrap"
-                                                        >
-                                                            Total Received
-                                                        </span>
-                                                    </div>
-
-                                                   
-                                                    <input
-                                                        type="text"
-                                                        {...register("Total_Received")}
-                                                        style={{ marginBottom: "0px", height: "1rem", width: "50%" }}
-                                                        placeholder="Enter received amount"
-                                                        onChange={(e) => {
-                                                            let val = e.target.value.replace(/[^0-9.]/g, "");
-
-                                                            // Allow only one dot
-                                                            const parts = val.split(".");
-                                                            if (parts.length > 2) val = parts[0] + "." + parts.slice(1).join("");
-
-                                                            // Limit to 2 decimals
-                                                            if (val.includes(".")) {
-                                                                const [int, dec] = val.split(".");
-                                                                val = int + "." + dec.slice(0, 2);
-                                                            }
-
-                                                            e.target.value = val;
-                                                            setValue("Total_Received", val);
-
-                                                            const totalPaid = parseFloat(val || 0);
-                                                            const totalAmount = parseFloat(watch("Total_Amount") || 0);
-                                                            setValue("Balance_Due", (totalAmount - totalPaid).toFixed(2));
-                                                        }}
-                                                        className="form-control"
-                                                    />
-                                                </div>
-
-
-                                                
-                                                <div className="flex  gap-3 items-center justify-end">
-                                                    <span className="font-medium whitespace-nowrap">Balance Due</span>
-                                                    <input
-                                                        style={{ backgroundColor: "transparent", marginBottom: "0px", height: "1rem", width: "50%" }}
-                                                        type="text"
-                                                        className="form-control  "
-                                                        {...register("Balance_Due")}
-                                                       
-                                                        readOnly
-                                                    />
-                                                </div>
-                                            </div> */}
-                                {/* <div style={{width:"100%"}}
-        className="grid grid-rows-1 px-4 gap-2 w-full sm:w-1/2 lg:w-1/3 ml-auto mr-2 sale-right">
-                        
-<div style={{width:"100%"}}
-className="flex justify-between items-start gap-6 w-full mr-4">
-   <div className="flex items-center gap-2">
-             <input
-                              type="checkbox"
-                              id="roundOffCheck"
-                              className="w-4 h-4 cursor-pointer"
-                              onChange={(e) => {
-                                const isChecked = e.target.checked;
-                                const totalAmount = parseFloat(watch("Total_Amount"));
-                                const totalPaid = parseFloat(watch("Total_Paid")) || 0;
-
-                                if (!totalAmount || isNaN(totalAmount)) return;
-
-                                if (isChecked) {
-                                  setOriginalTotal(totalAmount);
-
-                                  // Round off to nearest integer
-                                  const rounded = Math.round(totalAmount);
-
-                                  setValue("Total_Amount", rounded.toFixed(2), { shouldValidate: true });
-                                  setValue("Balance_Due", (rounded - totalPaid).toFixed(2), { shouldValidate: true });
-
-                                } else {
-                                  if (originalTotal !== null) {
-                                    setValue("Total_Amount", originalTotal.toFixed(2), { shouldValidate: true });
-
-                                    setValue(
-                                      "Balance_Due",
-                                      (originalTotal - totalPaid).toFixed(2),
-                                      { shouldValidate: true }
-                                    );
-                                  }
-                                }
-                              }}
-                            />
-    
-    <span className="font-medium whitespace-nowrap">Round Off</span>
-
-   
-    <input
-    
-      type="text"
-      
-      style={{marginTop:"10px",width:"60px",height:"1.5rem"}}
-      className="w-3  border border-gray-300  text-right text-sm"
-      {...register("Round_Off")}
-      onChange={(e) => {
-        const val = parseFloat(e.target.value) || 0;
-        const totalAmount = originalTotal ?? parseFloat(watch("Total_Amount"));
-        const totalPaid = parseFloat(watch("Total_Paid")) || 0;
-
-        if (isNaN(totalAmount)) return;
-
-        // New Total
-        const newTotal = totalAmount + val;
-
-        setValue("Total_Amount", newTotal.toFixed(2));
-        setValue("Balance_Due", (newTotal - totalPaid).toFixed(2));
-      }}
-      // disabled={!watch("roundOffCheck") && originalTotal === null}
-    />
-</div>
-
-<div  style={{width:"100%"}}
-className="flex flex-col gap-4 mt-3 w-full">
-   <div  className="flex gap-3 items-center  w-full sm:w-auto">
-  
-<div  style={{width:"100%"}} className="flex gap-2 ">
-  <span className="font-medium whitespace-nowrap">Total Amount</span>
-
-  <input
-    style={{ backgroundColor: "transparent", height: "1rem" }}
-    type="text"
-    className="form-control"
-    {...register("Total_Amount")}
-    readOnly
-  />
-    </div>
-</div>
-
-
-
-                        <div
-                        style={{width:"100%"}} className="flex items-center  gap-3 relative ">
-                        
-                          <div className="flex items-center gap-2 relative">
-                        
-                            {/* <input
-                              type="checkbox"
-
-
-                              id="totalPaidCheck"
-                              className="w-4 h-4 cursor-pointer"
-                              onChange={(e) => {
-                                const isChecked = e.target.checked;
-                                const totalAmount = parseFloat(watch("Total_Amount"));
-
-                                // 🧠 If no total amount entered, do nothing
-                                if (!totalAmount || isNaN(totalAmount)) {
-                                  // Optional: visually reset the checkbox
-
-
-                                  // Clear both fields to stay consistent
-                                  setValue("Total_Paid", "");
-                                  setValue("Balance_Due", "");
-                                  return;
-                                }
-
-                                if (isChecked) {
-                                  // ✅ Set Total_Paid = Total_Amount, Balance_Due = 0
-                                  setValue("Total_Paid", totalAmount.toFixed(2));
-                                  setValue("Balance_Due", 0);
-                                } else {
-                                  // ✅ When unchecked, restore Balance_Due = Total_Amount
-                                  setValue("Total_Paid", "");
-                                  setValue("Balance_Due", totalAmount.toFixed(2));
-                                }
-                              }}
-                            /> 
-                               
-                            <span
-                              htmlFor="totalPaidCheck"
-                              className="font-medium whitespace-nowrap"
-                            >
-                              Total Paid
-                            </span>
-                          
-                          </div>
-                                 <input type="text"
-                                                 {...register("Total_Received")}
-                                                        style={{ marginBottom: "0px", height: "1rem", width: "100%" }}
-                                                        placeholder="Enter received amount"
-                                                        onChange={(e) => {
-                                                            let val = e.target.value.replace(/[^0-9.]/g, "");
-
-                                                            // Allow only one dot
-                                                            const parts = val.split(".");
-                                                            if (parts.length > 2) val = parts[0] + "." + parts.slice(1).join("");
-
-                                                            // Limit to 2 decimals
-                                                            if (val.includes(".")) {
-                                                                const [int, dec] = val.split(".");
-                                                                val = int + "." + dec.slice(0, 2);
-                                                            }
-
-                                                            e.target.value = val;
-                                                            setValue("Total_Received", val);
-
-                                                            const totalPaid = parseFloat(val || 0);
-                                                            const totalAmount = parseFloat(watch("Total_Amount") || 0);
-                                                            setValue("Balance_Due", (totalAmount - totalPaid).toFixed(2));
-                                                        }}
-                                                        className="form-control"
-                                                    />
-                            
-                                                      
-                      
-                        </div>
-
-
-
-                       
-                        <div style={{width:"100%"}}
-                        className="flex  gap-2 items-center ">
-                        
-                          <span className="font-medium whitespace-nowrap">Balance Due</span>
-                          <input
-                            style={{ backgroundColor: "transparent", marginBottom: "0px", height: "1rem", width: "100%" }}
-                            type="text"
-                            className="form-control  "
-                            {...register("Balance_Due")}
-                           
-                            readOnly
-                          />
-                        </div>
-                        </div>
-                        </div>
-                        
-
-                      </div> */}
+                              
                                 <div className="flex justify-end gap-4">
                                     <button
                                         type="button"
@@ -1726,6 +1364,65 @@ className="flex flex-col gap-4 mt-3 w-full">
 
             <style>
                 {`
+  /* Food item entry table: balanced desktop columns, readable controls */
+  .food-items-scroll { width: 100%; min-width: 0; }
+  .food-items-table-wrap { width: 100%; min-width: 0; overflow-x: auto; }
+  .food-items-table {
+    width: 100% !important;
+    min-width: 1180px;
+    table-layout: fixed;
+    border-collapse: separate;
+    border-spacing: 0;
+    background: #fff;
+  }
+  .food-items-table thead th {
+    padding: 11px 7px !important;
+    vertical-align: middle;
+    text-align: center;
+    white-space: normal;
+    font-size: 12px;
+    font-weight: 700;
+    line-height: 1.25;
+    background: #f8fafc;
+    color: #303846;
+    border-bottom: 1px solid #dfe3e8;
+  }
+  .food-items-table tbody td {
+    padding: 10px 6px !important;
+    vertical-align: middle !important;
+    min-width: 0;
+    background: #fff;
+  }
+  .food-items-table tbody tr:nth-child(even) td { background: #fbfbfc; }
+  .food-items-table input:not([type="file"]),
+  .food-items-table select {
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: 100%;
+    box-sizing: border-box;
+    font-size: 13px;
+  }
+  .food-items-table input[readonly] {
+    background: #f1f3f5;
+    color: #3f4650;
+    padding: 8px 6px;
+  }
+  .food-items-table .food-image-preview { width: 64px; height: 64px; }
+  .food-items-table .food-image-upload { min-width: 0; }
+  .food-items-table input[type="file"] { max-width: 100%; min-width: 0; font-size: 11px; }
+
+  /* At desktop widths, fit the complete table without horizontal scrolling. */
+  @media (min-width: 1200px) {
+    .food-items-table-wrap { overflow-x: hidden; }
+    .food-items-table { min-width: 0 !important; }
+  }
+  /* Tablet and mobile retain a comfortable minimum width instead of crushing fields. */
+  @media (max-width: 1199px) {
+    .food-items-table-wrap { overflow-x: auto; }
+    .food-items-table { min-width: 1180px !important; }
+  }
+
+
   /*  screens between 1000px and 640px */
   @media (max-width: 1000px) and (min-width: 641px) {
 
@@ -1860,261 +1557,3 @@ className="flex flex-col gap-4 mt-3 w-full">
         </>
     );
 }
-{/* <div className="grid grid-rows-2 ml-2 w-full sm:w-1/2 lg:w-1/3 ">
-
-
-                                            <div className="w-1/2 flex flex-col relative mt-2 gap-2 party-class"
-                                                style={{ marginBottom: "0px", marginTop: "0px" }}>
-
-                                              
-                                                <span className="whitespace-nowrap active ">
-                                                    Party
-                                                    <span className="text-red-500">*</span>
-                                                </span>
-                                                <div className="relative w-full">
-
-                                                   
-                                                    <div
-                                                        className="flex  justify-between border rounded-md  bg-white cursor-pointer"
-                                                        onClick={() => setOpen((prev) => !prev)}
-                                                    >
-                                                        <input
-                                                            type="text"
-                                                            id="Party_Name"
-
-                                                            value={partySearch}
-                                                            onChange={(e) => {
-                                                                const value = e.target.value;
-                                                                setPartySearch(value);
-                                                                setValue("Party_Name", value, { shouldValidate: true });
-                                                                setOpen(true);
-                                                            }}
-                                                            onClick={() => setOpen((prev) => !prev)}
-                                                            onBlur={() => {
-                                                                const typedValue = partySearch.trim().toLowerCase();
-
-                                                                // ✅ Full match only (not partial)
-                                                                const matchedParty = parties?.parties?.find(
-                                                                    (party) => party.Party_Name.toLowerCase() === typedValue
-                                                                );
-
-                                                                if (matchedParty) {
-                                                                    // ✅ Set full party info
-                                                                    setPartySearch(matchedParty.Party_Name);
-                                                                    setValue("Party_Name", matchedParty.Party_Name, { shouldValidate: true, shouldDirty: true });
-
-                                                                    // ✅ Check GSTIN (must be present)
-                                                                    if (!matchedParty.GSTIN || matchedParty.GSTIN.trim() === "") {
-
-                                                                        setValue("GSTIN", "", { shouldValidate: true });
-                                                                    } else {
-                                                                        setValue("GSTIN", matchedParty.GSTIN, { shouldValidate: true, shouldDirty: true });
-                                                                    }
-
-
-                                                                } else {
-                                                                    // ❌ Not an exact match → clear field
-                                                                    setPartySearch("");
-                                                                    setValue("Party_Name", "");
-                                                                }
-
-                                                                setTimeout(() => setOpen(false), 150);
-                                                            }}
-                                                            placeholder="Search By Name/Phone"
-                                                            className="w-full outline-none py-1 px-2 text-gray-900"
-                                                            style={{ marginBottom: 0, marginTop: "4px", border: "none", height: "2rem", borderBottom: "0px" }}
-                                                        />
-                                                        <span className="ml-2  absolute right-5 top-1/3  text-gray-700">
-                                                            ▼
-                                                        </span>
-                                                    </div>                                      
-                                                    {open && (
-                                                        <div className="absolute z-20 flex flex-col mt-1 w-full bg-white border border-gray-300 rounded-md shadow-lg max-h-48 overflow-y-auto">
-                                                            <span
-                                                                onClick={() => setShowPartyModal(true)}
-                                                                className="block px-3 py-2 text-[#ff0000] font-medium hover:bg-gray-100 cursor-pointer"
-                                                            >
-                                                                + Add Party
-                                                            </span>
-
-                                                            {parties?.parties
-                                                                ?.filter(
-                                                                    (party) =>
-                                                                        party?.Party_Name?.toLowerCase().includes(partySearch.toLowerCase()) ||
-                                                                        party?.Phone_Number?.includes(partySearch)
-                                                                )
-                                                                .map((party, i) => (
-                                                                    <div
-                                                                        key={i}
-                                                                        onClick={() => {
-                                                                            // Select from dropdown
-                                                                            setPartySearch(party.Party_Name);
-                                                                            setValue("Party_Name", party.Party_Name, { shouldValidate: true, shouldDirty: true });
-
-                                                                            // ✅ GSTIN validation on selection
-                                                                            if (!party.GSTIN || party.GSTIN.trim() === "") {
-
-                                                                                setValue("GSTIN", "", { shouldValidate: true });
-                                                                            } else {
-                                                                                setValue("GSTIN", party.GSTIN, { shouldValidate: true, shouldDirty: true });
-                                                                            }
-
-
-                                                                            setOpen(false);
-                                                                        }}
-                                                                        className="px-3 py-2 hover:bg-gray-100 cursor-pointer"
-                                                                    >
-                                                                        {party.Party_Name} ({party.Phone_Number})
-                                                                    </div>
-                                                                ))}
-
-                                                            
-                                                            {parties?.parties?.filter((party) =>
-                                                                party?.Party_Name?.toLowerCase().includes(partySearch.toLowerCase())
-                                                            ).length === 0 && (
-                                                                    <p className="px-3 py-2 text-gray-500">No Party found</p>
-                                                                )}
-                                                        </div>
-                                                    )}
-                                                </div>
-                                           
-                                                {showPartyModal && (
-                                                    <PartyAddModal
-                                                        onClose={() => setShowPartyModal(false)}
-                                                        onSave={(newParty) => {
-                                                            setPartySearch(newParty);
-                                                            setValue("Party_Name", newParty, { shouldValidate: true });
-                                                            setShowPartyModal(false);
-                                                        }}
-                                                    />
-                                                )}
-
-                                               
-                                                {errors?.Party_Name && (
-                                                    <p className="text-red-500 text-xs mt-1">{errors?.Party_Name?.message}</p>
-                                                )}
-                                            </div>
-
-                                            <div className="input-field  flex gap-4
-                              justify-center items-center w-1/2 gstin-class">
-                                                <span className=" whitespace-nowrap active ">
-                                                    GSTIN
-
-                                                </span>
-                                                <input
-                                                    type="text"
-                                                    style={{ marginBottom: "0px" }}
-                                                    id=" GSTIN"
-                                                    value={showGSTIN || ""}
-                                                    {...register("GSTIN")}
-                                                    placeholder="GSTIN"
-                                                    className="w-full outline-none border-b-2 text-gray-900"
-                                                    readOnly
-
-                                                />
-                                                {errors?.GSTIN && (
-                                                    <p className="text-red-500 text-xs mt-1">
-                                                        {errors?.GSTIN?.message}
-                                                    </p>
-                                                )}
-                                            </div> 
-
-
-                                        </div>*/}
-{/*<div className="grid grid-rows-3 w-full sm:w-1/2 lg:w-1/3 ml-auto gap-0  mr-2">
-
-
-
-
-
-                                          
-                                            <div className="flex items-center w-full gap-3  justify-end">
-
-                                                
-                                                <span className="whitespace-nowrap ">
-                                                    Invoice Number <span className="text-red-500">*</span>
-                                                </span>
-
-                                                <input
-                                                    type="text"
-                                                    id=" Invoice_Number"
-                                                    {...register("Invoice_Number")}
-                                                    placeholder=" Invoice_Number"
-
-                                                    className="invoice-number-class 
-                                                    outline-none 
-                                                    text-gray-900 
-                                                            py-1 
-                                                        bg-transparent "
-
-
-
-                                                    style={{ marginBottom: 0, border: "none", width: "50%" }}
-                                                    readOnly
-                                                />
-                                                {errors?.Invoice_Number && (
-                                                    <p className="text-red-500 text-xs mt-1">
-                                                        {errors?.Invoice_Number?.message}
-                                                    </p>
-                                                )}
-                                            </div> 
-
-                                            
-
-                                            <div className="flex items-center w-full gap-3 justify-end">
-                                               
-                                                <span className=" whitespace-nowrap active">
-                                                    Invoice Date
-                                                    <span className="text-red-500">*</span>
-                                                </span>
-                                                <input
-                                                    type="date"
-                                                    style={{ marginBottom: 0, width: "50%", border: "none" }}
-                                                    id=" Invoice_Date"
-                                                    {...register("Invoice_Date")}
-                                                    placeholder=" Invoice_Date"
-                                                  className="w-full outline-none text-gray-900 invoice-date-class"
-                                                    min={
-                                                        latestInvoiceNumber?.latestInvoiceInfo?.createdAt
-                                                            ? new Date(latestInvoiceNumber?.latestInvoiceInfo?.createdAt).toISOString().split("T")[0]
-                                                            : ""
-                                                    } // ✅ Prevent earlier dates
-                                                />
-                                                {errors?.Invoice_Date && (
-                                                    <p className="text-red-500 text-xs mt-1">
-                                                        {errors?.Invoice_Date?.message}
-                                                    </p>
-                                                )}
-                                            </div>
-
-                                           
-
-
-
-                                            <div className="flex items-center w-full gap-3 justify-end
-                                           state-of-supply-class"
-                                           >
-                                              
-                                                <span className=" whitespace-nowrap active">
-                                                    State of Supply
-                                                    <span className="text-red-500">*</span>
-                                                </span>
-                                                <select
-                                                    style={{ marginBottom: "0px", width: "50%", border: "none" }}
-                                                    id="stateOfSupply"
-                                                    className="validate mt-2"
-                                                    {...register("State_Of_Supply")}
-                                                >
-                                                    <option value="">Select State</option>
-                                                    <option value="West Bengal">West Bengal</option>
-                                                    <option value="Maharashtra">Maharashtra</option>
-                                                    <option value="Karnataka">Karnataka</option>
-                                                    <option value="Delhi">Delhi</option>
-                                                </select>
-                                                {errors?.State_Of_Supply && (
-                                                    <p className="text-red-500 text-xs mt-1">
-                                                        {errors?.State_Of_Supply?.message}
-                                                    </p>
-                                                )}
-                                            </div>
-                                        </div>*/}

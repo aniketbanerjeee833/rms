@@ -650,6 +650,17 @@ ${
 `
     : ``
 } 
+   ${
+  orderType === "takeaway" &&
+  Number(invoice?.Delivery_Charges || 0) > 0
+    ? `
+      <div class="summary-row">
+        <span>Delivery Charges</span>
+        <span>₹${Number(invoice.Delivery_Charges).toFixed(2)}</span>
+      </div>
+    `
+    : ``
+}
       ${
         Number(invoice?.Service_Charge || 0) > 0
           ? `
@@ -666,6 +677,7 @@ ${
 `
           : ``
       }
+   
 
       <div class="summary-row total">
         <span>TOTAL</span>
@@ -848,7 +860,17 @@ ${
               : `Rs.${Number(invoice?.Coupon_Discount_Amount || 0).toFixed(2)}`,
         });
       }
-
+// DELIVERY CHARGES — TAKEAWAY ONLY
+if (
+  orderType === "takeaway" &&
+  Number(invoice?.Delivery_Charges || 0) > 0
+) {
+  content.push({
+    type: "row",
+    left: "Delivery Charges",
+    right: `Rs.${Number(invoice.Delivery_Charges).toFixed(2)}`,
+  });
+}
       // SERVICE CHARGE
       if (Number(invoice?.Service_Charge || 0) > 0) {
         content.push({
@@ -1428,6 +1450,23 @@ ${
                     </span>
                   </div>
                 )}
+                {data?.orderType === "takeaway" &&
+  Number(data?.invoice?.Delivery_Charges || 0) > 0 && (
+    <div
+      style={{
+        display: "flex",
+        justifyContent: "space-between",
+        padding: "8px 0",
+        fontSize: "14px",
+      }}
+    >
+      <span style={{ color: "#666" }}>Delivery Charges:</span>
+
+      <span style={{ fontWeight: "500" }}>
+        ₹{Number(data.invoice.Delivery_Charges).toFixed(2)}
+      </span>
+    </div>
+  )}
                 {data?.invoice?.Service_Charge && (
                   <div
                     style={{

@@ -10,7 +10,7 @@ import {LayoutDashboard,Users, Package, ShoppingCart, DollarSign,
 import { useGetUserQuery } from "../../redux/api/userApi";
 
 
-const REACT_APP_API_URL = "";
+//const REACT_APP_API_URL = "";
 
 const SideMenu = () => {
   // const { userId } = useSelector((state) => state.user);
@@ -309,10 +309,10 @@ if (
             
             { to: "/inventory/add", text: "Add Inventory" },
             { to: "/inventory/all-inventories", text: " All Inventory" },
-          ])} 
+          ])}  */}
 
       
-           {userMe?.user?.role === "admin" && renderMenu("Material", <Handbag   size={20} />, [
+           {/* {userMe?.user?.role === "admin" && renderMenu("Material", <Handbag   size={20} />, [
            
            
             { to: "/material/all-materials", text: "Material List" },
@@ -339,13 +339,7 @@ if (
            
          
           ])}
-           {/* {userMe?.user?.role === "admin" && renderMenu("Coupon",  <TicketPercent size={20} />, [
-          
-            { to: "/coupon", text: "Coupon" },
            
-            // { to: "/items/all-items", text: "Item Details" },
-         
-          ])} */}
           {userMe?.user?.role==="admin" && <NavLink
               to="/coupon"
               className={({ isActive }) => (isActive ? "menu-active" : "")}
@@ -368,7 +362,7 @@ if (
             
           //    { to: "/sale/all-sales", text: " All Sales" },
              { to: "/items/add-category", text: "Add Category" },
-             { to: "/new/food-items/add", text: "Add  Food Items" },
+            //  { to: "/new/food-items/add", text: "Add  Food Items" },
               { to: "/new/all-new-food-items", text: "Food Items List" },
           
           ])}

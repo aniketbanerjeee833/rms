@@ -11,7 +11,7 @@ import { createApi, fetchBaseQuery } from "@reduxjs/toolkit/query/react";
 export const waiterApi = createApi({
   reducerPath: "waiterApi",
   baseQuery: fetchBaseQuery({
-    baseUrl: "http://192.168.0.111:4000/api/",
+    baseUrl: "http://192.168.1.45:4000/api/",
     credentials: "include",
   }),
   tagTypes: ["waiter" ],

@@ -37,11 +37,11 @@ import {
 } from "../../utils/cleanter";
 
 export default function OrdersTakeAway() {
-//  const socket = io("https://helloguys.co.in/billmeal", {
-//      path: "/billmeal/socket.io",
-//      transports: ["polling", "websocket"], // fallback
-//      withCredentials: true,
-//    });
+  //  const socket = io("https://helloguys.co.in/billmeal", {
+  //      path: "/billmeal/socket.io",
+  //      transports: ["polling", "websocket"], // fallback
+  //      withCredentials: true,
+  //    });
   const TAX_RATES = {
     None: 0,
     GST0: 0,
@@ -80,14 +80,14 @@ export default function OrdersTakeAway() {
   const dropdownRef = useRef(null);
 
   const { data: customers } = useGetAllCustomersQuery();
-  console.log(customers, "customers");
+  //console.log(customers, "customers");
   const [customerSearch, setCustomerSearch] = useState("");
 
   const [customerDropdownOpen, setCustomerDropdownOpen] = useState(false);
   const [isExistingCustomer, setIsExistingCustomer] = useState(false);
 
   const inputRef = useRef(null);
-  console.log(isExistingCustomer, "isExistingCustomer");
+  //console.log(isExistingCustomer, "isExistingCustomer");
 
   const dispatch = useDispatch();
   const [
@@ -106,6 +106,7 @@ export default function OrdersTakeAway() {
     isFetching,
   } = useGetAllFoodItemsQuery({ orderType: "TAKEAWAY" });
   const items = menuItems?.foodItems;
+  console.log(items)
   //console.log(tables, isLoading, "tables", menuItems, isMenuItemsLoading);
   const [elligibleForKotPrint] = useCheckItemElligibleForKOTPrintMutation();
   const lastUpdatedItemRef = useRef(null);
@@ -116,7 +117,11 @@ export default function OrdersTakeAway() {
   //console.log(nextTakeawayInvoiceId,"nextTakeawayInvoiceId",nextTakeawayInvoiceNumber);
   const { data: coupon } = useGetAllCouponsQuery();
   //console.log(coupon, "coupon");
+  // const { data: activeTaxResponse } = useGetActiveTaxTypeQuery();
 
+  // const activeTaxType =
+  //   activeTaxResponse?.data?.tax_type ||
+  //   activeTaxResponse?.tax_type
   useEffect(() => {
     const handleClickOutside = (e) => {
       if (
@@ -148,8 +153,11 @@ export default function OrdersTakeAway() {
       //   Tax_Amount: "0.00",
       Customer_Name: "",
       Customer_Phone: "",
+      Discount: "0",
+      Discount_Type: "percentage",
       Amount: "0.00",
       Sub_Total: "0.00",
+      Delivery_Charges: "0.00",
       Coupon_Code: "",
       Coupon_Discount_Type: "",
       Coupon_Discount_Value: "",
@@ -313,7 +321,19 @@ export default function OrdersTakeAway() {
     // -----------------------------
     // FINAL AMOUNT
     // -----------------------------
-    const finalAmount = subTotal - totalDiscount;
+    // const finalAmount = subTotal - totalDiscount;
+
+    // setValue("Amount", finalAmount.toFixed(2));
+    // Delivery charges
+    const deliveryCharges = Math.max(
+      0,
+      Number(watch("Delivery_Charges") || 0)
+    );
+
+    // Final amount = subtotal - discounts + delivery charges
+    const finalAmount = Number(
+      (subTotal - totalDiscount + deliveryCharges).toFixed(2)
+    );
 
     setValue("Amount", finalAmount.toFixed(2));
   };
@@ -321,11 +341,11 @@ export default function OrdersTakeAway() {
   const totalItems = Object.values(cart).reduce((sum, qty) => sum + qty, 0);
 
   const summaryItems = watch("items") || [];
-  
+
   useEffect(() => {
-const socket = io("http://192.168.0.111:4000", {
-    transports: ["websocket"],
-  });
+    const socket = io("http://192.168.1.45:4000", {
+      transports: ["websocket"],
+    });
 
     const refreshFoodItems = (data) => {
       console.log("📢 Food item changed:", data);
@@ -392,7 +412,15 @@ const socket = io("http://192.168.0.111:4000", {
   // -----------------------------
   // FINAL AMOUNT
   // -----------------------------
-  const finalAmount = Number((subTotal - totalDiscount).toFixed(2));
+  const deliveryCharges = Math.max(
+    0,
+    Number(watch("Delivery_Charges") || 0)
+  );
+
+  const finalAmount = Number(
+    (subTotal - totalDiscount + deliveryCharges).toFixed(2)
+  );
+  // const finalAmount = Number((subTotal - totalDiscount).toFixed(2));
 
   // console.log("updateCart", cart);
   console.log("Current form values:", formValues);
@@ -451,6 +479,7 @@ const socket = io("http://192.168.0.111:4000", {
       Discount_Type: "percentage",
       Payment_Type: "Cash",
       Sub_Total: "0.00",
+      Delivery_Charges: "0.00",
       Amount: "0.00",
       items: [],
     });
@@ -510,6 +539,7 @@ const socket = io("http://192.168.0.111:4000", {
         userId: user?.User_Id,
         items: cleanedItems,
         Sub_Total: data.Sub_Total,
+        Delivery_Charges: Number(data.Delivery_Charges || 0),
         Final_Amount: data.Amount,
         Customer_Name: data.Customer_Name,
         Customer_Phone: data.Customer_Phone,
@@ -599,9 +629,54 @@ const socket = io("http://192.168.0.111:4000", {
       });
     }
   };
+ const roundMoney = (value) =>
+  Number(Number(value || 0).toFixed(2));
+
+const getTaxBreakdown = (subtotal, taxType) => {
+  const amount = Number(subtotal || 0);
+  const type = String(taxType || "NONE").trim().toUpperCase();
+
+  if (type === "NONE" || amount <= 0) return [];
+
+  const match = type.match(/^GST\s*(\d+(?:\.\d+)?)\s*%?$/);
+
+  if (!match) return [];
+
+  const taxRate = Number(match[1]);
+  const halfRate = taxRate / 2;
+
+  const cgst = roundMoney((amount * halfRate) / 100);
+  const sgst = roundMoney((amount * halfRate) / 100);
+
+  return [
+    { label: `CGST (${halfRate}%)`, amount: cgst },
+    { label: `SGST (${halfRate}%)`, amount: sgst },
+  ];
+};
+  const getActualDiscountAmount = (invoice, subtotal) => {
+    const subTotal = Number(subtotal || 0);
+
+    const taxAmount = getTaxBreakdown(
+      subTotal,
+      invoice?.Tax_Type
+    ).reduce((sum, tax) => sum + tax.amount, 0);
+
+    const amountAfterTax = subTotal + taxAmount;
+    const discountValue = Number(invoice?.Discount || 0);
+
+    const discountAmount =
+      invoice?.Discount_Type === "percentage"
+        ? (amountAfterTax * discountValue) / 100
+        : discountValue;
+
+    return Number(
+      Math.min(amountAfterTax, Math.max(0, discountAmount)).toFixed(2)
+    );
+  };
+
 
   // Mobile-only: print takeaway bill through Cleanter.
- const printInvoiceViaCleanter = async (invoiceDetails, data) => {
+  const printInvoiceViaCleanter = async (invoiceDetails, data) => {
     try {
       const getCurrentDate = () => new Date().toLocaleDateString("en-GB");
 
@@ -692,7 +767,7 @@ const socket = io("http://192.168.0.111:4000", {
         content.push({
           type: "row",
           left: `${item?.Item_Name || ""} x${Number(item?.Item_Quantity || 0)}`,
-          right: `Rs.${Number(item?.Amount || 0).toFixed(2)}`,
+          right: `₹${Number(item?.Amount || 0).toFixed(2)}`,
         });
       });
 
@@ -701,19 +776,37 @@ const socket = io("http://192.168.0.111:4000", {
       content.push({
         type: "row",
         left: "Subtotal",
-        right: `Rs.${Number(invoiceDetails?.Sub_Total || 0).toFixed(2)}`,
+        right: `₹${Number(invoiceDetails?.Sub_Total || 0).toFixed(2)}`,
       });
+      // ADD TAX BREAKDOWN HERE
+      const taxBreakdown = getTaxBreakdown(
+        invoiceDetails?.Sub_Total,
+        invoiceDetails?.Tax_Type
+      );
 
-      if (invoiceDetails?.Discount) {
+      taxBreakdown.forEach((tax) => {
         content.push({
           type: "row",
-          left: "Discount",
-          right:
-            invoiceDetails.Discount_Type === "percentage"
-              ? `${invoiceDetails.Discount}%`
-              : `Rs.${invoiceDetails.Discount}`,
+          left: tax.label,
+          right: `₹${tax.amount.toFixed(2)}`,
         });
-      }
+      });
+
+      const actualDiscountAmount = getActualDiscountAmount(
+        invoiceDetails,
+        invoiceDetails?.Sub_Total
+      );
+
+     if (actualDiscountAmount > 0) {
+  content.push({
+    type: "row",
+    left: "Discount",
+    right:
+      invoiceDetails?.Discount_Type === "percentage"
+        ? `${invoiceDetails.Discount}% ₹${actualDiscountAmount.toFixed(2)}`
+        : `₹${actualDiscountAmount.toFixed(2)}`,
+  });
+}
 
       if (invoiceDetails?.Coupon_Code) {
         content.push({
@@ -722,7 +815,16 @@ const socket = io("http://192.168.0.111:4000", {
           right:
             invoiceDetails.Coupon_Discount_Type === "PERCENT"
               ? `${invoiceDetails.Coupon_Discount_Value}%`
-              : `Rs.${invoiceDetails.Coupon_Discount_Value}`,
+              : `₹${invoiceDetails.Coupon_Discount_Value}`,
+        });
+      }
+      const deliveryCharges = Number(invoiceDetails?.Delivery_Charges || 0);
+
+      if (deliveryCharges > 0) {
+        content.push({
+          type: "row",
+          left: "Delivery Charges",
+          right: `₹${deliveryCharges.toFixed(2)}`,
         });
       }
 
@@ -731,7 +833,7 @@ const socket = io("http://192.168.0.111:4000", {
       content.push({
         type: "row",
         left: "TOTAL",
-        right: `Rs.${Number(invoiceDetails?.Final_Amount || 0).toFixed(2)}`,
+        right: `₹${Number(invoiceDetails?.Final_Amount || 0).toFixed(2)}`,
         bold: true,
       });
 
@@ -836,7 +938,7 @@ const socket = io("http://192.168.0.111:4000", {
     }
   };
 
-   const printInvoiceWindow = (invoiceDetails, data) => {
+  const printInvoiceWindow = (invoiceDetails, data) => {
     const getCurrentDate = () => new Date().toLocaleDateString("en-GB");
 
     const getCurrentTime = () =>
@@ -846,6 +948,13 @@ const socket = io("http://192.168.0.111:4000", {
         hour12: true,
       });
     const total = invoiceDetails?.Final_Amount ?? 0;
+    const subtotal = Number(invoiceDetails?.Sub_Total || 0);
+
+    const actualDiscountAmount = getActualDiscountAmount(
+      invoiceDetails,
+      subtotal
+    );
+
 
     const html = `<!DOCTYPE html>
 <html>
@@ -965,6 +1074,9 @@ const socket = io("http://192.168.0.111:4000", {
       width: 8mm;
       text-align: right;
     }
+      .discount-percentage {
+  white-space: nowrap;
+}
 
     /* SUMMARY */
     .summary {
@@ -1026,25 +1138,23 @@ const socket = io("http://192.168.0.111:4000", {
      
     </div>
 
-    ${
-      invoiceDetails?.Customer_Name
+    ${invoiceDetails?.Customer_Name
         ? `
     <div class="info-row">
       <span class="info-label">Customer:</span>
       <span>${invoiceDetails.Customer_Name}</span>
     </div>`
         : ``
-    }
+      }
 
-    ${
-      invoiceDetails?.Customer_Phone
+    ${invoiceDetails?.Customer_Phone
         ? `
     <div class="info-row">
       <span class="info-label">Phone:</span>
       <span>${invoiceDetails.Customer_Phone}</span>
     </div>`
         : ``
-    }
+      }
 
     <div class="line"></div>
 
@@ -1070,8 +1180,8 @@ const socket = io("http://192.168.0.111:4000", {
     </div>
 
     ${(data?.items || [])
-      .map(
-        (it, i) => `
+        .map(
+          (it, i) => `
       <div class="item-row">
         <div class="col-no">${i + 1}</div>
         <div class="item-name">${it.Item_Name}</div>
@@ -1079,8 +1189,8 @@ const socket = io("http://192.168.0.111:4000", {
         <div class="item-amount">₹${Number(it.Amount).toFixed(2)}</div>
       </div>
     `,
-      )
-      .join("")}
+        )
+        .join("")}
 
     <div class="line-solid"></div>
 
@@ -1089,36 +1199,54 @@ const socket = io("http://192.168.0.111:4000", {
         <span>Subtotal</span>
         <span>₹${Number(invoiceDetails?.Sub_Total).toFixed(2)}</span>
       </div>
-
-      ${
-        invoiceDetails?.Discount
-          ? `
+      ${getTaxBreakdown(
+          invoiceDetails?.Sub_Total,
+          invoiceDetails?.Tax_Type
+        )
+        .map(
+          (tax) => `
       <div class="summary-row">
-        <span>Discount</span>
-        <span>
-          ${
-            invoiceDetails.Discount_Type === "percentage"
-              ? invoiceDetails.Discount + "%"
-              : "₹" + invoiceDetails.Discount
-          }
-        </span>
-      </div>`
-          : ``
+        <span>${tax.label}</span>
+        <span>₹${tax.amount.toFixed(2)}</span>
+      </div>
+    `
+        )
+        .join("")}
+${actualDiscountAmount > 0
+  ? `
+  <div class="summary-row">
+    <span>Discount</span>
+    <span class="discount-percentage">
+      ${invoiceDetails?.Discount_Type === "percentage"
+        ?  `${Number(invoiceDetails.Discount).toFixed(2)}% ₹${actualDiscountAmount.toFixed(2)}`
+        : `₹${actualDiscountAmount.toFixed(2)}`
       }
-      ${
-        invoiceDetails?.Coupon_Code
-          ? `
+    </span>
+  </div>
+  `
+  : ``
+}
+      ${invoiceDetails?.Coupon_Code
+        ? `
       <div class="summary-row">
         <span>Coupon Discount</span>
         <span>
-          ${
-            invoiceDetails.Coupon_Discount_Type === "PERCENT"
-              ? invoiceDetails.Coupon_Discount_Value + "%"
-              : "₹" + invoiceDetails.Coupon_Discount_Value
-          }
+          ${invoiceDetails.Coupon_Discount_Type === "PERCENT"
+          ? invoiceDetails.Coupon_Discount_Value + "%"
+          : "₹" + invoiceDetails.Coupon_Discount_Value
+        }
         </span>
       </div>`
-          : ``
+        : ``
+      }
+      ${Number(invoiceDetails?.Delivery_Charges || 0) > 0
+        ? `
+      <div class="summary-row">
+        <span>Delivery Charges</span>
+        <span>₹${Number(invoiceDetails.Delivery_Charges).toFixed(2)}</span>
+      </div>
+    `
+        : ``
       }
 
       <div class="summary-row total">
@@ -1197,16 +1325,16 @@ const socket = io("http://192.168.0.111:4000", {
         </div>
 
         ${items
-          .map(
-            (it, i) => `
+            .map(
+              (it, i) => `
           <div class="item-row">
             <div class="col-no">${i + 1}</div>
             <div class="item-name">${it.Item_Name}</div>
             <div class="item-qty">${it.Item_Quantity}</div>
           </div>
         `,
-          )
-          .join("")}
+            )
+            .join("")}
       </div>
     `,
       )
@@ -1353,7 +1481,7 @@ const socket = io("http://192.168.0.111:4000", {
   const watchedCustomerName = watch("Customer_Name");
   return (
     <>
-       <div className="sb2-2-2">
+      <div className="sb2-2-2">
         <ul>
           <li>
             {/* <NavLink to="/">
@@ -1644,7 +1772,7 @@ const socket = io("http://192.168.0.111:4000", {
                       {/* Drawer */}
                       {/* <div className="relative w-64 bg-white h-full
                        flex flex-col shadow-2xl z-10"> */}
-                       <div className="relative w-64 bg-white h-[calc(100%-6rem)] mt-24 flex flex-col shadow-2xl z-10">
+                      <div className="relative w-64 bg-white h-[calc(100%-6rem)] mt-24 flex flex-col shadow-2xl z-10">
                         <div className="px-4 py-3 bg-[#ff0000] flex justify-between items-center">
                           <h4 className="text-white font-bold text-sm uppercase tracking-wide">Categories</h4>
                           <button type="button"
@@ -1749,7 +1877,7 @@ const socket = io("http://192.168.0.111:4000", {
                         </div>
                         {/* Footer */}
                         <div className="border-t px-4 py-3 space-y-2 bg-white">
-                          
+
                           <div className="flex flex-col gap-2">
                             <div className="flex items-center gap-3 sm:col-span-2 ">
                               {/* Label */}
@@ -1849,71 +1977,103 @@ const socket = io("http://192.168.0.111:4000", {
                               </span>
                             </div>
                           )} */}
-                          {coupon?.data?.some(item => item.is_active === 1) && (
-  <>
-    <div className="flex justify-between items-center text-base font-bold text-gray-900">
-      <span style={{ color: "green" }}>Coupon</span>
-    </div>
+                            {coupon?.data?.some(item => item.is_active === 1) && (
+                              <>
+                                <div className="flex justify-between items-center text-base font-bold text-gray-900">
+                                  <span style={{ color: "green" }}>Coupon</span>
+                                </div>
 
-    <div className="flex flex-wrap gap-2">
-      {coupon?.data
-        ?.filter(item => item.is_active === 1)
-        ?.map(item => {
-          const isSelected = selectedCoupon?.id === item.id;
+                                <div className="flex flex-wrap gap-2">
+                                  {coupon?.data
+                                    ?.filter(item => item.is_active === 1)
+                                    ?.map(item => {
+                                      const isSelected = selectedCoupon?.id === item.id;
 
-          return (
-            <button
-              key={item.id}
-              onClick={() => handleApplyCoupon(item)}
-              type="button"
-              className={`
+                                      return (
+                                        <button
+                                          key={item.id}
+                                          onClick={() => handleApplyCoupon(item)}
+                                          type="button"
+                                          className={`
                 w-[48%] px-2 py-1 rounded-lg text-sm font-semibold border
                 transition-all duration-200 shadow-sm flex items-center gap-1
-                ${
-                  isSelected
-                    ? "bg-red-500 text-white border-red-600 hover:bg-red-600"
-                    : "text-green-900 bg-green-100 border-green-300 hover:bg-green-200"
-                }
+                ${isSelected
+                                              ? "bg-red-500 text-white border-red-600 hover:bg-red-600"
+                                              : "text-green-900 bg-green-100 border-green-300 hover:bg-green-200"
+                                            }
               `}
-            >
-              {isSelected && <span className="font-bold text-white">✓</span>}
+                                        >
+                                          {isSelected && <span className="font-bold text-white">✓</span>}
 
-              {item.code} •{" "}
-              {item.discount_type === "PERCENT"
-                ? `${item.discount_value}% OFF`
-                : `₹${item.discount_value} OFF`}
-            </button>
-          );
-        })}
-    </div>
+                                          {item.code} •{" "}
+                                          {item.discount_type === "PERCENT"
+                                            ? `${item.discount_value}% OFF`
+                                            : `₹${item.discount_value} OFF`}
+                                        </button>
+                                      );
+                                    })}
+                                </div>
 
-    {selectedCoupon && (
-      <div className="mt-3">
-        <p className="text-xs text-black mb-1">Applied coupon</p>
+                                {selectedCoupon && (
+                                  <div className="mt-3">
+                                    <p className="text-xs text-black mb-1">Applied coupon</p>
 
-        <span
-          onClick={() => handleApplyCoupon(selectedCoupon)}
-          className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-semibold cursor-pointer
+                                    <span
+                                      onClick={() => handleApplyCoupon(selectedCoupon)}
+                                      className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-semibold cursor-pointer
             bg-red-50 text-red-600 border border-red-300 hover:bg-red-100 transition-all"
-        >
-          {selectedCoupon.code} •{" "}
-          {selectedCoupon.discount_type === "PERCENT"
-            ? `${selectedCoupon.discount_value}% OFF`
-            : `₹${selectedCoupon.discount_value} OFF`}
+                                    >
+                                      {selectedCoupon.code} •{" "}
+                                      {selectedCoupon.discount_type === "PERCENT"
+                                        ? `${selectedCoupon.discount_value}% OFF`
+                                        : `₹${selectedCoupon.discount_value} OFF`}
 
-          <span className="text-red-400 text-lg font-bold leading-none ml-1">
-            ×
-          </span>
-        </span>
-      </div>
-    )}
-  </>
-)}
+                                      <span className="text-red-400 text-lg font-bold leading-none ml-1">
+                                        ×
+                                      </span>
+                                    </span>
+                                  </div>
+                                )}
+                              </>
+                            )}
+                            <div className="flex items-center gap-3">
+                              <span className="text-sm font-medium whitespace-nowrap">
+                                Delivery Charges
+                              </span>
 
-                          <div className="flex justify-between font-bold text-gray-900">
-                            <span>Total</span>
-                            <span className="text-[#ff0000] text-lg">₹{watch("Amount")}</span>
-                          </div>
+                              <input
+                                type="text"
+                                inputMode="decimal"
+                                placeholder="0.00"
+                                className="w-24 border-b-2 outline-none text-gray-900 text-sm"
+                                value={watch("Delivery_Charges") ?? "0.00"}
+                                onChange={(e) => {
+                                  let val = e.target.value.replace(/[^0-9.]/g, "");
+
+                                  // Allow only one decimal point
+                                  const parts = val.split(".");
+                                  if (parts.length > 2) {
+                                    val = parts[0] + "." + parts.slice(1).join("");
+                                  }
+
+                                  // Limit to 2 decimal places
+                                  if (val.includes(".")) {
+                                    const [int, dec] = val.split(".");
+                                    val = int + "." + dec.slice(0, 2);
+                                  }
+
+                                  setValue("Delivery_Charges", val, {
+                                    shouldValidate: true,
+                                    shouldDirty: true,
+                                  });
+                                }}
+                              />
+                            </div>
+
+                            <div className="flex justify-between font-bold text-gray-900">
+                              <span>Total</span>
+                              <span className="text-[#ff0000] text-lg">₹{watch("Amount")}</span>
+                            </div>
                             <div
                               className="flex items-center gap-3 sm:col-span-2 ">
                               <span className="text-sm font-medium whitespace-nowrap">Payment Type</span>
@@ -2085,9 +2245,9 @@ const socket = io("http://192.168.0.111:4000", {
                                 )}
                                 <div className="relative h-32 bg-gradient-to-br from-[#4CA1AF22] to-[#4CA1AF44]">
                                   {item?.Item_Image && (
-                                    <img loading="lazy" 
-                                     src={`http://192.168.0.111:4000/uploads/food-item/${item.Item_Image}`}
-                                     alt={item?.Item_Name} className="w-full h-full object-cover opacity-90" />
+                                    <img loading="lazy"
+                                      src={`http://192.168.1.45:4000/uploads/food-item/${item.Item_Image}`}
+                                      alt={item?.Item_Name} className="w-full h-full object-cover opacity-90" />
                                   )}
                                   <div className="absolute inset-0 bg-gradient-to-t from-black/40 via-transparent to-transparent" />
                                   <div className="absolute top-2 right-2">
@@ -2312,67 +2472,66 @@ const socket = io("http://192.168.0.111:4000", {
                             </div>
                           )} */}
                           {coupon?.data?.filter(item => Number(item.is_active) === 1).length > 0 && (
-  <>
-    <div className="flex justify-between items-center text-base font-bold text-gray-900">
-      <span style={{ color: "green" }}>Coupon</span>
-    </div>
+                            <>
+                              <div className="flex justify-between items-center text-base font-bold text-gray-900">
+                                <span style={{ color: "green" }}>Coupon</span>
+                              </div>
 
-    <div className="flex flex-wrap gap-2">
-      {coupon?.data
-        ?.filter(item => Number(item.is_active) === 1)
-        .map(item => {
-          const isSelected = selectedCoupon?.id === item.id;
+                              <div className="flex flex-wrap gap-2">
+                                {coupon?.data
+                                  ?.filter(item => Number(item.is_active) === 1)
+                                  .map(item => {
+                                    const isSelected = selectedCoupon?.id === item.id;
 
-          return (
-            <button
-              key={item.id}
-              onClick={() => handleApplyCoupon(item)}
-              type="button"
-              className={`
+                                    return (
+                                      <button
+                                        key={item.id}
+                                        onClick={() => handleApplyCoupon(item)}
+                                        type="button"
+                                        className={`
                 w-[48%] px-2 py-1 rounded-lg text-sm font-semibold border
                 transition-all duration-200 shadow-sm flex items-center gap-1
-                ${
-                  isSelected
-                    ? "bg-red-500 text-white border-red-600 hover:bg-red-600"
-                    : "text-green-900 bg-green-100 border-green-300 hover:bg-green-200"
-                }
+                ${isSelected
+                                            ? "bg-red-500 text-white border-red-600 hover:bg-red-600"
+                                            : "text-green-900 bg-green-100 border-green-300 hover:bg-green-200"
+                                          }
               `}
-            >
-              {isSelected && (
-                <span className="font-bold text-white">✓</span>
-              )}
+                                      >
+                                        {isSelected && (
+                                          <span className="font-bold text-white">✓</span>
+                                        )}
 
-              {item.code} •{" "}
-              {item.discount_type === "PERCENT"
-                ? `${item.discount_value}% OFF`
-                : `₹${item.discount_value} OFF`}
-            </button>
-          );
-        })}
-    </div>
+                                        {item.code} •{" "}
+                                        {item.discount_type === "PERCENT"
+                                          ? `${item.discount_value}% OFF`
+                                          : `₹${item.discount_value} OFF`}
+                                      </button>
+                                    );
+                                  })}
+                              </div>
 
-    {selectedCoupon && (
-      <div className="mt-3">
-        <p className="text-xs text-black mb-1">Applied coupon</p>
+                              {selectedCoupon && (
+                                <div className="mt-3">
+                                  <p className="text-xs text-black mb-1">Applied coupon</p>
 
-        <span
-          onClick={() => handleApplyCoupon(selectedCoupon)}
-          className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-semibold cursor-pointer
+                                  <span
+                                    onClick={() => handleApplyCoupon(selectedCoupon)}
+                                    className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-semibold cursor-pointer
             bg-red-50 text-red-600 border border-red-300 hover:bg-red-100 transition-all"
-        >
-          {selectedCoupon.code} •{" "}
-          {selectedCoupon.discount_type === "PERCENT"
-            ? `${selectedCoupon.discount_value}% OFF`
-            : `₹${selectedCoupon.discount_value} OFF`}
+                                  >
+                                    {selectedCoupon.code} •{" "}
+                                    {selectedCoupon.discount_type === "PERCENT"
+                                      ? `${selectedCoupon.discount_value}% OFF`
+                                      : `₹${selectedCoupon.discount_value} OFF`}
 
-          <span className="text-red-400 text-lg font-bold leading-none ml-1">
-            ×
-          </span>
-        </span>
-      </div>
-    )}
-  </>
-)}
+                                    <span className="text-red-400 text-lg font-bold leading-none ml-1">
+                                      ×
+                                    </span>
+                                  </span>
+                                </div>
+                              )}
+                            </>
+                          )}
 
                           {/* Selected chips shown below */}
                           {/* {selectedCoupon && (
@@ -2397,6 +2556,39 @@ const socket = io("http://192.168.0.111:4000", {
                               </span>
                             </div>
                           )} */}
+                          <div className="flex items-center gap-3">
+                            <span className="text-sm font-medium whitespace-nowrap">
+                              Delivery Charges
+                            </span>
+
+                            <input
+                              type="text"
+                              inputMode="decimal"
+                              placeholder="0.00"
+                              className="w-24 border-b-2 outline-none text-gray-900 text-sm"
+                              value={watch("Delivery_Charges") ?? "0.00"}
+                              onChange={(e) => {
+                                let val = e.target.value.replace(/[^0-9.]/g, "");
+
+                                // Allow only one decimal point
+                                const parts = val.split(".");
+                                if (parts.length > 2) {
+                                  val = parts[0] + "." + parts.slice(1).join("");
+                                }
+
+                                // Limit to 2 decimal places
+                                if (val.includes(".")) {
+                                  const [int, dec] = val.split(".");
+                                  val = int + "." + dec.slice(0, 2);
+                                }
+
+                                setValue("Delivery_Charges", val, {
+                                  shouldValidate: true,
+                                  shouldDirty: true,
+                                });
+                              }}
+                            />
+                          </div>
                           <div className="flex justify-between items-center text-base font-bold text-gray-900">
                             <span>Total</span>
                             <span className="text-[#ff0000] text-lg">₹{watch("Amount")}</span>
@@ -2542,8 +2734,8 @@ const socket = io("http://192.168.0.111:4000", {
                               <div className="relative h-28 bg-gradient-to-br from-[#4CA1AF22] to-[#4CA1AF44]">
                                 {item?.Item_Image && (
                                   <img loading="lazy"
-                                   src={`http://192.168.0.111:4000/uploads/food-item/${item.Item_Image}`}
-                                   alt={item?.Item_Name} className="w-full h-full object-cover opacity-90" />
+                                    src={`http://192.168.1.45:4000/uploads/food-item/${item.Item_Image}`}
+                                    alt={item?.Item_Name} className="w-full h-full object-cover opacity-90" />
                                 )}
                                 <div className="absolute inset-0 bg-gradient-to-t from-black/40 via-transparent to-transparent" />
                                 <div className="absolute top-1 right-1">

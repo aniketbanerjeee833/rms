@@ -9,7 +9,7 @@ import { toast } from "react-toastify";
 import { useGetAllTablesQuery } from "../../../redux/api/tableApi";
 import { useGetOrdersByWaiterQuery } from "../../../redux/Waiter/waiterApi";
 
-// const socket = io("http://192.168.0.111:4000", {
+// const socket = io("http://192.168.1.45:4000", {
 //   transports: ["websocket"],
 // });
 
@@ -175,7 +175,7 @@ export default function WaiterOrders() {
 useEffect(() => {
   if (!user?.User_Id || user?.role !== "waiter") return;
 
-  const socket = io("http://192.168.0.111:4000", {
+  const socket = io("http://192.168.1.45:4000", {
     transports: ["websocket"],
   });
 

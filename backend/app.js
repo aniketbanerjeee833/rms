@@ -19,7 +19,10 @@ import kitchenStaffRoutes from "./routes/KitchenStaff/KitchenStaffRoutes.js"
 import waiterRoutes from "./routes/Waiter/waiterRoutes.js"
 import couponRoutes from "./routes/couponRoutes.js"
 import customerOrderRoutes from "./routes/customerOrderRoutes.js"
-
+import itemsRoutes from "./routes/StockManagement/itemsRoutes.js"
+import purchasesRoutes from "./routes/StockManagement/purchasesRoutes.js"
+import kitchenIssueRoutes from "./routes/StockManagement/kitchenIssueRoutes.js"
+import stockAdjustmentRoutes from "./routes/StockManagement/stockAdjustmentRoutes.js"
 import "dotenv/config";
 import express from "express";
 
@@ -124,12 +127,12 @@ app.use(cookieParser());
 //   methods: ['GET', 'POST',"PUT","DELETE","PATCH",'OPTIONS'],  // your React app port
 //   credentials: true                // allow cookies
 // }));
-//"https://192.168.0.111:5173"
+//"https://192.168.1.45:5173"
 const allowedOrigins = [
   // process.env.CLIENT_URL,               // e.g. http://localhost:5173
   "http://localhost:5173", 
   "http://localhost:5174",              // second allowed origin
-"http://192.168.0.111:5173",
+"http://192.168.1.45:5173",
 
 
 ];
@@ -177,6 +180,10 @@ app.use("/api/waiter",waiterRoutes)
 app.use("/api/coupon",couponRoutes)
 app.use("/api/customer",customerOrderRoutes)
 
+app.use("/api/stock/items", itemsRoutes);
+app.use("/api/stock/purchase", purchasesRoutes);
+app.use("/api/stock/kitchen-issue", kitchenIssueRoutes);
+app.use("/api/stock/adjustments", stockAdjustmentRoutes);
 // ------------------------------
 // SOCKET.IO — GLOBAL CONNECTION
 // ------------------------------

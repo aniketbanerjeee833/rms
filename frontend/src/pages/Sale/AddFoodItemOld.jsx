@@ -16,7 +16,7 @@ import { useDispatch } from "react-redux";
 
 
 import { foodFormSchema } from "../../schema/foodFormSchema";
-import { useAddFoodItemMutation, useGenerateImageFromTextMutation } from "../../redux/api/foodItemApi";
+import { useAddFoodItemMutation } from "../../redux/api/foodItemApi";
 
 
 export default function AddFoodItem() {
@@ -57,7 +57,7 @@ export default function AddFoodItem() {
     //const[selected,setSelected] = useState([]);
     //const [partySearch, setPartySearch] = useState("");
     const [newCategory, setNewCategory] = useState("");
-    const [generateImageFromText] = useGenerateImageFromTextMutation();
+    //const [generateImageFromText] = useGenerateImageFromTextMutation();
 
     //const dropdownRef=useRef(null);
     //const[search,setSearch] = useState("");
@@ -119,7 +119,7 @@ export default function AddFoodItem() {
 
     const [rows, setRows] = useState([
         {
-            CategoryOpen: false, categorySearch: "", preview: null,isGeneratingImage:false
+            CategoryOpen: false, categorySearch: "", preview: null, isGeneratingImage: false
         }
     ]);
     // const [addNewSale, { isLoading: isAddingSale }] = useAddNewSaleMutation();
@@ -180,9 +180,8 @@ export default function AddFoodItem() {
                     Item_Name: "",
                     Item_Image: "",
                     Item_Category: "",
-                    Item_Price: "",
-                    // DineIn_Item_Price: "",
-                    // Takeaway_Item_Price: "",
+                    DineIn_Item_Price: "",
+                    Takeaway_Item_Price: "",
                     // Item_Quantity: "1",
                     Tax_Type: "None",
                     Tax_Amount: "0.00",
@@ -220,12 +219,12 @@ export default function AddFoodItem() {
             Item_Name: "",
             Item_Image: "",
             Item_Category: "",
-            // DineIn_Item_Price: "",
-            // Takeaway_Item_Price: "",
+            DineIn_Item_Price: "",
+            Takeaway_Item_Price: "",
             Tax_Type: "None",
             Tax_Amount: "0.00",
             Amount: "0.00",
-            Item_Price: "",
+            // Item_Price: "",
             // Item_Quantity: "1",
         });
     };
@@ -238,46 +237,46 @@ export default function AddFoodItem() {
 
     //const itemsValues = watch("items");   // watch all item rows
     //const totalPaid = watch("Total_Paid"); // watch Total_Paid
-    const num = (v) => (v === undefined || v === null || v === "" ? 0 : Number(v));
+    //const num = (v) => (v === undefined || v === null || v === "" ? 0 : Number(v));
 
-    const calculateRowAmount = (row) => {
-        const price = num(row.Item_Price);
-        const qty = Math.max(1, num(row.Item_Quantity)); // default 1
-        const subtotal = price * qty;
+    // const calculateRowAmount = (row, index, itemsValues) => {
+    //     const price = num(row.Item_Price);
+    //     const qty = Math.max(1, num(row.Item_Quantity)); // default 1
+    //     const subtotal = price * qty;
 
-        // discount
-        // let disc = num(row.Discount_On_Sale_Price);
-        // if ((row.Discount_Type_On_Sale_Price || "Percentage") === "Percentage") {
-        //     disc = (subtotal * disc) / 100;
-        // }
-        // const afterDiscount = Math.max(0, subtotal - disc);
+    //     // discount
+    //     // let disc = num(row.Discount_On_Sale_Price);
+    //     // if ((row.Discount_Type_On_Sale_Price || "Percentage") === "Percentage") {
+    //     //     disc = (subtotal * disc) / 100;
+    //     // }
+    //     // const afterDiscount = Math.max(0, subtotal - disc);
 
-        // tax
-        const taxPercent = TAX_RATES[row.Tax_Type] ?? 0;
-        const taxAmount = (subtotal * taxPercent) / 100;
+    //     // tax
+    //     const taxPercent = TAX_RATES[row.Tax_Type] ?? 0;
+    //     const taxAmount = (subtotal * taxPercent) / 100;
 
-        const finalAmount = subtotal + taxAmount;
+    //     const finalAmount = subtotal + taxAmount;
 
-        // ✅ Recalculate total with current row updated
-        //let totalAmount = 0;
-        // itemsValues?.forEach((r, i) => {
-        //     if (i === index) {
-        //         // use updated values for current row
-        //         //totalAmount += parseFloat(finalAmount || 0);
-        //     } else {
-        //         //totalAmount += parseFloat(r.Amount || 0);
-        //     }
-        // });
+    //     // ✅ Recalculate total with current row updated
+    //     //let totalAmount = 0;
+    //     // itemsValues?.forEach((r, i) => {
+    //     //     if (i === index) {
+    //     //         // use updated values for current row
+    //     //         //totalAmount += parseFloat(finalAmount || 0);
+    //     //     } else {
+    //     //         //totalAmount += parseFloat(r.Amount || 0);
+    //     //     }
+    //     // });
 
-        return {
-            ...row,
-            Item_Quantity: String(qty),
-            Tax_Amount: taxAmount.toFixed(2),
-            Amount: finalAmount.toFixed(2),
-            //Total_Amount: totalAmount.toFixed(2), // ✅ correct grand total
+    //     return {
+    //         ...row,
+    //         Item_Quantity: String(qty),
+    //         Tax_Amount: taxAmount.toFixed(2),
+    //         Amount: finalAmount.toFixed(2),
+    //         //Total_Amount: totalAmount.toFixed(2), // ✅ correct grand total
 
-        };
-    };
+    //     };
+    // };
 
 
 
@@ -384,7 +383,6 @@ export default function AddFoodItem() {
         }
     };
     //const [activeRow, setActiveRow] = useState(null);
-    //OLD
     // const base64ToFile = (base64, filename) => {
     //   const arr = base64.split(",");
     //   const mime = arr[0].match(/:(.*?);/)[1]; // image/png
@@ -399,85 +397,54 @@ export default function AddFoodItem() {
     //   return new File([u8arr], filename, { type: mime });
     // };
 
-    //NEW
-    const base64ToFile = (base64, filename) => {
-        const arr = base64.split(",");
-        const mime = arr[0].match(/:(.*?);/)[1];
-        const bstr = atob(arr[1]);
-        let n = bstr.length;
-        const u8arr = new Uint8Array(n);
-        while (n--) u8arr[n] = bstr.charCodeAt(n);
-        return new File([u8arr], filename, { type: mime });
-    };
-    const debounceRefs = useRef([]);
+    //const debounceRef = useRef(null);
     console.log("Items Values Changed:", itemsValues);
-    useEffect(() => {
-        itemsValues.forEach((item, index) => {
-            const name = item?.Item_Name?.trim();
+    //  useEffect(() => {
+    //   itemsValues.forEach((item, index) => {
+    //     if (!item?.Item_Name) return;
 
-            // Skip rows with no name or already have a manually uploaded image
-            if (!name) return;
+    //     // clear previous timer
+    //     if (debounceRef.current) {
+    //       clearTimeout(debounceRef.current);
+    //     }
 
-            // If user already uploaded a real File, skip generation
-            if (item.Item_Image instanceof File) return;
+    //     debounceRef.current = setTimeout(async () => {
+    //       try {
+    //         // 🔥 Call your API
+    //         const res = await generateImageFromText(item.Item_Name).unwrap();
 
-            // Clear previous timer for this row
-            if (debounceRefs.current[index]) {
-                clearTimeout(debounceRefs.current[index]);
-            }
+    //         // set image in form
+    //         // setValue(`items.${index}.Item_Image`, res.image, {
+    //         //   shouldValidate: true,
+    //         // });
+    //         const file = base64ToFile(
+    //   res.image,
+    //   `${item.Item_Name.replace(/\s+/g, "_")}.png`
+    // );
 
-            // Set new timer
-            debounceRefs.current[index] = setTimeout(async () => {
-                // Mark row as generating
-                setRows((prev) => {
-                    const updated = [...prev];
-                    if (updated[index]) updated[index] = { ...updated[index], isGeneratingImage: true };
-                    return updated;
-                });
+    // setValue(`items.${index}.Item_Image`, file, {
+    //   shouldValidate: true,
+    // });
 
-                try {
-                    const res = await generateImageFromText(name).unwrap();
 
-                    if (!res?.image) throw new Error("No image returned");
+    //         // set preview
+    //         setRows((prev) => {
+    //           const updated = [...prev];
+    //           updated[index] = {
+    //             ...updated[index],
+    //             preview: res.image,
+    //           };
+    //           return updated;
+    //         });
 
-                    // Convert base64 → File so multer can handle it on submit
-                    const file = base64ToFile(
-                        res.image,
-                        `${name.replace(/\s+/g, "_")}.png`
-                    );
+    //       } catch (err) {
+    //         console.error("Image generation failed", err);
+    //       }
+    //     }, 1000); // ⏱️ 2 seconds delay
+    //   });
 
-                    setValue(`items.${index}.Item_Image`, file, { shouldValidate: true });
-
-                    // Update preview
-                    setRows((prev) => {
-                        const updated = [...prev];
-                        if (updated[index]) {
-                            updated[index] = {
-                                ...updated[index],
-                                preview: res.image,
-                                isGeneratingImage: false,
-                            };
-                        }
-                        return updated;
-                    });
-
-                } catch (err) {
-                    console.error(`❌ Image generation failed for row ${index}:`, err.message);
-                    setRows((prev) => {
-                        const updated = [...prev];
-                        if (updated[index]) updated[index] = { ...updated[index], isGeneratingImage: false };
-                        return updated;
-                    });
-                }
-            }, 2500); // ⏱ 2.5 seconds after user stops typing
-        });
-
-        // Cleanup on unmount
-        return () => {
-            debounceRefs.current.forEach((t) => clearTimeout(t));
-        };
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [itemsValues.map((r) => r.Item_Name).join("|")]);
+    //   return () => clearTimeout(debounceRef.current);
+    // }, [itemsValues]);
     // useEffect(() => {
     //   if (activeRow === null) return;
 
@@ -524,7 +491,84 @@ export default function AddFoodItem() {
 
     //   return () => clearTimeout(debounceRef.current);
     // }, [itemsValues, activeRow]);
+    // const base64ToFile = (base64, filename) => {
+    //     const arr = base64.split(",");
+    //     const mime = arr[0].match(/:(.*?);/)[1];
+    //     const bstr = atob(arr[1]);
+    //     let n = bstr.length;
+    //     const u8arr = new Uint8Array(n);
+    //     while (n--) u8arr[n] = bstr.charCodeAt(n);
+    //     return new File([u8arr], filename, { type: mime });
+    // };
+    // const debounceRefs = useRef([]);
+    console.log("Items Values Changed:", itemsValues);
+    // useEffect(() => {
+    //     itemsValues.forEach((item, index) => {
+    //         const name = item?.Item_Name?.trim();
 
+    //         // Skip rows with no name or already have a manually uploaded image
+    //         if (!name) return;
+
+    //         // If user already uploaded a real File, skip generation
+    //         if (item.Item_Image instanceof File) return;
+
+    //         // Clear previous timer for this row
+    //         if (debounceRefs.current[index]) {
+    //             clearTimeout(debounceRefs.current[index]);
+    //         }
+
+    //         // Set new timer
+    //         debounceRefs.current[index] = setTimeout(async () => {
+    //             // Mark row as generating
+    //             setRows((prev) => {
+    //                 const updated = [...prev];
+    //                 if (updated[index]) updated[index] = { ...updated[index], isGeneratingImage: true };
+    //                 return updated;
+    //             });
+
+    //             try {
+    //                 const res = await generateImageFromText(name).unwrap();
+
+    //                 if (!res?.image) throw new Error("No image returned");
+
+    //                 // Convert base64 → File so multer can handle it on submit
+    //                 const file = base64ToFile(
+    //                     res.image,
+    //                     `${name.replace(/\s+/g, "_")}.png`
+    //                 );
+
+    //                 setValue(`items.${index}.Item_Image`, file, { shouldValidate: true });
+
+    //                 // Update preview
+    //                 setRows((prev) => {
+    //                     const updated = [...prev];
+    //                     if (updated[index]) {
+    //                         updated[index] = {
+    //                             ...updated[index],
+    //                             preview: res.image,
+    //                             isGeneratingImage: false,
+    //                         };
+    //                     }
+    //                     return updated;
+    //                 });
+
+    //             } catch (err) {
+    //                 console.error(`❌ Image generation failed for row ${index}:`, err.message);
+    //                 setRows((prev) => {
+    //                     const updated = [...prev];
+    //                     if (updated[index]) updated[index] = { ...updated[index], isGeneratingImage: false };
+    //                     return updated;
+    //                 });
+    //             }
+    //         }, 2500); // ⏱ 2.5 seconds after user stops typing
+    //     });
+
+    //     // Cleanup on unmount
+    //     return () => {
+    //         debounceRefs.current.forEach((t) => clearTimeout(t));
+    //     };
+    //     // eslint-disable-next-line react-hooks/exhaustive-deps
+    // }, [itemsValues.map((r) => r.Item_Name).join("|")]);
 
     console.log("Current form values:", formValues);
     console.log("Form errors:", errors);
@@ -871,7 +915,60 @@ export default function AddFoodItem() {
                                             </td>
 
                                             {/*Item_Image */}
-                                            <td style={{ padding: "0px", width: "15%" }}>
+                                            {/* <td style={{ padding: "0px", width: "15%" }}>
+                                                <div className="flex items-center gap-2">
+                                                    {/* Preview Box 
+                                                    <div className="w-20 h-20 border rounded overflow-hidden flex items-center justify-center bg-gray-50">
+                                                        {rows[i]?.preview ? (
+                                                            <img
+                                                                src={rows[i].preview}
+                                                                alt="preview"
+                                                                className="object-cover w-full h-full"
+                                                            />
+                                                        ) : (
+                                                            <span className="text-gray-400 text-xs">No Image</span>
+                                                        )}
+                                                    </div>
+
+                                                    
+                                                    <div className="w-28">
+                                                        <input style={{ color: "grey" }}
+                                                            type="file"
+                                                            accept="image/*"
+
+                                                            onChange={(e) => {
+                                                                const file = e.target.files[0];
+                                                                if (file) {
+                                                                    setValue(`items.${i}.Item_Image`, file || null, {
+                                                                        shouldValidate: true,
+                                                                    });
+
+                                                                    // preview
+                                                                    setRows((prev) => {
+                                                                        const updated = [...prev];
+                                                                        updated[i] = {
+                                                                            ...updated[i],
+                                                                            preview: URL.createObjectURL(file),
+                                                                        };
+                                                                        return updated;
+                                                                    });
+                                                                }
+                                                            }}
+                                                            className="w-full text-sm"
+                                                        />
+                                                    </div>
+
+
+                                                </div>
+
+                                                {/* Error 
+                                                {errors?.items?.[i]?.Item_Image && (
+                                                    <p className="text-red-500 text-xs mt-1">
+                                                        {errors.items[i].Item_Image.message}
+                                                    </p>
+                                                )}
+                                            </td> */}
+                                                <td style={{ padding: "0px", width: "15%" }}>
                                                 <div className="flex items-center gap-2">
                                                     {/* Preview Box */}
                                                     <div className="w-20
@@ -1014,53 +1111,53 @@ export default function AddFoodItem() {
                                             {/*  Price */}
                                             <td
                                                 style={{ padding: "0px", width: "25%" }}>
-                                                <div className="d-flex align-items-center">
-                                                    <input
-                                                        type="text"
-                                                        className="form-control"
-                                                        style={{ width: "100%", marginBottom: "0px" }}
-                                                        {...register(`items.${i}.Item_Price`)}
-                                                        onChange={(e) => {
-                                                            let val = e.target.value;
+                                                {/* <div className="d-flex align-items-center">
+                                                                <input
+                                                                    type="text"
+                                                                    className="form-control"
+                                                                    style={{ width: "100%", marginBottom: "0px" }}
+                                                                    {...register(`items.${i}.Item_Price`)}
+                                                                    onChange={(e) => {
+                                                                        let val = e.target.value;
 
+                                                                        
+                                                                        val = val.replace(/[^0-9.]/g, "");
 
-                                                            val = val.replace(/[^0-9.]/g, "");
+                                                                        
+                                                                        const parts = val.split(".");
+                                                                        if (parts.length > 2) {
+                                                                            val = parts[0] + "." + parts.slice(1).join(""); // collapse extra dots
+                                                                        }
 
+                                                                        // ✅ limit to 2 decimal places
+                                                                        if (val.includes(".")) {
+                                                                            const [int, dec] = val.split(".");
+                                                                            val = int + "." + dec.slice(0, 2);
+                                                                        }
 
-                                                            const parts = val.split(".");
-                                                            if (parts.length > 2) {
-                                                                val = parts[0] + "." + parts.slice(1).join(""); // collapse extra dots
-                                                            }
+                                                                        e.target.value = val;
 
-                                                            // ✅ limit to 2 decimal places
-                                                            if (val.includes(".")) {
-                                                                const [int, dec] = val.split(".");
-                                                                val = int + "." + dec.slice(0, 2);
-                                                            }
+                                                                        if (!itemsValues[i]?.Item_Name || itemsValues[i]?.Item_Name.trim() === "") {
+                                                                            return;
+                                                                        }
 
-                                                            e.target.value = val;
+                                                                        const { Tax_Amount, Amount,Total_Amount } = calculateRowAmount({
+                                                                          ...itemsValues[i],
+                                                                          Item_Price: val,
+                                                                        });
+                                                                       
+                                                                            setValue(`items.${i}.Tax_Amount`, Tax_Amount);
+                                                                            setValue(`items.${i}.Amount`, Amount);
+                                                                            
 
-                                                            if (!itemsValues[i]?.Item_Name || itemsValues[i]?.Item_Name.trim() === "") {
-                                                                return;
-                                                            }
+                                                                        
+                                                                    }}
 
-                                                            const { Tax_Amount, Amount, Total_Amount } = calculateRowAmount({
-                                                                ...itemsValues[i],
-                                                                Item_Price: val,
-                                                            });
+                                                                    placeholder="Price"
+                                                                />
 
-                                                            setValue(`items.${i}.Tax_Amount`, Tax_Amount);
-                                                            setValue(`items.${i}.Amount`, Amount);
-
-
-
-                                                        }}
-
-                                                        placeholder="Price"
-                                                    />
-
-                                                </div>
-                                                {/* <div
+                                                            </div> */}
+                                                <div
                                                     className="flex gap-2">
                                                     <div className="input-field col s6">
                                                         <span className="active">
@@ -1156,12 +1253,12 @@ export default function AddFoodItem() {
                                                         )}
                                                     </div>
 
-                                                </div> */}
-                                                {errors?.items?.[i]?.Item_Price && (
-                                                    <p className="text-red-500 text-xs mt-1">
-                                                        {errors.items[i].Item_Price.message}
-                                                    </p>
-                                                )}
+                                                </div>
+                                                {/* {errors?.items?.[i]?.Item_Price && (
+                                                                <p className="text-red-500 text-xs mt-1">
+                                                                    {errors.items[i].Item_Price.message}
+                                                                </p>
+                                                            )} */}
                                             </td>
 
 
@@ -1257,344 +1354,9 @@ export default function AddFoodItem() {
                                         + Add Row
                                     </button>
 
-                                    {/* <div className="flex flex-col  mt-3 gap-2  w-full sm:w-64">
-                                                    <div className="flex flex-col w-full">
-                                                        <span className="active">Payment Type</span>
-
-                                                        <select id="Payment_Type" {...register("Payment_Type")}
-                                                        >
-                                                            <option value="">Select Payment Type</option>
-                                                            <option value="Cash">Cash</option>
-                                                            <option value="Cheque">Cheque</option>
-                                                            <option value="Neft">Neft</option>
-                                                        </select>
-                                                        {errors?.Payment_Type && (
-                                                            <p className="text-red-500 text-xs mt-1">
-                                                                {errors?.Payment_Type?.message}
-                                                            </p>
-                                                        )}
-                                                    </div>
-
-
-
-
-                                                    {(paymentType === "Cheque" || paymentType === "Neft") && (
-
-                                                        <div className="flex flex-col w-full ">
-                                                            <span className="active whitespace-nowrap">
-                                                                {paymentType === "Cheque" ? "Cheque Number" : "NEFT Reference Number"}
-                                                            </span>
-
-                                                            <input
-                                                                type="text"
-                                                                id="Reference_Number"
-                                                                {...register("Reference_Number")}
-                                                                placeholder={`Enter ${paymentType} number`}
-                                                                className="w-full outline-none border-b-2 text-gray-900"
-                                                            />
-
-                                                            {errors?.Reference_Number && (
-                                                                <p className="text-red-500 text-xs mt-1">
-                                                                    {errors?.Reference_Number?.message}
-                                                                </p>
-                                                            )}
-                                                        </div>
-
-                                                    )}
-                                                </div> */}
+                                    
                                 </div>
-                                {/* <div className="grid grid-rows-3 gap-2 w-full sm:w-1/2 lg:w-1/3 ml-auto mr-2 sale-right">
-                                                
-                                                <div className="flex  gap-3 items-center justify-end w-full sm:w-auto">
-                                                    <span className="font-medium whitespace-nowrap"
-                                                    >Total Amount</span>
-                                                    <input
-                                                        style={{
-                                                            backgroundColor: "transparent", marginBottom: "0px", width: "50%",
-                                                            height: "1rem"
-                                                        }}
-                                                        type="text"
-                                                        className="form-control  "
-                                                        {...register("Total_Amount")}
-                                                        value={watch("Total_Amount") || ""}
-                                                        readOnly
-                                                    />
-                                                </div>
-
-                                               
-                                                <div className="flex items-center  gap-3 relative justify-end">
-
-                                                  
-                                                    <div className="flex items-center gap-4 relative">
-                                                        <input
-                                                            type="checkbox"
-
-
-                                                            id="totalPaidCheck"
-                                                            className="w-4 h-4 cursor-pointer "
-                                                            onChange={(e) => {
-                                                                const isChecked = e.target.checked;
-                                                                const totalAmount = parseFloat(watch("Total_Amount"));
-
-                                                                // 🧠 If no total amount entered, do nothing
-                                                                if (!totalAmount || isNaN(totalAmount)) {
-                                                                    // Optional: visually reset the checkbox
-
-
-                                                                    // Clear both fields to stay consistent
-                                                                    setValue("Total_Received", "");
-                                                                    setValue("Balance_Due", "");
-                                                                    return;
-                                                                }
-
-                                                                if (isChecked) {
-                                                                    // ✅ Set Total_Received = Total_Amount, Balance_Due = 0
-                                                                    setValue("Total_Received", totalAmount.toFixed(2));
-                                                                    setValue("Balance_Due", 0);
-                                                                } else {
-                                                                    // ✅ When unchecked, restore Balance_Due = Total_Amount
-                                                                    setValue("Total_Received", "");
-                                                                    setValue("Balance_Due", totalAmount.toFixed(2));
-                                                                }
-                                                            }}
-                                                        />
-                                                       
-                                                        <span
-                                                            htmlFor="totalReceivedCheck"
-                                                            className="font-medium whitespace-nowrap"
-                                                        >
-                                                            Total Received
-                                                        </span>
-                                                    </div>
-
-                                                   
-                                                    <input
-                                                        type="text"
-                                                        {...register("Total_Received")}
-                                                        style={{ marginBottom: "0px", height: "1rem", width: "50%" }}
-                                                        placeholder="Enter received amount"
-                                                        onChange={(e) => {
-                                                            let val = e.target.value.replace(/[^0-9.]/g, "");
-
-                                                            // Allow only one dot
-                                                            const parts = val.split(".");
-                                                            if (parts.length > 2) val = parts[0] + "." + parts.slice(1).join("");
-
-                                                            // Limit to 2 decimals
-                                                            if (val.includes(".")) {
-                                                                const [int, dec] = val.split(".");
-                                                                val = int + "." + dec.slice(0, 2);
-                                                            }
-
-                                                            e.target.value = val;
-                                                            setValue("Total_Received", val);
-
-                                                            const totalPaid = parseFloat(val || 0);
-                                                            const totalAmount = parseFloat(watch("Total_Amount") || 0);
-                                                            setValue("Balance_Due", (totalAmount - totalPaid).toFixed(2));
-                                                        }}
-                                                        className="form-control"
-                                                    />
-                                                </div>
-
-
-                                                
-                                                <div className="flex  gap-3 items-center justify-end">
-                                                    <span className="font-medium whitespace-nowrap">Balance Due</span>
-                                                    <input
-                                                        style={{ backgroundColor: "transparent", marginBottom: "0px", height: "1rem", width: "50%" }}
-                                                        type="text"
-                                                        className="form-control  "
-                                                        {...register("Balance_Due")}
-                                                       
-                                                        readOnly
-                                                    />
-                                                </div>
-                                            </div> */}
-                                {/* <div style={{width:"100%"}}
-        className="grid grid-rows-1 px-4 gap-2 w-full sm:w-1/2 lg:w-1/3 ml-auto mr-2 sale-right">
-                        
-<div style={{width:"100%"}}
-className="flex justify-between items-start gap-6 w-full mr-4">
-   <div className="flex items-center gap-2">
-             <input
-                              type="checkbox"
-                              id="roundOffCheck"
-                              className="w-4 h-4 cursor-pointer"
-                              onChange={(e) => {
-                                const isChecked = e.target.checked;
-                                const totalAmount = parseFloat(watch("Total_Amount"));
-                                const totalPaid = parseFloat(watch("Total_Paid")) || 0;
-
-                                if (!totalAmount || isNaN(totalAmount)) return;
-
-                                if (isChecked) {
-                                  setOriginalTotal(totalAmount);
-
-                                  // Round off to nearest integer
-                                  const rounded = Math.round(totalAmount);
-
-                                  setValue("Total_Amount", rounded.toFixed(2), { shouldValidate: true });
-                                  setValue("Balance_Due", (rounded - totalPaid).toFixed(2), { shouldValidate: true });
-
-                                } else {
-                                  if (originalTotal !== null) {
-                                    setValue("Total_Amount", originalTotal.toFixed(2), { shouldValidate: true });
-
-                                    setValue(
-                                      "Balance_Due",
-                                      (originalTotal - totalPaid).toFixed(2),
-                                      { shouldValidate: true }
-                                    );
-                                  }
-                                }
-                              }}
-                            />
-    
-    <span className="font-medium whitespace-nowrap">Round Off</span>
-
-   
-    <input
-    
-      type="text"
-      
-      style={{marginTop:"10px",width:"60px",height:"1.5rem"}}
-      className="w-3  border border-gray-300  text-right text-sm"
-      {...register("Round_Off")}
-      onChange={(e) => {
-        const val = parseFloat(e.target.value) || 0;
-        const totalAmount = originalTotal ?? parseFloat(watch("Total_Amount"));
-        const totalPaid = parseFloat(watch("Total_Paid")) || 0;
-
-        if (isNaN(totalAmount)) return;
-
-        // New Total
-        const newTotal = totalAmount + val;
-
-        setValue("Total_Amount", newTotal.toFixed(2));
-        setValue("Balance_Due", (newTotal - totalPaid).toFixed(2));
-      }}
-      // disabled={!watch("roundOffCheck") && originalTotal === null}
-    />
-</div>
-
-<div  style={{width:"100%"}}
-className="flex flex-col gap-4 mt-3 w-full">
-   <div  className="flex gap-3 items-center  w-full sm:w-auto">
-  
-<div  style={{width:"100%"}} className="flex gap-2 ">
-  <span className="font-medium whitespace-nowrap">Total Amount</span>
-
-  <input
-    style={{ backgroundColor: "transparent", height: "1rem" }}
-    type="text"
-    className="form-control"
-    {...register("Total_Amount")}
-    readOnly
-  />
-    </div>
-</div>
-
-
-
-                        <div
-                        style={{width:"100%"}} className="flex items-center  gap-3 relative ">
-                        
-                          <div className="flex items-center gap-2 relative">
-                        
-                            {/* <input
-                              type="checkbox"
-
-
-                              id="totalPaidCheck"
-                              className="w-4 h-4 cursor-pointer"
-                              onChange={(e) => {
-                                const isChecked = e.target.checked;
-                                const totalAmount = parseFloat(watch("Total_Amount"));
-
-                                // 🧠 If no total amount entered, do nothing
-                                if (!totalAmount || isNaN(totalAmount)) {
-                                  // Optional: visually reset the checkbox
-
-
-                                  // Clear both fields to stay consistent
-                                  setValue("Total_Paid", "");
-                                  setValue("Balance_Due", "");
-                                  return;
-                                }
-
-                                if (isChecked) {
-                                  // ✅ Set Total_Paid = Total_Amount, Balance_Due = 0
-                                  setValue("Total_Paid", totalAmount.toFixed(2));
-                                  setValue("Balance_Due", 0);
-                                } else {
-                                  // ✅ When unchecked, restore Balance_Due = Total_Amount
-                                  setValue("Total_Paid", "");
-                                  setValue("Balance_Due", totalAmount.toFixed(2));
-                                }
-                              }}
-                            /> 
-                               
-                            <span
-                              htmlFor="totalPaidCheck"
-                              className="font-medium whitespace-nowrap"
-                            >
-                              Total Paid
-                            </span>
-                          
-                          </div>
-                                 <input type="text"
-                                                 {...register("Total_Received")}
-                                                        style={{ marginBottom: "0px", height: "1rem", width: "100%" }}
-                                                        placeholder="Enter received amount"
-                                                        onChange={(e) => {
-                                                            let val = e.target.value.replace(/[^0-9.]/g, "");
-
-                                                            // Allow only one dot
-                                                            const parts = val.split(".");
-                                                            if (parts.length > 2) val = parts[0] + "." + parts.slice(1).join("");
-
-                                                            // Limit to 2 decimals
-                                                            if (val.includes(".")) {
-                                                                const [int, dec] = val.split(".");
-                                                                val = int + "." + dec.slice(0, 2);
-                                                            }
-
-                                                            e.target.value = val;
-                                                            setValue("Total_Received", val);
-
-                                                            const totalPaid = parseFloat(val || 0);
-                                                            const totalAmount = parseFloat(watch("Total_Amount") || 0);
-                                                            setValue("Balance_Due", (totalAmount - totalPaid).toFixed(2));
-                                                        }}
-                                                        className="form-control"
-                                                    />
-                            
-                                                      
-                      
-                        </div>
-
-
-
-                       
-                        <div style={{width:"100%"}}
-                        className="flex  gap-2 items-center ">
-                        
-                          <span className="font-medium whitespace-nowrap">Balance Due</span>
-                          <input
-                            style={{ backgroundColor: "transparent", marginBottom: "0px", height: "1rem", width: "100%" }}
-                            type="text"
-                            className="form-control  "
-                            {...register("Balance_Due")}
-                           
-                            readOnly
-                          />
-                        </div>
-                        </div>
-                        </div>
-                        
-
-                      </div> */}
+                              
                                 <div className="flex justify-end gap-4">
                                     <button
                                         type="button"
@@ -1763,261 +1525,3 @@ className="flex flex-col gap-4 mt-3 w-full">
         </>
     );
 }
-{/* <div className="grid grid-rows-2 ml-2 w-full sm:w-1/2 lg:w-1/3 ">
-
-
-                                            <div className="w-1/2 flex flex-col relative mt-2 gap-2 party-class"
-                                                style={{ marginBottom: "0px", marginTop: "0px" }}>
-
-                                              
-                                                <span className="whitespace-nowrap active ">
-                                                    Party
-                                                    <span className="text-red-500">*</span>
-                                                </span>
-                                                <div className="relative w-full">
-
-                                                   
-                                                    <div
-                                                        className="flex  justify-between border rounded-md  bg-white cursor-pointer"
-                                                        onClick={() => setOpen((prev) => !prev)}
-                                                    >
-                                                        <input
-                                                            type="text"
-                                                            id="Party_Name"
-
-                                                            value={partySearch}
-                                                            onChange={(e) => {
-                                                                const value = e.target.value;
-                                                                setPartySearch(value);
-                                                                setValue("Party_Name", value, { shouldValidate: true });
-                                                                setOpen(true);
-                                                            }}
-                                                            onClick={() => setOpen((prev) => !prev)}
-                                                            onBlur={() => {
-                                                                const typedValue = partySearch.trim().toLowerCase();
-
-                                                                // ✅ Full match only (not partial)
-                                                                const matchedParty = parties?.parties?.find(
-                                                                    (party) => party.Party_Name.toLowerCase() === typedValue
-                                                                );
-
-                                                                if (matchedParty) {
-                                                                    // ✅ Set full party info
-                                                                    setPartySearch(matchedParty.Party_Name);
-                                                                    setValue("Party_Name", matchedParty.Party_Name, { shouldValidate: true, shouldDirty: true });
-
-                                                                    // ✅ Check GSTIN (must be present)
-                                                                    if (!matchedParty.GSTIN || matchedParty.GSTIN.trim() === "") {
-
-                                                                        setValue("GSTIN", "", { shouldValidate: true });
-                                                                    } else {
-                                                                        setValue("GSTIN", matchedParty.GSTIN, { shouldValidate: true, shouldDirty: true });
-                                                                    }
-
-
-                                                                } else {
-                                                                    // ❌ Not an exact match → clear field
-                                                                    setPartySearch("");
-                                                                    setValue("Party_Name", "");
-                                                                }
-
-                                                                setTimeout(() => setOpen(false), 150);
-                                                            }}
-                                                            placeholder="Search By Name/Phone"
-                                                            className="w-full outline-none py-1 px-2 text-gray-900"
-                                                            style={{ marginBottom: 0, marginTop: "4px", border: "none", height: "2rem", borderBottom: "0px" }}
-                                                        />
-                                                        <span className="ml-2  absolute right-5 top-1/3  text-gray-700">
-                                                            ▼
-                                                        </span>
-                                                    </div>                                      
-                                                    {open && (
-                                                        <div className="absolute z-20 flex flex-col mt-1 w-full bg-white border border-gray-300 rounded-md shadow-lg max-h-48 overflow-y-auto">
-                                                            <span
-                                                                onClick={() => setShowPartyModal(true)}
-                                                                className="block px-3 py-2 text-[#ff0000] font-medium hover:bg-gray-100 cursor-pointer"
-                                                            >
-                                                                + Add Party
-                                                            </span>
-
-                                                            {parties?.parties
-                                                                ?.filter(
-                                                                    (party) =>
-                                                                        party?.Party_Name?.toLowerCase().includes(partySearch.toLowerCase()) ||
-                                                                        party?.Phone_Number?.includes(partySearch)
-                                                                )
-                                                                .map((party, i) => (
-                                                                    <div
-                                                                        key={i}
-                                                                        onClick={() => {
-                                                                            // Select from dropdown
-                                                                            setPartySearch(party.Party_Name);
-                                                                            setValue("Party_Name", party.Party_Name, { shouldValidate: true, shouldDirty: true });
-
-                                                                            // ✅ GSTIN validation on selection
-                                                                            if (!party.GSTIN || party.GSTIN.trim() === "") {
-
-                                                                                setValue("GSTIN", "", { shouldValidate: true });
-                                                                            } else {
-                                                                                setValue("GSTIN", party.GSTIN, { shouldValidate: true, shouldDirty: true });
-                                                                            }
-
-
-                                                                            setOpen(false);
-                                                                        }}
-                                                                        className="px-3 py-2 hover:bg-gray-100 cursor-pointer"
-                                                                    >
-                                                                        {party.Party_Name} ({party.Phone_Number})
-                                                                    </div>
-                                                                ))}
-
-                                                            
-                                                            {parties?.parties?.filter((party) =>
-                                                                party?.Party_Name?.toLowerCase().includes(partySearch.toLowerCase())
-                                                            ).length === 0 && (
-                                                                    <p className="px-3 py-2 text-gray-500">No Party found</p>
-                                                                )}
-                                                        </div>
-                                                    )}
-                                                </div>
-                                           
-                                                {showPartyModal && (
-                                                    <PartyAddModal
-                                                        onClose={() => setShowPartyModal(false)}
-                                                        onSave={(newParty) => {
-                                                            setPartySearch(newParty);
-                                                            setValue("Party_Name", newParty, { shouldValidate: true });
-                                                            setShowPartyModal(false);
-                                                        }}
-                                                    />
-                                                )}
-
-                                               
-                                                {errors?.Party_Name && (
-                                                    <p className="text-red-500 text-xs mt-1">{errors?.Party_Name?.message}</p>
-                                                )}
-                                            </div>
-
-                                            <div className="input-field  flex gap-4
-                              justify-center items-center w-1/2 gstin-class">
-                                                <span className=" whitespace-nowrap active ">
-                                                    GSTIN
-
-                                                </span>
-                                                <input
-                                                    type="text"
-                                                    style={{ marginBottom: "0px" }}
-                                                    id=" GSTIN"
-                                                    value={showGSTIN || ""}
-                                                    {...register("GSTIN")}
-                                                    placeholder="GSTIN"
-                                                    className="w-full outline-none border-b-2 text-gray-900"
-                                                    readOnly
-
-                                                />
-                                                {errors?.GSTIN && (
-                                                    <p className="text-red-500 text-xs mt-1">
-                                                        {errors?.GSTIN?.message}
-                                                    </p>
-                                                )}
-                                            </div> 
-
-
-                                        </div>*/}
-{/*<div className="grid grid-rows-3 w-full sm:w-1/2 lg:w-1/3 ml-auto gap-0  mr-2">
-
-
-
-
-
-                                          
-                                            <div className="flex items-center w-full gap-3  justify-end">
-
-                                                
-                                                <span className="whitespace-nowrap ">
-                                                    Invoice Number <span className="text-red-500">*</span>
-                                                </span>
-
-                                                <input
-                                                    type="text"
-                                                    id=" Invoice_Number"
-                                                    {...register("Invoice_Number")}
-                                                    placeholder=" Invoice_Number"
-
-                                                    className="invoice-number-class 
-                                                    outline-none 
-                                                    text-gray-900 
-                                                            py-1 
-                                                        bg-transparent "
-
-
-
-                                                    style={{ marginBottom: 0, border: "none", width: "50%" }}
-                                                    readOnly
-                                                />
-                                                {errors?.Invoice_Number && (
-                                                    <p className="text-red-500 text-xs mt-1">
-                                                        {errors?.Invoice_Number?.message}
-                                                    </p>
-                                                )}
-                                            </div> 
-
-                                            
-
-                                            <div className="flex items-center w-full gap-3 justify-end">
-                                               
-                                                <span className=" whitespace-nowrap active">
-                                                    Invoice Date
-                                                    <span className="text-red-500">*</span>
-                                                </span>
-                                                <input
-                                                    type="date"
-                                                    style={{ marginBottom: 0, width: "50%", border: "none" }}
-                                                    id=" Invoice_Date"
-                                                    {...register("Invoice_Date")}
-                                                    placeholder=" Invoice_Date"
-                                                  className="w-full outline-none text-gray-900 invoice-date-class"
-                                                    min={
-                                                        latestInvoiceNumber?.latestInvoiceInfo?.createdAt
-                                                            ? new Date(latestInvoiceNumber?.latestInvoiceInfo?.createdAt).toISOString().split("T")[0]
-                                                            : ""
-                                                    } // ✅ Prevent earlier dates
-                                                />
-                                                {errors?.Invoice_Date && (
-                                                    <p className="text-red-500 text-xs mt-1">
-                                                        {errors?.Invoice_Date?.message}
-                                                    </p>
-                                                )}
-                                            </div>
-
-                                           
-
-
-
-                                            <div className="flex items-center w-full gap-3 justify-end
-                                           state-of-supply-class"
-                                           >
-                                              
-                                                <span className=" whitespace-nowrap active">
-                                                    State of Supply
-                                                    <span className="text-red-500">*</span>
-                                                </span>
-                                                <select
-                                                    style={{ marginBottom: "0px", width: "50%", border: "none" }}
-                                                    id="stateOfSupply"
-                                                    className="validate mt-2"
-                                                    {...register("State_Of_Supply")}
-                                                >
-                                                    <option value="">Select State</option>
-                                                    <option value="West Bengal">West Bengal</option>
-                                                    <option value="Maharashtra">Maharashtra</option>
-                                                    <option value="Karnataka">Karnataka</option>
-                                                    <option value="Delhi">Delhi</option>
-                                                </select>
-                                                {errors?.State_Of_Supply && (
-                                                    <p className="text-red-500 text-xs mt-1">
-                                                        {errors?.State_Of_Supply?.message}
-                                                    </p>
-                                                )}
-                                            </div>
-                                        </div>*/}

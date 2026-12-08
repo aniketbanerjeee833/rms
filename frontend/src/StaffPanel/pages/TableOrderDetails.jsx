@@ -249,7 +249,7 @@ currentKotIdRef.current = tableOrderDetails?.KOT_Id;
   //   };
   // }, []);
 useEffect(() => {
-  const socket = io("http://192.168.0.111:4000", {
+  const socket = io("http://192.168.1.45:4000", {
       transports: ["websocket"],
     });
 
@@ -1424,7 +1424,7 @@ useEffect(() => {
                                   {item?.Item_Image && (
                                     <img
                                       loading="lazy"
-                                      src={`http://192.168.0.111:4000/uploads/food-item/${item.Item_Image}`}
+                                      src={`http://192.168.1.45:4000/uploads/food-item/${item.Item_Image}`}
                                       alt={item?.Item_Name}
                                       className="w-full h-full object-cover opacity-90"
                                     />
@@ -1694,7 +1694,7 @@ useEffect(() => {
                                 {item?.Item_Image && (
                                   <img
                                     loading="lazy"
-                                    src={`http://192.168.0.111:4000/uploads/food-item/${item.Item_Image}`}
+                                    src={`http://192.168.1.45:4000/uploads/food-item/${item.Item_Image}`}
                                     alt={item?.Item_Name}
                                     className="w-full h-full object-cover opacity-90"
                                   />

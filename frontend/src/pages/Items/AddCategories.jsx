@@ -1,340 +1,662 @@
 
+import {
+  itemApi,
+  useAddCategoryMutation,
+  useGetAllCategoriesQuery,
+  useAddTaxTypeMutation,
+  useGetAllTaxTypesQuery,
+  useSetTaxStatusMutation,
+} from "../../redux/api/itemApi";
 
-import { itemApi, useAddCategoryMutation, useGetAllCategoriesQuery } from "../../redux/api/itemApi";
 import { useDispatch } from "react-redux";
-import {  useState } from "react";
-
+import { useState } from "react";
 import { toast } from "react-toastify";
-import { foodItemApi, useToggleCategoryAvailabilityToBeShownOnMenuMutation, useUpdateFoodItemCategoryMutation } from "../../redux/api/foodItemApi";
 
+import {
+  foodItemApi,
+  useToggleCategoryAvailabilityToBeShownOnMenuMutation,
+  useUpdateFoodItemCategoryMutation,
+} from "../../redux/api/foodItemApi";
 
 export default function AddCategory() {
+  const dispatch = useDispatch();
 
-   const [newCategory, setNewCategory] = useState("");
-   const dispatch = useDispatch();
-    const[categoryError,setCategoryError]=useState("");
-   const [addCategory, { isLoading: isAddingCategory }] = useAddCategoryMutation();
-// const [categoryAvailability, setCategoryAvailability] = useState({});
-const { data: categories } = useGetAllCategoriesQuery();
-const [toggleCategoryAvailabilityToBeShownOnMenu]= 
-useToggleCategoryAvailabilityToBeShownOnMenuMutation()
-console.log("Categories fetched:", categories);
+  const [newCategory, setNewCategory] = useState("");
+  const [categoryError, setCategoryError] = useState("");
 
-const [updateFoodItemCategory, { isLoading: isUpdatingCategory }]=useUpdateFoodItemCategoryMutation();
-const [editingId, setEditingId] = useState(null);
-const [editingValue, setEditingValue] = useState("");
+  const [editingId, setEditingId] = useState(null);
+  const [editingValue, setEditingValue] = useState("");
 
-//    useEffect(() => {
-//   if (categories?.length) {
-//     const initial = {};
-//     categories.forEach(cat => {
-//       initial[cat.id] = true; // default visible in menu
-//     });
-//     setCategoryAvailability(initial);
-//   }
-// }, [categories]);
-const handleToggleCategoryAvailability = async (id, currentValue,itemCategory) => {
-  console.log("Toggling category ID:", id);
+  const [taxRate, setTaxRate] = useState("GST5");
 
-  try {
-    const res=await toggleCategoryAvailabilityToBeShownOnMenu(id).unwrap();
-    if(res.success){
-      console.log("Category visibility toggled successfully");
-      dispatch(itemApi.util.invalidateTags(["Category"]));
-        toast.success(
-      currentValue === 1
-        ? `${itemCategory} Category shown in menu`
-        : `${itemCategory} Category hidden from menu`
-    );
-    }else{
-      console.warn("Failed to toggle category visibility:", res.message);
+  // CATEGORY QUERIES AND MUTATIONS
+  const { data: categories = [], isLoading } =
+    useGetAllCategoriesQuery();
+
+  const [addCategory, { isLoading: isAddingCategory }] =
+    useAddCategoryMutation();
+
+  const [toggleCategoryAvailabilityToBeShownOnMenu] =
+    useToggleCategoryAvailabilityToBeShownOnMenuMutation();
+
+  const [updateFoodItemCategory, { isLoading: isUpdatingCategory }] =
+    useUpdateFoodItemCategoryMutation();
+
+  // TAX QUERIES AND MUTATIONS
+  const {
+    data: taxResponse,
+    isLoading: isTaxLoading,
+  } = useGetAllTaxTypesQuery();
+
+  const [addTaxType, { isLoading: isAddingTax }] =
+    useAddTaxTypeMutation();
+
+  const [setTaxStatus, { isLoading: isUpdatingTaxStatus }] =
+    useSetTaxStatusMutation();
+
+  const taxTypes = taxResponse?.data || [];
+
+  // ADD CATEGORY
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+
+    if (!newCategory.trim()) {
+      setCategoryError("Category cannot be empty");
+      return;
     }
-  
-  } catch (err) {
-    console.error(err);
-    toast.error("Failed to update category");
-  }
-};
 
+    try {
+      const res = await addCategory({
+        body: { Item_Category: newCategory.trim() },
+      }).unwrap();
 
-
- const handleSubmit = async (e) => {
-  e.preventDefault();
- 
-   if(newCategory.trim()===""){
-    setCategoryError("Category cannot be empty")
-     return
-   }
-   else if (newCategory.trim() !== "") {
-     try {
-       // ✅ Call backend
-       const res = await addCategory({
-         body: { Item_Category: newCategory.trim() },
-       });
- 
-       // Some RTK Query wrappers put the response under `.data`
-       const data = res?.data || res;
-       console.log(data,res);
- 
-       if (data?.success) {
-         const addedCat = newCategory.trim();
+      if (res?.success) {
         toast.success("New Category added successfully!");
-         // ✅ Auto-select the new category (single value)
-      
- 
-         // ✅ Refresh cache
-         dispatch(itemApi.util.invalidateTags(["Category"]));
- 
-        
-         setNewCategory("");
-        
-       } else {
-        toast.error(res?.error?.data?.message );
-         console.warn("⚠️ Category not added. Response:", data);
-       }
-     } catch (err) {
-       console.error("❌ Error adding category:", err);
-     }
-   }
- };
-const handleUpdateCategory = async (id) => {
-  if (!editingValue.trim()) return;
+        dispatch(itemApi.util.invalidateTags(["Category"]));
+        setNewCategory("");
+        setCategoryError("");
+      } else {
+        toast.error(res?.message || "Category not added");
+      }
+    } catch (err) {
+      toast.error(err?.data?.message || "Failed to add category");
+    }
+  };
 
-  try {
-    await updateFoodItemCategory({
-      Category_Id: id,
-      newCategoryName: editingValue,
-    });
+  // TOGGLE CATEGORY MENU VISIBILITY
+  const handleToggleCategoryAvailability = async (
+    id,
+    currentValue,
+    itemCategory
+  ) => {
+    try {
+      const res =
+        await toggleCategoryAvailabilityToBeShownOnMenu(id).unwrap();
 
-    setEditingId(null);
-    setEditingValue("");
+      if (res.success) {
+        dispatch(itemApi.util.invalidateTags(["Category"]));
 
-    // Refetch categories
-    dispatch(itemApi.util.invalidateTags(["Category"]));
-    dispatch(foodItemApi.util.invalidateTags(["Food-Item"])); // Invalidate food items too, since they depend on categories
-    toast.success("Category updated successfully!");
-  } catch (err) {
-    console.error(err);
+        toast.success(
+          currentValue === 1
+            ? `${itemCategory} shown in menu`
+            : `${itemCategory} hidden from menu`
+        );
+      }
+    } catch (err) {
+      toast.error("Failed to update category");
+    }
+  };
+
+  // UPDATE CATEGORY NAME
+  const handleUpdateCategory = async (id) => {
+    if (!editingValue.trim()) return;
+
+    try {
+      const res = await updateFoodItemCategory({
+        Category_Id: id,
+        newCategoryName: editingValue.trim(),
+      }).unwrap();
+
+      if (res?.success !== false) {
+        setEditingId(null);
+        setEditingValue("");
+
+        dispatch(itemApi.util.invalidateTags(["Category"]));
+        dispatch(foodItemApi.util.invalidateTags(["Food-Item"]));
+
+        toast.success("Category updated successfully!");
+      }
+    } catch (err) {
+      toast.error("Failed to update category");
+    }
+  };
+
+  // TAX TYPE AND RATE DISPLAY
+  // const getTaxParts = (taxCode) => {
+  //   if (taxCode === "NONE") {
+  //     return {
+  //       type: "NONE",
+  //       rate: "0%",
+  //     };
+  //   }
+
+  //   const match = taxCode?.match(/^(IGST|GST)(.+)$/);
+
+  //   if (!match) {
+  //     return {
+  //       type: taxCode || "-",
+  //       rate: "-",
+  //     };
+  //   }
+
+  //   return {
+  //     type: match[1],
+  //     rate: `${match[2]}%`,
+  //   };
+  // };
+const getTaxParts = (taxCode) => {
+  if (taxCode === "NONE") {
+    return {
+      type: "NONE",
+      rate: "0%",
+      cgst: "0%",
+      sgst: "0%",
+    };
   }
+
+  const match = taxCode?.match(/^(IGST|GST)(.+)$/);
+
+  if (!match) {
+    return {
+      type: taxCode || "-",
+      rate: "-",
+      cgst: "-",
+      sgst: "-",
+    };
+  }
+
+  const totalRate = Number(match[2]);
+
+  return {
+    type: match[1],
+    rate: `${totalRate}%`,
+    cgst:
+      match[1] === "GST" ? `${(totalRate / 2).toFixed(2)}%` : "-",
+    sgst:
+      match[1] === "GST" ? `${(totalRate / 2).toFixed(2)}%` : "-",
+  };
 };
+  // ADD TAX TYPE
+  const handleAddTaxRate = async () => {
+    if (!taxRate) {
+      toast.error("Please select a tax type");
+      return;
+    }
 
-      
-    return (
-        <>
-       
-              
-                     {/* <div className="sb2-2-3 ">
-                    <div className="row">
-                    <div className="col-md-12">
-                     <div className="box-inn-sp"> */}
-            
-                        <div className="flex flex-col bg-white">
-                            <div className="inn-title">
-                                <h4 className="text-2xl font-bold mb-2">Add New Category</h4>
-                                <p className="text-gray-500 mb-6">
-                                    Add new Category
-                                </p>
-                            </div>
-                            <div className="tab-inn">
+    try {
+      const res = await addTaxType({
+        body: {
+          tax_type: taxRate,
+        },
+      }).unwrap();
 
+      if (res?.success) {
+        toast.success("Tax type added and activated successfully!");
+      } else {
+        toast.error(res?.message || "Failed to add tax type");
+      }
+    } catch (err) {
+      toast.error(err?.data?.message || "Failed to add tax type");
+    }
+  };
 
+  // ACTIVATE / DEACTIVATE TAX TYPE
+  const handleTaxStatusChange = async (id, checked) => {
+    try {
+      const res = await setTaxStatus({
+        id,
+        is_active: checked ? 1 : 0,
+      }).unwrap();
 
-                                <form onSubmit={(e) => handleSubmit(e)} onKeyDown={(e) => e.key === "Enter" && e.preventDefault()}>
+      if (res?.success) {
+        toast.success(
+          checked
+            ? "Tax type activated successfully"
+            : "Tax type deactivated successfully"
+        );
+      } else {
+        toast.error(res?.message || "Failed to update tax status");
+      }
+    } catch (err) {
+      toast.error(err?.data?.message || "Failed to update tax status");
+    }
+  };
 
+ 
+return (
+  <div className="
+    min-h-[calc(100vh-100px)]
+    lg:h-[calc(100vh-100px)]
+    overflow-y-auto lg:overflow-hidden
+    bg-white p-3 md:p-6 rounded-lg
+    flex flex-col
+  ">
 
-                                    <div className="row flex flex-row gap-4">
-                                        {/*Lead Name Field*/}
-                                        <div className="input-field col s6 mt-0">
-                    <span className="active">
-                      Item Category
-                      <span className="text-red-500 font-bold text-lg">&nbsp;*</span>
-                    </span>
-                    <input
-                      type="text"
-                      id="Item_Category"
-                     onChange={(e) => setNewCategory(e.target.value)}
-                      value={newCategory}
-                      placeholder=" Item Category"
-                      className="w-full outline-none border-b-2 text-gray-900"
-                    />
-                    {categoryError && (
-                      <p className="text-red-500 text-xs mt-1">
-                        {categoryError}
-                      </p>
-                    )}
-                  </div>
-                                    
-                            <div className="input-field col s6">
-                                        <input
-                                            type="submit"
-                                            disabled={isAddingCategory}
-                                               style={{ backgroundColor: "#ff0000" }}
-                                            className="waves-effect waves-light btn-large"
-                                            value="Add Category"
-                                        />
-                                    </div>
-                                    </div>
-                                </form>
+    {/* HEADER */}
+    <div className="mb-4 shrink-0">
+      <h4 className="text-xl md:text-2xl font-bold mb-1">
+        Category & Tax Management
+      </h4>
 
-  
+      <p className="text-gray-500 text-sm">
+        Manage food categories and takeaway GST configuration.
+      </p>
+    </div>
 
-{/* <div className="mt-4 ml-4 w-[50%]">
+    {/* MAIN GRID */}
+    <div className="
+      grid grid-cols-1 lg:grid-cols-5
+      gap-4 lg:gap-6
+      lg:flex-1 lg:min-h-0
+      lg:overflow-hidden
+    ">
 
-  {/* HEADINGS
-  <div
-    className="
-      flex justify-between items-center
-      px-3 py-2
-      font-semibold text-sm
-      text-gray-700
-      
-      sticky top-0
-      bg-white
-      z-10
-    "
-  >
-    <span>Categories</span>
-    <span>Show on Menu</span>
-  </div>
+      {/* LEFT: CATEGORY MANAGEMENT */}
+      <div className="lg:col-span-3 min-w-0 min-h-0">
 
-  <div className="max-h-[50vh] overflow-y-auto space-y-2 mt-2">
-    {categories?.map((cat) => (
-      <div
-        key={cat.id}
-        className="
-          px-3 py-2
-          flex justify-between items-center
-          bg-[#f3f2fd]
-          border-l-4 border-[#ff0000]
-          border border-gray-300
-          rounded-md
-          text-sm
-          text-[#ff0000]
-          font-medium
-        "
-      >
-        {/* CATEGORY NAME 
-        <span>{cat.Item_Category}</span>
+        <div className="
+          border border-gray-200 rounded-lg
+          p-3 md:p-4 bg-white
+          min-h-[360px] h-[360px]
+          lg:h-full lg:min-h-0
+          flex flex-col
+        ">
 
-        {/* CHECKBOX 
-        <input
-          type="checkbox"
-          checked={cat.is_shown_on_menu === 1}
-          onChange={(e) => {
-            const value = e.target.checked ? 1 : 0;
-            handleToggleCategoryAvailability(
-              cat.id,
-              value,
-              cat.Item_Category
-            );
-          }}
-          className="w-4 h-4 cursor-pointer"
-        />
-      </div>
-    ))}
-  </div>
-</div> */}
+          <h5 className="text-lg font-bold mb-3 shrink-0">
+            Manage Categories
+          </h5>
 
-<div className="mt-4 ml-4 flex flex-col gap-2">
-  {categories?.map((cat) => (
-    <div
-      key={cat.id}
-      className="
-        px-3 py-2
-        gap-2
-        flex justify-between items-center
-        bg-[#f3f2fd]
-        border-l-4 border-[#ff0000]
-        border border-gray-300
-        rounded-md
-        text-sm
-        font-medium
-      "
-    >
-      {/* LEFT SIDE */}
-      <div className="flex items-center gap-2 w-full">
+          {/* ADD CATEGORY */}
+          <form onSubmit={handleSubmit} className="shrink-0">
 
-        {/* EDIT MODE */}
-        {editingId === cat.id ? (
-          <div className="flex items-center gap-2 w-full mr-2">
-            <input
-              type="text"
-              value={editingValue}
-              onChange={(e) => setEditingValue(e.target.value)}
-              className="border px-2 py-1 text-sm rounded "
-            />
+            <div className="flex items-end gap-2">
 
-            <button
-            disabled={isUpdatingCategory}
-            style={{ backgroundColor: "#ff0000" }}
-              type="button"
-              onClick={() => handleUpdateCategory(cat.id)}
-              className="text-white px-2 py-1 rounded bg-gray-600 font-semibold text-xs"
-            >
-              Save
-            </button>
+              <div className="flex-1 min-w-0">
+                <label className="block text-sm font-medium mb-1">
+                  Item Category
+                  <span className="text-red-500">*</span>
+                </label>
 
-            <button
-            style={{backgroundColor:"lightgray"}}
-              type="button"
-              onClick={() => {
-                setEditingId(null);
-                setEditingValue("");
-              }}
-              className=" px-2 py-1 rounded bg-gray-600 font-semibold text-xs"
-            >
-              Cancel
-            </button>
-          </div>
-        ) : (
-          <>
-            <span className="text-[#ff0000]">
-              {cat.Item_Category}
+                <input
+                  type="text"
+                  value={newCategory}
+                  onChange={(e) => {
+                    setNewCategory(e.target.value);
+                    setCategoryError("");
+                  }}
+                  style={{ marginBottom: "0px" }}
+                  placeholder="Enter category name"
+                  className="w-full outline-none border-b-2 text-gray-900 py-2"
+                />
+
+                {categoryError && (
+                  <p className="text-red-500 text-xs mt-1">
+                    {categoryError}
+                  </p>
+                )}
+              </div>
+
+              <button
+                type="submit"
+                disabled={isAddingCategory}
+                style={{ backgroundColor: "#ff0000" }}
+                className="text-white text-sm px-4 py-2 rounded shrink-0 disabled:opacity-50"
+              >
+                {isAddingCategory ? "Adding..." : "Add"}
+              </button>
+
+            </div>
+          </form>
+
+          {/* CATEGORY HEADER */}
+          <div className="mt-4 mb-2 flex justify-between items-center shrink-0">
+
+            <h6 className="font-semibold text-gray-700 text-sm">
+              All Categories
+            </h6>
+
+            <span className="text-xs text-gray-500">
+              {categories?.length || 0} categories
             </span>
 
-            {/* EDIT ICON */}
-            <button
-               style={{backgroundColor:"transparent"}}
-              type="button"
-              onClick={() => {
-                setEditingId(cat.id);
-                setEditingValue(cat.Item_Category);
-              }}
-              className="text-gray-500 hover:text-black"
-            >
-              ✏️
-            </button>
-          </>
-        )}
+          </div>
+
+          {/* CATEGORY LIST */}
+          <div className="
+            flex-1 min-h-[150px] lg:min-h-0
+            overflow-y-auto overflow-x-hidden
+            overscroll-contain pr-2 pb-2 space-y-2
+          ">
+
+            {isLoading ? (
+              <p className="text-gray-500 text-sm py-4">
+                Loading categories...
+              </p>
+            ) : !categories?.length ? (
+              <p className="text-gray-500 text-sm py-4">
+                No categories found.
+              </p>
+            ) : (
+              categories.map((cat) => (
+                <div
+                  key={cat.id}
+                  className="
+                    flex flex-wrap sm:flex-nowrap
+                    justify-between items-center gap-2
+                    px-3 py-3 bg-white border
+                    rounded-md
+                  "
+                >
+
+                  {/* CATEGORY NAME */}
+                  <div className="flex items-center gap-2 min-w-0 flex-1">
+
+                    {editingId === cat.id ? (
+                      <>
+                        <input
+                          type="text"
+                          value={editingValue}
+                          onChange={(e) =>
+                            setEditingValue(e.target.value)
+                          }
+                          className="border rounded px-2 py-1 text-sm w-full min-w-0"
+                        />
+
+                        <button
+                          type="button"
+                          disabled={isUpdatingCategory}
+                          onClick={() => handleUpdateCategory(cat.id)}
+                          className="bg-red-600 text-white px-3 py-1 rounded text-xs shrink-0"
+                        >
+                          Save
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingId(null);
+                            setEditingValue("");
+                          }}
+                          className="bg-gray-200 px-3 py-1 rounded text-xs shrink-0"
+                        >
+                          Cancel
+                        </button>
+                      </>
+                    ) : (
+                      <>
+                        <span className="text-sm font-medium whitespace-normal break-words min-w-0">
+                          {cat.Item_Category}
+                        </span>
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingId(cat.id);
+                            setEditingValue(cat.Item_Category);
+                          }}
+                          className="text-gray-500 hover:text-black shrink-0"
+                        >
+                          ✏️
+                        </button>
+                      </>
+                    )}
+
+                  </div>
+
+                  {/* MENU VISIBILITY */}
+                  <div className="flex items-center gap-2 shrink-0 ml-auto">
+
+                    <span
+                      className={`text-xs whitespace-nowrap ${
+                        cat.is_shown_on_menu === 1
+                          ? "text-green-600"
+                          : "text-gray-500"
+                      }`}
+                    >
+                      {cat.is_shown_on_menu === 1
+                        ? "Active"
+                        : "Inactive"}
+                    </span>
+
+                    <input
+                      type="checkbox"
+                      checked={cat.is_shown_on_menu === 1}
+                      onChange={(e) =>
+                        handleToggleCategoryAvailability(
+                          cat.id,
+                          e.target.checked ? 1 : 0,
+                          cat.Item_Category
+                        )
+                      }
+                      className="w-4 h-4 cursor-pointer accent-red-600"
+                    />
+
+                  </div>
+
+                </div>
+              ))
+            )}
+
+          </div>
+        </div>
       </div>
 
-      {/* RIGHT SIDE CHECKBOX */}
-      <input
-        type="checkbox"
-        checked={cat.is_shown_on_menu === 1}
-        onChange={(e) => {
-          const value = e.target.checked ? 1 : 0;
-          handleToggleCategoryAvailability(
-            cat.id,
-            value,
-            cat.Item_Category
-          );
-        }}
-        className="w-4 h-4 cursor-pointer"
-      />
-    </div>
-  ))}
-</div>
+
+      {/* RIGHT: GST CONFIGURATION */}
+      <div className="lg:col-span-2 min-w-0 min-h-0">
+
+        <div className="
+          border border-gray-200 rounded-lg
+          p-3 md:p-4 bg-white
+          min-h-[430px] h-[430px]
+          lg:h-full lg:min-h-0
+          flex flex-col
+        ">
+
+          {/* GST HEADER */}
+          <div className="mb-4 shrink-0">
+
+            <h5 className="text-lg font-bold text-gray-900">
+              GST Configuration
+            </h5>
+
+            <p className="text-sm text-gray-500 mt-1">
+              Add and manage GST rates for billing.
+            </p>
+
+          </div>
+
+          {/* ADD GST RATE */}
+          <div className="shrink-0">
+
+            <label className="block text-sm font-medium mb-2 text-gray-700">
+              Select GST Rate
+            </label>
+
+            <div className="flex gap-2">
+
+              <select
+                value={taxRate}
+                onChange={(e) => setTaxRate(e.target.value)}
+                className="
+                  flex-1 min-w-0 border rounded-md
+                  px-3 py-2 bg-white text-sm outline-none
+                "
+              >
+                <option value="NONE">None</option>
+                <option value="GST0">GST @0%</option>
+                <option value="GST0.25">GST @0.25%</option>
+                <option value="GST3">GST @3%</option>
+                <option value="GST5">GST @5%</option>
+                <option value="GST12">GST @12%</option>
+                <option value="GST18">GST @18%</option>
+                <option value="GST28">GST @28%</option>
+                <option value="GST40">GST @40%</option>
+              </select>
+
+              <button
+                type="button"
+                onClick={handleAddTaxRate}
+                disabled={isAddingTax}
+                style={{ backgroundColor: "#ff0000" }}
+                className="text-white text-sm px-4 py-2 rounded shrink-0 disabled:opacity-50"
+              >
+                {isAddingTax ? "Adding..." : "Add"}
+              </button>
+
+            </div>
+          </div>
 
 
+          {/* TAX LIST HEADER */}
+          <div className="
+            grid grid-cols-[minmax(0,1fr)_85px_90px]
+            items-center gap-2
+            mt-5 mb-2 px-2 shrink-0
+          ">
+
+            <span className="text-xs font-semibold text-gray-600">
+              Tax Type
+            </span>
+
+            <span className="text-xs font-semibold text-gray-600 text-center">
+              Rate
+            </span>
+
+            <span className="text-xs font-semibold text-gray-600 text-right">
+              Status
+            </span>
+
+          </div>
 
 
+          {/* SCROLLABLE TAX LIST */}
+          <div className="
+            flex-1 min-h-[200px] lg:min-h-0
+            overflow-y-auto overflow-x-hidden
+            overscroll-contain space-y-2 pr-1
+          ">
+
+            {isTaxLoading ? (
+              <p className="text-sm text-gray-500 py-3">
+                Loading tax types...
+              </p>
+            ) : taxTypes.length === 0 ? (
+              <p className="text-sm text-gray-500 py-3">
+                No tax types added yet.
+              </p>
+            ) : (
+              taxTypes.map((tax) => {
+
+                const { type, rate, cgst, sgst } =
+                  getTaxParts(tax.tax_type);
+
+                const isActive = Number(tax.is_active) === 1;
+
+                return (
+                  <div
+                    key={tax.id}
+                    className="
+                      grid grid-cols-[minmax(0,1fr)_85px_90px]
+                      items-center gap-2
+                      px-2 py-3 bg-white
+                      border border-gray-200
+                      rounded-md
+                    "
+                  >
+
+                    {/* TAX TYPE */}
+                    <div className="min-w-0">
+                      <span className="text-sm font-medium text-gray-800">
+                        {type}
+                      </span>
+                    </div>
 
 
-                            </div>
+                    {/* RATE + CGST / SGST */}
+                    <div className="flex flex-col items-center min-w-0">
+
+                      <span className="text-sm font-semibold text-gray-800">
+                        {rate}
+                      </span>
+
+                      {type === "GST" && (
+                        <div className="mt-1 flex flex-col items-center gap-0.5">
+
+                          <span className="text-[10px] text-gray-500 whitespace-nowrap">
+                            CGST {cgst}
+                          </span>
+
+                          <span className="text-[10px] text-gray-500 whitespace-nowrap">
+                            SGST {sgst}
+                          </span>
+
                         </div>
-                  
-        
-</>
-    );
+                      )}
+
+                    </div>
+
+
+                    {/* STATUS */}
+                    <div className="flex items-center justify-end gap-1.5 min-w-0">
+
+                      <span
+                        className={`text-[11px] whitespace-nowrap ${
+                          isActive
+                            ? "text-green-600"
+                            : "text-gray-500"
+                        }`}
+                      >
+                        {isActive ? "Active" : "Inactive"}
+                      </span>
+
+                      <input
+                        type="checkbox"
+                        checked={isActive}
+                        disabled={isUpdatingTaxStatus}
+                        onChange={(e) =>
+                          handleTaxStatusChange(
+                            tax.id,
+                            e.target.checked
+                          )
+                        }
+                        className="w-4 h-4 shrink-0 cursor-pointer accent-red-600"
+                      />
+
+                    </div>
+
+                  </div>
+                );
+              })
+            )}
+
+          </div>
+
+
+          {/* FOOTER */}
+          <div className="border-t mt-3 pt-3 shrink-0">
+
+            <p className="text-xs text-gray-500">
+              The active tax type will be used by the billing screen.
+            </p>
+
+          </div>
+
+        </div>
+      </div>
+
+    </div>
+  </div>
+);
+
 }

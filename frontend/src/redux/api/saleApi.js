@@ -7,7 +7,7 @@ import { createApi, fetchBaseQuery } from "@reduxjs/toolkit/query/react";
 export const saleApi = createApi({
   reducerPath: "saleApi",
   baseQuery: fetchBaseQuery({
-    baseUrl: "http://192.168.0.111:4000/api/",
+    baseUrl: "http://192.168.1.45:4000/api/",
     credentials: "include",
   }),
   tagTypes: ["Sale", "New-Sale","Invoice"],
