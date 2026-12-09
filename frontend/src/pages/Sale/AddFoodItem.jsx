@@ -701,16 +701,16 @@ export default function AddFoodItem() {
                             <table className="table table-hover food-items-table w-full"> 
                                 <colgroup>
                                     <col style={{ width: "4%" }} />
-                                    <col style={{ width: "12%" }} />
-                                    <col style={{ width: "12%" }} />
+                                    <col style={{ width: "22%" }} />
+                                    <col style={{ width: "22%" }} />
                                     <col style={{ width: "16%" }} />
+                                    <col style={{ width: "16%" }} />
+                                    {/* <col style={{ width: "8%" }} />
                                     <col style={{ width: "8%" }} />
                                     <col style={{ width: "8%" }} />
                                     <col style={{ width: "8%" }} />
                                     <col style={{ width: "8%" }} />
-                                    <col style={{ width: "8%" }} />
-                                    <col style={{ width: "8%" }} />
-                                    <col style={{ width: "8%" }} />
+                                    <col style={{ width: "8%" }} /> */}
                                 </colgroup>
                                 <thead>
                                     <tr>
@@ -719,17 +719,17 @@ export default function AddFoodItem() {
                                         <th rowSpan="2">Name</th>
                                         <th rowSpan="2">Image</th>
                                         <th colSpan="2" className="text-center">Prices</th>
-                                        <th rowSpan="2">Tax</th>
+                                        {/* <th rowSpan="2">Tax</th>
                                         <th colSpan="2" className="text-center">Dine In</th>
-                                        <th colSpan="2" className="text-center">Takeaway</th>
+                                        <th colSpan="2" className="text-center">Takeaway</th> */}
                                     </tr>
                                     <tr>
                                         <th className="text-center">Dine In</th>
                                         <th className="text-center">Takeaway</th>
-                                        <th>Tax Amount</th>
+                                        {/* <th>Tax Amount</th>
                                         <th>Amount</th>
                                         <th>Tax Amount</th>
-                                        <th>Amount</th>
+                                        <th>Amount</th> */}
                                     </tr>
                                 </thead>
                                 <tbody style={{ maxHeight: "10rem", overflowY: "scroll" }}>
@@ -1227,7 +1227,7 @@ export default function AddFoodItem() {
                                                 )}
                                             </td>
 
-                                            <td style={{ padding: "8px 6px" }}>
+                                            {/* <td style={{ padding: "8px 6px" }}>
                                                 <Controller
                                                     control={control}
                                                     name={`items.${i}.Tax_Type`}
@@ -1267,9 +1267,9 @@ export default function AddFoodItem() {
                                                         </select>
                                                     )}
                                                 />
-                                            </td>
+                                            </td> */}
 
-                                            {/* Dine In Tax Amount */}
+                                            {/* Dine In Tax Amount
                                             <td style={{ padding: "8px 6px",marginBottom: "0px" }}>
                                                 <input
                                                     type="text"
@@ -1279,7 +1279,7 @@ export default function AddFoodItem() {
                                                 />
                                             </td>
 
-                                            {/* Dine In Final Amount */}
+                                            
                                             <td style={{ padding: "8px 6px", marginBottom: "0px"  }}>
                                                 <input
                                                     type="text"
@@ -1289,7 +1289,7 @@ export default function AddFoodItem() {
                                                 />
                                             </td>
 
-                                            {/* Takeaway Tax Amount */}
+                                           
                                             <td style={{ padding: "8px 6px" }}>
                                                 <input
                                                     type="text"
@@ -1299,7 +1299,7 @@ export default function AddFoodItem() {
                                                 />
                                             </td>
 
-                                            {/* Takeaway Final Amount */}
+                                            
                                             <td style={{ padding: "8px 6px" }}>
                                                 <input
                                                     type="text"
@@ -1307,7 +1307,7 @@ export default function AddFoodItem() {
                                                     {...register(`items.${i}.Takeaway_Amount`)}
                                                     readOnly
                                                 />
-                                            </td>
+                                            </td> */}
                                         </tr>
                                     ))}
                                 </tbody>

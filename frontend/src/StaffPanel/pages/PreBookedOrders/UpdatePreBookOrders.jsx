@@ -7,7 +7,7 @@ import { foodItemApi, useGetAllFoodItemsQuery } from "../../../redux/api/foodIte
 
 
 import { useState } from "react";
-import {  useNavigate, useParams } from "react-router-dom";
+import { useNavigate, useParams } from "react-router-dom";
 
 import { useFieldArray, useForm } from "react-hook-form";
 
@@ -20,14 +20,14 @@ import { toast } from "react-toastify";
 
 
 
-import {  Minus, Plus, ShoppingCart, Table } from "lucide-react";
+import { Minus, Plus, ShoppingCart, Table } from "lucide-react";
 
 // import OrderDetailsModal from "../../components/Modal/OrderDetailsModal";
 
 import { useDispatch } from "react-redux";
 
 import { useMemo } from "react";
-import { useGetAllCategoriesQuery } from "../../../redux/api/itemApi";
+import { useGetActiveTaxTypeQuery, useGetAllCategoriesQuery } from "../../../redux/api/itemApi";
 import { useGetAllCustomersQuery, useGetPreBookOrderDetailsQuery, useUpdateAndPrintPreBookKOTMutation, useUpdatePreBookOrderMutation } from "../../../redux/api/Staff/orderApi";
 import PreBookBillModal from "../../../components/Modal/PreBookBillModal";
 import { useGetAllTablesQuery } from "../../../redux/api/tableApi";
@@ -72,7 +72,10 @@ export default function UpdatePreBookOrders() {
     "IGST28": 28,
     "IGST40": 40,
   };
+  const { data: taxResponse, isLoading: isTaxLoading } =
+    useGetActiveTaxTypeQuery();
 
+  const activeTaxType = taxResponse?.data?.tax_type || "None";
   //const categoryRefs = useRef([]); // store refs for category dropdowns
   //const itemRefs = useRef([]);     // store refs for item dropdowns
   // const [activeCategory, setActiveCategory] = useState('All');
@@ -107,7 +110,7 @@ export default function UpdatePreBookOrders() {
   } = useGetAllFoodItemsQuery({ orderType });
   const items = menuItems?.foodItems
   const [updatePreBookOrder, { isLoading: isUpdateOrderLoading }] = useUpdatePreBookOrderMutation();
- // const lastUpdatedItemRef = useRef(null);
+  // const lastUpdatedItemRef = useRef(null);
   const [updateAndPrintPreBookKOT, { isLoading: isUpdateAndPrintPreBookKOTLoading }] = useUpdateAndPrintPreBookKOTMutation();
   const [cart, setCart] = useState({});
   //const [selectedTables, setSelectedTables] = useState([]);
@@ -135,54 +138,40 @@ export default function UpdatePreBookOrders() {
   const [activeCategory, setActiveCategory] = useState('All');
   const lastCategoryRef = useRef(activeCategory);
 
-  //const [kotNotifications, setKotNotifications] = useState([]);
-  // useEffect(() => {
-  //   const handleAvailabilityChange = (data) => {
-  //     console.log(" Food status changed:", data);
 
-  //     // Force RTK Query to refetch
-  //     dispatch(foodItemApi.util.invalidateTags([{ type: "Food-Item", id: "LIST" }]));
-  //   };
 
-  //   socket.on("food_item_availability_changed", handleAvailabilityChange);
+  useEffect(() => {
+    // Create the socket when this component mounts.
+    const socket = io("http://192.168.1.45:4000", {
+      transports: ["websocket"],
+    });
 
-  //   return () => {
-  //     socket.off("food_item_availability_changed", handleAvailabilityChange);
-  //   };
-  // }, []);
- 
-useEffect(() => {
-  // Create the socket when this component mounts.
-  const socket = io("http://192.168.1.45:4000", {
-    transports: ["websocket"],
-  });
+    const handleAvailabilityChange = (data) => {
+      console.log("Food status changed:", data);
 
-  const handleAvailabilityChange = (data) => {
-    console.log("Food status changed:", data);
+      // Refetch food items through RTK Query.
+      dispatch(
+        foodItemApi.util.invalidateTags([
+          { type: "Food-Item", id: "LIST" },
+        ])
+      );
+    };
 
-    // Refetch food items through RTK Query.
-    dispatch(
-      foodItemApi.util.invalidateTags([
-        { type: "Food-Item", id: "LIST" },
-      ])
-    );
-  };
-
-  socket.on(
-    "food_item_availability_changed",
-    handleAvailabilityChange
-  );
-
-  // Remove the listener and close the connection on unmount.
-  return () => {
-    socket.off(
+    socket.on(
       "food_item_availability_changed",
       handleAvailabilityChange
     );
 
-    socket.disconnect();
-  };
-}, [dispatch]);
+    // Remove the listener and close the connection on unmount.
+    return () => {
+      socket.off(
+        "food_item_availability_changed",
+        handleAvailabilityChange
+      );
+
+      socket.disconnect();
+    };
+  }, [dispatch]);
 
   useEffect(() => {
     const handleClickOutside = (e) => {
@@ -217,7 +206,7 @@ useEffect(() => {
   }, []);
 
   // Join the Socket.IO room for this order
- 
+
 
 
 
@@ -260,10 +249,10 @@ useEffect(() => {
   useEffect(() => {
     if (!preBookedOrderDetails) return;
     setOrderType(
-  preBookedOrderDetails?.order?.Order_Type?.toUpperCase() === "TAKEAWAY"
-    ? "TAKEAWAY"
-    : "DINE_IN"
-);
+      preBookedOrderDetails?.order?.Order_Type?.toUpperCase() === "TAKEAWAY"
+        ? "TAKEAWAY"
+        : "DINE_IN"
+    );
 
     const timeStr = preBookedOrderDetails?.order?.Booking_Time; // "12:30 PM"
 
@@ -335,87 +324,7 @@ useEffect(() => {
   });
 
 
-  // const filteredItems = activeCategory === 'All'
-  //     ? items
-  //     : items?.filter(item => item?.Item_Category === activeCategory);
 
-
-  // const filteredItems = useMemo(() => {
-  //   if (!items) return [];
-
-  //   const search = searchTerm.trim().toLowerCase();
-  //   const categoryChanged = lastCategoryRef.current !== activeCategory;
-
-  //   // 1️⃣ Filter first
-  //   const filtered = items.filter((item) => {
-  //     const matchesCategory =
-  //       activeCategory === "All" ||
-  //       item.Item_Category === activeCategory;
-
-  //     const matchesSearch =
-  //       categoryChanged ||
-  //       !search ||
-  //       item.Item_Name.toLowerCase().includes(search);
-
-  //     return matchesCategory && matchesSearch;
-  //   });
-
-  //   // 2️⃣ Split: already-added vs not-added
-  //   const addedItems = [];
-  //   const newItems = [];
-
-  //   filtered.forEach((item) => {
-  //     if (cart?.[item.Item_Id]) {
-  //       addedItems.push(item);   // 🔥 SHOW FIRST
-  //     } else {
-  //       newItems.push(item);
-  //     }
-  //   });
-
-  //   lastCategoryRef.current = activeCategory;
-
-  //   // 3️⃣ Merge → added items on top
-  //   return [...addedItems, ...newItems];
-  // }, [items, activeCategory, searchTerm, cart]);
-  // const filteredItems = useMemo(() => {
-  //   if (!items) return [];
-
-  //   const term = searchTerm.trim().toLowerCase();
-  //   const categoryChanged = lastCategoryRef.current !== activeCategory;
-
-  //   const filtered = items.filter((item) => {
-  //     const matchesCategory =
-  //       activeCategory === "All" ||
-  //       item.Item_Category === activeCategory;
-
-  //     // 🔥 Ignore search when category JUST changed
-  //     const matchesSearch = categoryChanged
-  //       ? true
-  //       : !term || item.Item_Name?.toLowerCase().includes(term);
-
-  //     return matchesCategory && matchesSearch;
-  //   });
-
-  //   // update category ref AFTER filtering
-  //   lastCategoryRef.current = activeCategory;
-
-  //   return [...filtered].sort((a, b) => {
-  //     const aId = a.id;
-  //     const bId = b.id;
-
-  //     const aInCart = cart[aId] ? 1 : 0;
-  //     const bInCart = cart[bId] ? 1 : 0;
-
-  //     // 🔥 MOST RECENT ITEM ALWAYS ON TOP
-  //     if (aId === lastUpdatedItemRef.current) return -1;
-  //     if (bId === lastUpdatedItemRef.current) return 1;
-
-  //     // 🔥 CART ITEMS ABOVE NON-CART ITEMS
-  //     if (aInCart !== bInCart) return bInCart - aInCart;
-
-  //     return 0;
-  //   });
-  // }, [items, activeCategory, searchTerm, cart]);
 
 
 
@@ -443,51 +352,107 @@ useEffect(() => {
     setValue("Amount", subTotal.toFixed(2));
   };
 
-  
-useEffect(() => {
-  if (!items?.length) return;
 
-  const currentOrderItems = watch("items") || [];
-
-  // Menu prices are fetched for the currently selected order type.
-  const menuById = new Map(
-    items.map((menuItem) => [
-      String(menuItem.Item_Id),
-      menuItem,
-    ])
+const calculateBill = (advanceValue = watch("Advance_Payment")) => {
+  const subtotal = Number(
+    Number(watch("Sub_Total") || 0).toFixed(2)
   );
 
-  currentOrderItems.forEach((orderItem, index) => {
-    const menuItem = menuById.get(
-      String(orderItem.id ?? orderItem.Item_Id)
+  const normalizedTaxType = String(activeTaxType || "None")
+    .trim()
+    .toUpperCase();
+
+  const rate = TAX_RATES[normalizedTaxType] ?? 0;
+
+  // Calculate full tax first and round it
+  const taxAmount = Number(
+    ((subtotal * rate) / 100).toFixed(2)
+  );
+
+  let taxBreakdown = [];
+
+  if (normalizedTaxType.startsWith("GST") && rate > 0) {
+    const halfRate = rate / 2;
+
+    // Split the already-rounded total tax
+    const cgst = Number((taxAmount / 2).toFixed(2));
+    const sgst = Number((taxAmount - cgst).toFixed(2));
+
+    taxBreakdown = [
+      { label: `CGST (${halfRate}%)`, amount: cgst },
+      { label: `SGST (${halfRate}%)`, amount: sgst },
+    ];
+  } else if (normalizedTaxType.startsWith("IGST") && rate > 0) {
+    taxBreakdown = [
+      { label: `IGST (${rate}%)`, amount: taxAmount },
+    ];
+  }
+
+  const total = Number(
+    (subtotal + taxAmount).toFixed(2)
+  );
+
+  const advance = Number(
+    Number(advanceValue || 0).toFixed(2)
+  );
+
+  return {
+    subtotal,
+    taxAmount,
+    taxBreakdown,
+    total,
+    advance,
+    paymentLeft: Number(
+      Math.max(0, total - advance).toFixed(2)
+    ),
+  };
+};
+
+
+  useEffect(() => {
+    if (!items?.length) return;
+
+    const currentOrderItems = watch("items") || [];
+
+    // Menu prices are fetched for the currently selected order type.
+    const menuById = new Map(
+      items.map((menuItem) => [
+        String(menuItem.Item_Id),
+        menuItem,
+      ])
     );
 
-    // Preserve the row if this item is not in the fetched menu.
-    if (!menuItem) return;
+    currentOrderItems.forEach((orderItem, index) => {
+      const menuItem = menuById.get(
+        String(orderItem.id ?? orderItem.Item_Id)
+      );
 
-    const newPrice = Number(menuItem.Item_Price);
-    const quantity = Number(orderItem.Item_Quantity) || 0;
+      // Preserve the row if this item is not in the fetched menu.
+      if (!menuItem) return;
 
-    if (!Number.isFinite(newPrice) || newPrice < 0) return;
+      const newPrice = Number(menuItem.Item_Price);
+      const quantity = Number(orderItem.Item_Quantity) || 0;
 
-    // Update the unit price for the selected order type.
-    setValue(`items.${index}.Item_Price`, newPrice, {
-      shouldDirty: true,
+      if (!Number.isFinite(newPrice) || newPrice < 0) return;
+
+      // Update the unit price for the selected order type.
+      setValue(`items.${index}.Item_Price`, newPrice, {
+        shouldDirty: true,
+      });
+
+      // Recalculate this item's total.
+      setValue(
+        `items.${index}.Amount`,
+        (newPrice * quantity).toFixed(2),
+        { shouldDirty: true }
+      );
     });
 
-    // Recalculate this item's total.
-    setValue(
-      `items.${index}.Amount`,
-      (newPrice * quantity).toFixed(2),
-      { shouldDirty: true }
-    );
-  });
-
-  // Recalculate subtotal and amount after updating item prices.
-  setTimeout(() => {
-    updateTotals();
-  }, 0);
-}, [items, orderType]);
+    // Recalculate subtotal and amount after updating item prices.
+    setTimeout(() => {
+      updateTotals();
+    }, 0);
+  }, [items, orderType]);
 
 
   // const minQuantityOfItems=preBookedOrderDetails?.kitchenItems?.reduce((acc, item) => {
@@ -569,84 +534,32 @@ useEffect(() => {
       };
     });
   };
-  // const filteredItems = useMemo(() => {
-  //   if (!items) return [];
 
-  //   const term = searchTerm.trim().toLowerCase();
-  //   const categoryChanged = lastCategoryRef.current !== activeCategory;
+  const filteredItems = useMemo(() => {
+    if (!items) return [];
 
-  //   // 1️⃣ FILTER: category + smart search
-  //   const filtered = items.filter((item) => {
-  //     const matchesCategory =
-  //       activeCategory === "All" ||
-  //       item.Item_Category === activeCategory;
+    const term = searchTerm.trim().toLowerCase();
+    const categoryChanged = lastCategoryRef.current !== activeCategory;
 
-  //     const matchesSearch =
-  //       categoryChanged ||
-  //       !term ||
-  //       item.Item_Name?.toLowerCase().includes(term);
+    const filtered = items.filter((item) => {
+      const matchesCategory =
+        activeCategory === "All" ||
+        item.Item_Category === activeCategory;
 
-  //     return matchesCategory && matchesSearch;
-  //   });
+      const matchesSearch =
+        categoryChanged ||
+        !term ||
+        item.Item_Name?.toLowerCase().includes(term);
 
-  //   // update category ref AFTER filtering
-  //   lastCategoryRef.current = activeCategory;
+      return matchesCategory && matchesSearch;
+    });
 
-  //   // 2️⃣ SPLIT: cart vs non-cart (preserve order)
-  //   const addedItems = [];
-  //   const newItems = [];
+    lastCategoryRef.current = activeCategory;
 
-  //   filtered.forEach((item) => {
-  //     if (cart?.[item.Item_Id]) {
-  //       addedItems.push(item);
-  //     } else {
-  //       newItems.push(item);
-  //     }
-  //   });
-
-  //   // 3️⃣ MOST RECENT UPDATE → move to top of its group ONLY
-  //   const lastId = lastUpdatedItemRef.current;
-
-  //   if (lastId) {
-  //     const idx = addedItems.findIndex(
-  //       (item) => item.Item_Id === lastId
-  //     );
-
-  //     if (idx > 0) {
-  //       const [recent] = addedItems.splice(idx, 1);
-  //       addedItems.unshift(recent);
-  //     }
-  //   }
-
-  //   // 4️⃣ MERGE: cart items first, then others
-  //   return [...addedItems, ...newItems];
-  // }, [items, activeCategory, searchTerm, cart]);
-
-const filteredItems = useMemo(() => {
-  if (!items) return [];
-
-  const term = searchTerm.trim().toLowerCase();
-  const categoryChanged = lastCategoryRef.current !== activeCategory;
-
-  const filtered = items.filter((item) => {
-    const matchesCategory =
-      activeCategory === "All" ||
-      item.Item_Category === activeCategory;
-
-    const matchesSearch =
-      categoryChanged ||
-      !term ||
-      item.Item_Name?.toLowerCase().includes(term);
-
-    return matchesCategory && matchesSearch;
-  });
-
-  lastCategoryRef.current = activeCategory;
-
-  // Keep the original menu order.
-  // Adding an item will not move it to the top.
-  return filtered;
-}, [items, activeCategory, searchTerm]);
+    // Keep the original menu order.
+    // Adding an item will not move it to the top.
+    return filtered;
+  }, [items, activeCategory, searchTerm]);
   useEffect(() => {
     if (
       activeCategory !== "All" &&
@@ -704,23 +617,57 @@ const filteredItems = useMemo(() => {
     return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}:00`;
   };
 
-  const printPreBookReceipt = (invoiceDetails, bookingTimeForReceipt) => {
-    // const getCurrentDate = () =>
-    //   new Date().toLocaleDateString("en-GB");
 
-    // const getCurrentTime = () =>
-    //   new Date().toLocaleTimeString("en-US", {
-    //     hour: "2-digit",
-    //     minute: "2-digit",
-    //     hour12: true,
-    //   });
-    // const total = invoiceDetails?.Final_Amount ?? 0;
+  const printPreBookReceipt = (invoiceDetails, bookingTimeForReceipt) => {
+    const subtotal = Number(invoiceDetails?.Sub_Total || 0);
+
+    const normalizedTaxType = String(activeTaxType || "None")
+      .trim()
+      .toUpperCase();
+
+    const rate =
+      TAX_RATES[normalizedTaxType] ??
+      TAX_RATES[activeTaxType] ??
+      0;
+
+    const taxAmount = Number(((subtotal * rate) / 100).toFixed(2));
+
+    let taxRows = "";
+
+    if (normalizedTaxType.startsWith("GST") && rate > 0) {
+      const halfRate = rate / 2;
+      const cgst = Number((taxAmount / 2).toFixed(2));
+      const sgst = Number((taxAmount - cgst).toFixed(2));
+
+      taxRows = `
+      <div class="summary-row">
+        <span>CGST (${halfRate}%)</span>
+        <span>₹${cgst.toFixed(2)}</span>
+      </div>
+
+      <div class="summary-row">
+        <span>SGST (${halfRate}%)</span>
+        <span>₹${sgst.toFixed(2)}</span>
+      </div>
+    `;
+    } else if (normalizedTaxType.startsWith("IGST") && rate > 0) {
+      taxRows = `
+      <div class="summary-row">
+        <span>IGST (${rate}%)</span>
+        <span>₹${taxAmount.toFixed(2)}</span>
+      </div>
+    `;
+    }
+
+    const grandTotal = Number((subtotal + taxAmount).toFixed(2));
+    const advance = Number(invoiceDetails?.Advance_Payment || 0);
+    const paymentLeft = Number((grandTotal - advance).toFixed(2));
 
     const html = `<!DOCTYPE html>
 <html>
 <head>
- 
   <meta charset="UTF-8">
+
   <style>
     * {
       margin: 0;
@@ -741,22 +688,13 @@ const filteredItems = useMemo(() => {
       print-color-adjust: exact;
     }
 
-    /* 🔥 SAFE PRINTABLE WIDTH */
     .invoice {
       width: 46mm;
       margin: 0 auto;
       padding: 1mm;
     }
-       .invoice-kitchen {
-      width: 46mm;
-      margin: 0 auto;
-      padding: 1mm;
-      margin-top: 10px;
-    }
 
-
-    .header-center,
-    .header-middle {
+    .header-center {
       text-align: center;
       margin-bottom: 6px;
       border-bottom: 1px dashed #000;
@@ -779,24 +717,22 @@ const filteredItems = useMemo(() => {
       margin: 5px 0;
     }
 
-   .info-row.date-time {
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  font-size: 9px;
-  font-weight: 700;
-  width: 100%;
-}
+    .info-row.date-time {
+      display: flex;
+      flex-direction: column;
+      font-size: 9px;
+      font-weight: 700;
+      width: 100%;
+    }
 
-.info-row.date-time span {
-  white-space: nowrap;   /* 🔥 prevents wrapping */
-}
+    .info-row.date-time span {
+      white-space: nowrap;
+    }
 
     .info-label {
       font-weight: 800;
     }
 
-    /* ITEMS */
     .items-header,
     .item-row {
       display: flex;
@@ -836,7 +772,6 @@ const filteredItems = useMemo(() => {
       text-align: right;
     }
 
-    /* SUMMARY */
     .summary {
       margin-top: 6px;
       font-size: 11px;
@@ -846,6 +781,7 @@ const filteredItems = useMemo(() => {
     .summary-row {
       display: flex;
       justify-content: space-between;
+      gap: 4px;
       margin: 2px 0;
     }
 
@@ -882,96 +818,95 @@ const filteredItems = useMemo(() => {
     <div class="header-center">
       <div class="brand" style="font-weight:900;">HELLO GUYS</div>
       <div>Ph: +91 9903106989</div>
- 
+
       <div style="font-size:9px">
-        Address:Shakuntala Park, Kolkata 700061
+        Address: Shakuntala Park, Kolkata 700061
       </div>
+
       <div style="font-size:9px">
         FSSAI No: 12826019000014
       </div>
-     
     </div>
 
     ${invoiceDetails?.Customer_Name ? `
-    <div class="info-row">
-      <span class="info-label">Customer:</span>
-      <span>${invoiceDetails.Customer_Name}</span>
-    </div>` : ``}
+      <div class="info-row">
+        <span class="info-label">Customer:</span>
+        <span>${invoiceDetails.Customer_Name}</span>
+      </div>
+    ` : ""}
 
     ${invoiceDetails?.Customer_Phone ? `
-    <div class="info-row">
-      <span class="info-label">Phone:</span>
-      <span>${invoiceDetails.Customer_Phone}</span>
-    </div>` : ``}
+      <div class="info-row">
+        <span class="info-label">Phone:</span>
+        <span>${invoiceDetails.Customer_Phone}</span>
+      </div>
+    ` : ""}
 
     <div class="line"></div>
 
- 
+    <div class="info-row date-time">
+      <span>
+        <b>Booking Date:</b> ${invoiceDetails?.Booking_Date || ""}
+      </span>
 
-
-
- <div class="info-row date-time">
-  <span><b>Booking Date:</b> ${invoiceDetails?.Booking_Date}</span>
-  <span><b>Booking Time:</b> ${bookingTimeForReceipt}</span>
-</div>
-
-   
+      <span>
+        <b>Booking Time:</b> ${bookingTimeForReceipt || ""}
+      </span>
+    </div>
 
     <div class="line-solid"></div>
 
-    ${invoiceDetails?.items?.length > 0
-        ? `
-    <div class="items-header">
-      <div class="col-no">No</div>
-      <div class="item-name">ITEM</div>
-      <div class="item-qty">QTY</div>
-      <div class="item-amount">AMT</div>
-    </div>
-    `
-        : ``
-      }
+    ${invoiceDetails?.items?.length > 0 ? `
+      <div class="items-header">
+        <div class="col-no">No</div>
+        <div class="item-name">ITEM</div>
+        <div class="item-qty">QTY</div>
+        <div class="item-amount">AMT</div>
+      </div>
+    ` : ""}
 
     ${(invoiceDetails?.items || []).map((it, i) => `
       <div class="item-row">
         <div class="col-no">${i + 1}</div>
         <div class="item-name">${it.Item_Name}</div>
         <div class="item-qty">${it.Item_Quantity}</div>
-        <div class="item-amount">₹${Number(it.Amount).toFixed(2)}</div>
+        <div class="item-amount">
+          ₹${Number(it.Amount || 0).toFixed(2)}
+        </div>
       </div>
     `).join("")}
 
     <div class="line-solid"></div>
-<div class="summary">
+
+    <div class="summary">
+
       ${invoiceDetails?.items?.length > 0 ? `
-      <div class="summary-row">
-        <span>Subtotal</span>
-        <span>₹${Number(invoiceDetails?.Sub_Total).toFixed(2)}</span>
-      </div> ` : ``}
-
         <div class="summary-row">
+          <span>Subtotal</span>
+          <span>₹${subtotal.toFixed(2)}</span>
+        </div>
+
+        ${taxRows}
+
+        <div class="summary-row total">
+          <span>Total</span>
+          <span>₹${grandTotal.toFixed(2)}</span>
+        </div>
+      ` : ""}
+
+      <div class="summary-row">
         <span>Advance</span>
-        <span>₹${Number(invoiceDetails?.Advance_Payment).toFixed(2)}</span>
+        <span>₹${advance.toFixed(2)}</span>
       </div>
-  ${invoiceDetails?.items?.length > 0 &&
-        Number(invoiceDetails?.Payment_Left) !== 0
-        ? `
-  <div class="summary-row">
-    <span>
-      ${Number(invoiceDetails.Payment_Left) < 0
-          ? "Extra Paid"
-          : "Payment Left"
-        }
-    </span>
-    <span>
-      ₹${Math.abs(Number(invoiceDetails.Payment_Left)).toFixed(2)}
-    </span>
-  </div>
-`
-        : ``
-      }
 
-
-    
+      ${invoiceDetails?.items?.length > 0 && paymentLeft !== 0 ? `
+        <div class="summary-row">
+          <span>
+            ${paymentLeft < 0 ? "Extra Paid" : "Payment Left"}
+          </span>
+          <span>₹${Math.abs(paymentLeft).toFixed(2)}</span>
+        </div>
+      ` : ""}
 
     </div>
 
@@ -979,68 +914,11 @@ const filteredItems = useMemo(() => {
       <b>THANK YOU!</b><br>
       Please Visit Again
     </div>
-  </div> <!-- end of .invoice -->
-
-  <!-- ================= KITCHEN COPY ================= -->
-  
-  
 
   </div>
 </body>
-</html>
-`
+</html>`;
 
-    // 🔥 CREATE HIDDEN IFRAME
-    // const iframe = document.createElement("iframe");
-    // iframe.style.position = "fixed";
-    // iframe.style.right = "0";
-    // iframe.style.bottom = "0";
-    // iframe.style.width = "0";
-    // iframe.style.height = "0";
-    // iframe.style.border = "0";
-
-    // document.body.appendChild(iframe);
-
-    // const doc = iframe.contentWindow.document;
-    // doc.open();
-    // doc.write(html);
-    // doc.close();
-
-    // // ✅ THIS WAS MISSING
-    // iframe.onload = () => {
-    //   iframe.contentWindow.focus();
-    //   iframe.contentWindow.print();
-    // };
-
-    // // 🧹 CLEANUP AFTER PRINT
-    // setTimeout(() => {
-    //   document.body.removeChild(iframe);
-    // }, 1000);
-    //  const iframe = document.createElement("iframe");
-    // iframe.style.position = "fixed";
-    // iframe.style.right = "0";
-    // iframe.style.bottom = "0";
-    // iframe.style.width = "0";
-    // iframe.style.height = "0";
-    // iframe.style.border = "0";
-
-    // document.body.appendChild(iframe);
-
-    // const doc = iframe.contentWindow.document;
-    // doc.open();
-    // doc.write(html);
-    // doc.close();
-
-    // // ✅ THIS WAS MISSING
-    // iframe.onload = () => {
-    //   iframe.contentWindow.focus();
-    //   iframe.contentWindow.print();
-    // };
-
-    // // 🧹 CLEANUP AFTER PRINT
-    // setTimeout(() => {
-    //   document.body.removeChild(iframe);
-    // }, 1000);
     const iframe = document.createElement("iframe");
     iframe.style.display = "none";
     document.body.appendChild(iframe);
@@ -1050,31 +928,19 @@ const filteredItems = useMemo(() => {
     iframe.contentDocument.close();
 
     iframe.onload = () => {
+      iframe.contentWindow.focus();
       iframe.contentWindow.print();
     };
 
-    setTimeout(() => document.body.removeChild(iframe), 1000);
-    // const w = window.open("", "_blank", "width=320,height=600");
-    // const w = window.open("", "_blank");
-    //   if (!w) {
-    //     alert("Please allow pop-ups to print the invoice.");
-    //     return;
-    //   }
-
-    //   w.document.write(html);
-    //   w.document.write(`
-    //   <button onclick="window.print()" 
-    //     style="position:fixed;top:10px;right:10px;padding:8px 12px;
-    //            background:#ff0000;color:white;border:none;border-radius:4px;
-    //            font-size:14px;cursor:pointer;z-index:9999;">
-    //       Print
-    //   </button>
-    // `);
-    //   w.document.close();
-
+    setTimeout(() => {
+      if (document.body.contains(iframe)) {
+        document.body.removeChild(iframe);
+      }
+    }, 1000);
   };
 
-  
+
+
   const onSubmit = async (data) => {
     console.log("Form Data:", data);
 
@@ -1148,25 +1014,25 @@ const filteredItems = useMemo(() => {
     }));
 
     /* ---------------- FINAL PAYLOAD ---------------- */
- 
+
     const payload = {
-  Customer_Name: data.Customer_Name || null,
-  Customer_Phone: data.Customer_Phone || null,
-  Address: data.Address || "",
+      Customer_Name: data.Customer_Name || null,
+      Customer_Phone: data.Customer_Phone || null,
+      Address: data.Address || "",
 
-  Booking_Date: data.Booking_Date,
-  Booking_Time: bookingTime,
+      Booking_Date: data.Booking_Date,
+      Booking_Time: bookingTime,
 
-  Order_Type: orderType === "DINE_IN" ? "dine-in" : "takeaway",
-  Table_Names: orderType === "DINE_IN" ? data.Table_Names : [],
+      Order_Type: orderType === "DINE_IN" ? "dine-in" : "takeaway",
+      Table_Names: orderType === "DINE_IN" ? data.Table_Names : [],
 
-  Sub_Total: data.Sub_Total || "0.00",
-  Amount: data.Amount || "0.00",
-  Advance_Payment: data.Advance_Payment || "0.00",
-  Payment_Left: data.Payment_Left || "0.00",
+      Sub_Total: data.Sub_Total || "0.00",
+      Amount: data.Amount || "0.00",
+      Advance_Payment: data.Advance_Payment || "0.00",
+      Payment_Left: data.Payment_Left || "0.00",
 
-  items: itemsSafe,
-};
+      items: itemsSafe,
+    };
 
     const bookingTimeForReceipt =
       `${data.Booking_Hour}:${data.Booking_Minute || "00"} ${data.Booking_Period}`;
@@ -1175,91 +1041,91 @@ const filteredItems = useMemo(() => {
 
     /* ---------------- API CALL ---------------- */
     try {
-//       const res = await updatePreBookOrder({
-//         Pre_Booked_Order_Id,
-//         ...payload,
-//       }).unwrap();
+      //       const res = await updatePreBookOrder({
+      //         Pre_Booked_Order_Id,
+      //         ...payload,
+      //       }).unwrap();
 
-//       if (!res?.success) {
-//         toast.error(res.message || "Failed to update order.");
-//         return;
-//       }
-      
-// if (!res?.success) {
-//   toast.error(res.message || "Failed to update order.");
-//   return;
-// }
+      //       if (!res?.success) {
+      //         toast.error(res.message || "Failed to update order.");
+      //         return;
+      //       }
 
-// // If the order has already started, send and print KOT
-// if (
-//   String(preBookedOrderDetails?.order?.Status || "").toLowerCase() ===
-//   "hold"
-// ) {
-//   const kotRes = await updateAndPrintPreBookKOT({
-//     Pre_Booked_Order_Id,
-//     ...payload,
-//   }).unwrap();
+      // if (!res?.success) {
+      //   toast.error(res.message || "Failed to update order.");
+      //   return;
+      // }
 
-//   const kitchenMap = kotRes?.preBookedOrderItems;
+      // // If the order has already started, send and print KOT
+      // if (
+      //   String(preBookedOrderDetails?.order?.Status || "").toLowerCase() ===
+      //   "hold"
+      // ) {
+      //   const kotRes = await updateAndPrintPreBookKOT({
+      //     Pre_Booked_Order_Id,
+      //     ...payload,
+      //   }).unwrap();
 
-//   if (kitchenMap && Object.keys(kitchenMap).length > 0) {
-//     printPreBookKOT(kitchenMap);
-//     toast.success("Order saved and KOT sent to kitchen");
-//   } else {
-//     toast.success("Order saved. No new KOT items to print.");
-//   }
-// } else {
-//   toast.success("Order updated successfully!");
-// }
+      //   const kitchenMap = kotRes?.preBookedOrderItems;
 
-// printPreBookReceipt(payload, bookingTimeForReceipt);
-// setShowSummary(false);
+      //   if (kitchenMap && Object.keys(kitchenMap).length > 0) {
+      //     printPreBookKOT(kitchenMap);
+      //     toast.success("Order saved and KOT sent to kitchen");
+      //   } else {
+      //     toast.success("Order saved. No new KOT items to print.");
+      //   }
+      // } else {
+      //   toast.success("Order updated successfully!");
+      // }
 
-// setTimeout(() => {
-//   navigate("/staff/pre-book-order/all-pre-booked-orders");
-// }, 100);
+      // printPreBookReceipt(payload, bookingTimeForReceipt);
+      // setShowSummary(false);
+
+      // setTimeout(() => {
+      //   navigate("/staff/pre-book-order/all-pre-booked-orders");
+      // }, 100);
 
 
-const res = await updatePreBookOrder({
-  Pre_Booked_Order_Id,
-  ...payload,
-}).unwrap();
+      const res = await updatePreBookOrder({
+        Pre_Booked_Order_Id,
+        ...payload,
+      }).unwrap();
 
-if (!res?.success) {
-  toast.error(res.message || "Failed to update order.");
-  return;
-}
+      if (!res?.success) {
+        toast.error(res.message || "Failed to update order.");
+        return;
+      }
 
-const isStarted =
-  String(preBookedOrderDetails?.order?.Status || "").toLowerCase() ===
-  "hold";
+      const isStarted =
+        String(preBookedOrderDetails?.order?.Status || "").toLowerCase() ===
+        "hold";
 
-if (isStarted) {
-  // Started order: send and print KOT only. Do NOT print customer receipt.
-  const kotRes = await updateAndPrintPreBookKOT({
-    Pre_Booked_Order_Id,
-    ...payload,
-  }).unwrap();
+      if (isStarted) {
+        // Started order: send and print KOT only. Do NOT print customer receipt.
+        const kotRes = await updateAndPrintPreBookKOT({
+          Pre_Booked_Order_Id,
+          ...payload,
+        }).unwrap();
 
-  const kitchenMap = kotRes?.preBookedOrderItems;
+        const kitchenMap = kotRes?.preBookedOrderItems;
 
-  if (kitchenMap && Object.keys(kitchenMap).length > 0) {
-    printPreBookKOT(kitchenMap);
-    toast.success("Order saved and KOT sent to kitchen.");
-  } else {
-    toast.success("Order saved. No new KOT items to print.");
-  }
-} else {
-  // Pending order: save and print the customer receipt as before.
-  printPreBookReceipt(payload, bookingTimeForReceipt);
-  toast.success("Order updated successfully!");
-}
+        if (kitchenMap && Object.keys(kitchenMap).length > 0) {
+          printPreBookKOT(kitchenMap);
+          toast.success("Order saved and KOT sent to kitchen.");
+        } else {
+          toast.success("Order saved. No new KOT items to print.");
+        }
+      } else {
+        // Pending order: save and print the customer receipt as before.
+        printPreBookReceipt(payload, bookingTimeForReceipt);
+        toast.success("Order updated successfully!");
+      }
 
-setShowSummary(false);
+      setShowSummary(false);
 
-setTimeout(() => {
-  navigate("/staff/pre-book-order/all-pre-booked-orders");
-}, 100);
+      setTimeout(() => {
+        navigate("/staff/pre-book-order/all-pre-booked-orders");
+      }, 100);
 
       // printPreBookReceipt(payload, bookingTimeForReceipt);
       // toast.success("Order updated successfully!");
@@ -1275,15 +1141,21 @@ setTimeout(() => {
   };
 
 
-  const advance = parseFloat(watch("Advance_Payment") || 0.00);
-  const paymentLeft = subTotal - advance;
+  const advance = Number(watch("Advance_Payment") || 0);
+
+  const bill = calculateBill(advance);
+  const paymentLeft = bill.paymentLeft;
 
   useEffect(() => {
-    setValue("Payment_Left", paymentLeft < 0 ? paymentLeft : paymentLeft, {
+    if (isTaxLoading) return;
+
+    const currentBill = calculateBill(advance);
+
+    setValue("Payment_Left", currentBill.paymentLeft.toFixed(2), {
       shouldValidate: true,
-      shouldDirty: true
+      shouldDirty: true,
     });
-  }, [subTotal, advance, setValue]);
+  }, [subTotal, advance, activeTaxType, isTaxLoading, setValue]);
 
 
   //console.log(summaryItems);
@@ -1454,7 +1326,7 @@ setTimeout(() => {
     };
 
     setTimeout(() => document.body.removeChild(iframe), 1000);
-    
+
 
 
   }
@@ -1519,244 +1391,242 @@ setTimeout(() => {
     }
   };
 
-const handleOrderTypeChange = (newOrderType) => {
-  if (orderType === newOrderType) return;
+  const handleOrderTypeChange = (newOrderType) => {
+    if (orderType === newOrderType) return;
 
-  setOrderType(newOrderType);
+    setOrderType(newOrderType);
 
-  // Clear table selection
-  // setValue("Table_Names", [], {
-  //   shouldDirty: true,
-  //   shouldValidate: true,
-  // });
+    // Clear table selection
+    // setValue("Table_Names", [], {
+    //   shouldDirty: true,
+    //   shouldValidate: true,
+    // });
     if (newOrderType === "TAKEAWAY") {
-    setValue("Table_Names", [], {
-      shouldDirty: true,
-      shouldValidate: true,
-    });
-  }
+      setValue("Table_Names", [], {
+        shouldDirty: true,
+        shouldValidate: true,
+      });
+    }
 
-  // Clear cart and item rows
-  // setCart({});
-  // reset({
-  //   ...watch(),
-  //   Table_Names: [],
-  //   items: [],
-  //   Sub_Total: "0.00",
-  //   Amount: "0.00",
-  //   Payment_Left: (
-  //     0 - Number(watch("Advance_Payment") || 0)
-  //   ).toFixed(2),
-  // });
+    // Clear cart and item rows
+    // setCart({});
+    // reset({
+    //   ...watch(),
+    //   Table_Names: [],
+    //   items: [],
+    //   Sub_Total: "0.00",
+    //   Amount: "0.00",
+    //   Payment_Left: (
+    //     0 - Number(watch("Advance_Payment") || 0)
+    //   ).toFixed(2),
+    // });
 
-  // // Reset item-row mapping and search
-  // itemRowMap.current = {};
-  setSearchTerm("");
-  setActiveCategory("All");
-};
-const [showCategoryDrawer, setShowCategoryDrawer] = useState(false);
-const [showOrderDrawer, setShowOrderDrawer] = useState(false);
-const isHold =
-  String(preBookedOrderDetails?.order?.Status || "").toLowerCase() === "hold";
+    // // Reset item-row mapping and search
+    // itemRowMap.current = {};
+    setSearchTerm("");
+    setActiveCategory("All");
+  };
+  const [showCategoryDrawer, setShowCategoryDrawer] = useState(false);
+  const [showOrderDrawer, setShowOrderDrawer] = useState(false);
+  const isHold =
+    String(preBookedOrderDetails?.order?.Status || "").toLowerCase() === "hold";
 
-const renderSkeletons = (count, compact = false) =>
-  [...Array(count)].map((_, i) => (
-    <div key={i} className="bg-white rounded-xl overflow-hidden shadow-md animate-pulse">
-      <div className={`${compact ? "h-28" : "h-32"} bg-gray-200`} />
-      <div className="p-2 space-y-2">
-        <div className="h-4 bg-gray-200 rounded w-3/4" />
-        <div className="h-3 bg-gray-200 rounded w-1/2" />
-        <div className="h-8 bg-gray-200 rounded" />
+  const renderSkeletons = (count, compact = false) =>
+    [...Array(count)].map((_, i) => (
+      <div key={i} className="bg-white rounded-xl overflow-hidden shadow-md animate-pulse">
+        <div className={`${compact ? "h-28" : "h-32"} bg-gray-200`} />
+        <div className="p-2 space-y-2">
+          <div className="h-4 bg-gray-200 rounded w-3/4" />
+          <div className="h-3 bg-gray-200 rounded w-1/2" />
+          <div className="h-8 bg-gray-200 rounded" />
+        </div>
       </div>
-    </div>
-  ));
+    ));
 
-const renderItemCard = (item, index, compact = false) => {
-  const unavailable = item.is_available === 0;
-  const inCart = Number(cart[item.Item_Id] || 0) > 0;
+  const renderItemCard = (item, index, compact = false) => {
+    const unavailable = item.is_available === 0;
+    const inCart = Number(cart[item.Item_Id] || 0) > 0;
 
-  return (
-    <div
-      key={item.Item_Id ?? index}
-      onClick={() => {
-        if (unavailable) return;
-        updateCart(item.Item_Id, 1, index, item.Item_Name, item.Item_Price);
-      }}
-      className={`relative bg-white rounded-xl overflow-hidden shadow-md transition-all duration-300 ${
-        unavailable
+    return (
+      <div
+        key={item.Item_Id ?? index}
+        onClick={() => {
+          if (unavailable) return;
+          updateCart(item.Item_Id, 1, index, item.Item_Name, item.Item_Price);
+        }}
+        className={`relative bg-white rounded-xl overflow-hidden shadow-md transition-all duration-300 ${unavailable
           ? "opacity-40 grayscale cursor-not-allowed"
           : "cursor-pointer hover:shadow-lg"
-      } ${inCart ? "border-2 border-green-500" : ""}`}
-    >
-      {unavailable && (
-        <div className="absolute top-2 left-2 bg-red-600 text-white text-[10px] px-2 py-1 rounded shadow z-10">
-          Unavailable
-        </div>
-      )}
-
-      <div
-        className={`relative ${compact ? "h-28" : "h-32"} bg-gradient-to-br from-[#4CA1AF22] to-[#4CA1AF44]`}
+          } ${inCart ? "border-2 border-green-500" : ""}`}
       >
-        {item?.Item_Image && (
-          <img
-            loading="lazy"
-            src={`http://192.168.1.45:4000/uploads/food-item/${item.Item_Image}`}
-            alt={item?.Item_Name}
-            className="w-full h-full object-cover opacity-90"
-          />
+        {unavailable && (
+          <div className="absolute top-2 left-2 bg-red-600 text-white text-[10px] px-2 py-1 rounded shadow z-10">
+            Unavailable
+          </div>
         )}
-        <div className="absolute inset-0 bg-gradient-to-t from-black/40 via-transparent to-transparent" />
-        <div className="absolute top-2 right-2">
-          <span className="bg-white/90 px-2 py-0.5 rounded-full text-[10px] font-semibold text-[#ff0000] shadow">
-            {item.Item_Category}
-          </span>
-        </div>
-      </div>
 
-      <div className="p-2">
-        <h5
-          style={{ color: "red" }}
-          className={`leading-tight ${compact ? "text-[15px] font-semibold mb-1" : "text-[20px] mb-2"}`}
-        >
-          {item?.Item_Name}
-        </h5>
-
-        <div className="flex justify-between items-center">
-          <div>
-            <div className={`${compact ? "text-sm" : "text-base"} font-semibold text-gray-800`}>
-              ₹{Number(item?.Item_Price || 0).toFixed(2)}
-            </div>
-            <div className="text-[10px] text-gray-500">
-              Tax: {TAX_RATES[item?.Tax_Type] ?? 0}%
-            </div>
-          </div>
-
-          <div className="text-right">
-            <div className={`${compact ? "text-xs" : "text-sm"} font-bold text-[#ff0000]`}>
-              ₹{Number(item?.Amount || 0).toFixed(2)}
-            </div>
-            <div className="text-[10px] text-gray-500">Total</div>
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-};
-
-const renderSummaryRows = () =>
-  summaryItems.length > 0 ? (
-    summaryItems.map((item, index) => {
-      const qty = Number(cart[item.id] || 0);
-
-      return (
         <div
-          key={item.id ?? index}
-          className="bg-gray-50 rounded-lg px-3 py-2 border border-gray-100"
+          className={`relative ${compact ? "h-28" : "h-32"} bg-gradient-to-br from-[#4CA1AF22] to-[#4CA1AF44]`}
         >
-          <div className="flex justify-between items-start">
-            <span className="font-semibold text-sm text-gray-800 leading-tight flex-1 pr-2">
-              {item?.Item_Name}
-            </span>
-            <span className="text-xs bg-red-100 text-[#ff0000] px-2 py-0.5 rounded-full font-medium whitespace-nowrap">
-              x {item?.Item_Quantity}
+          {item?.Item_Image && (
+            <img
+              loading="lazy"
+              src={`http://192.168.1.45:4000/uploads/food-item/${item.Item_Image}`}
+              alt={item?.Item_Name}
+              className="w-full h-full object-cover opacity-90"
+            />
+          )}
+          <div className="absolute inset-0 bg-gradient-to-t from-black/40 via-transparent to-transparent" />
+          <div className="absolute top-2 right-2">
+            <span className="bg-white/90 px-2 py-0.5 rounded-full text-[10px] font-semibold text-[#ff0000] shadow">
+              {item.Item_Category}
             </span>
           </div>
+        </div>
 
-          <div className="flex justify-between text-xs text-gray-500 mt-1 mb-2">
-            <span>Amount</span>
-            <span className="font-semibold text-gray-700">₹{item?.Amount}</span>
+        <div className="p-2">
+          <h5
+            style={{ color: "red" }}
+            className={`leading-tight ${compact ? "text-[15px] font-semibold mb-1" : "text-[20px] mb-2"}`}
+          >
+            {item?.Item_Name}
+          </h5>
+
+          <div className="flex justify-between items-center">
+            <div>
+              <div className={`${compact ? "text-sm" : "text-base"} font-semibold text-gray-800`}>
+                ₹{Number(item?.Item_Price || 0).toFixed(2)}
+              </div>
+              <div className="text-[10px] text-gray-500">
+                Tax: {TAX_RATES[item?.Tax_Type] ?? 0}%
+              </div>
+            </div>
+
+            <div className="text-right">
+              <div className={`${compact ? "text-xs" : "text-sm"} font-bold text-[#ff0000]`}>
+                ₹{Number(item?.Amount || 0).toFixed(2)}
+              </div>
+              <div className="text-[10px] text-gray-500">Total</div>
+            </div>
           </div>
+        </div>
+      </div>
+    );
+  };
 
-          <div className="flex items-center justify-between bg-[#4CA1AF10] rounded-md p-1.5">
-            <button
-              type="button"
-              disabled={qty === 0}
-              onClick={() => updateCart(item.id, -1, index, item.Item_Name, item.Item_Price)}
-              className={`w-7 h-7 flex items-center justify-center rounded-md shadow transition ${
-                qty === 0
+  const renderSummaryRows = () =>
+    summaryItems.length > 0 ? (
+      summaryItems.map((item, index) => {
+        const qty = Number(cart[item.id] || 0);
+
+        return (
+          <div
+            key={item.id ?? index}
+            className="bg-gray-50 rounded-lg px-3 py-2 border border-gray-100"
+          >
+            <div className="flex justify-between items-start">
+              <span className="font-semibold text-sm text-gray-800 leading-tight flex-1 pr-2">
+                {item?.Item_Name}
+              </span>
+              <span className="text-xs bg-red-100 text-[#ff0000] px-2 py-0.5 rounded-full font-medium whitespace-nowrap">
+                x {item?.Item_Quantity}
+              </span>
+            </div>
+
+            <div className="flex justify-between text-xs text-gray-500 mt-1 mb-2">
+              <span>Amount</span>
+              <span className="font-semibold text-gray-700">₹{item?.Amount}</span>
+            </div>
+
+            <div className="flex items-center justify-between bg-[#4CA1AF10] rounded-md p-1.5">
+              <button
+                type="button"
+                disabled={qty === 0}
+                onClick={() => updateCart(item.id, -1, index, item.Item_Name, item.Item_Price)}
+                className={`w-7 h-7 flex items-center justify-center rounded-md shadow transition ${qty === 0
                   ? "bg-gray-300 text-gray-500 cursor-not-allowed"
                   : "bg-white hover:bg-gray-100 text-[#ff0000]"
-              }`}
-            >
-              <Minus className="w-3 h-3" />
-            </button>
+                  }`}
+              >
+                <Minus className="w-3 h-3" />
+              </button>
 
-            <span className="text-base font-semibold text-gray-800 px-2">{qty}</span>
+              <span className="text-base font-semibold text-gray-800 px-2">{qty}</span>
 
-            <button
-              type="button"
-              onClick={() => updateCart(item.id, 1, index, item.Item_Name, item.Item_Price)}
-              className="w-7 h-7 flex items-center justify-center rounded-md shadow transition bg-[#ff0000] text-white"
-            >
-              <Plus className="w-3 h-3" />
-            </button>
+              <button
+                type="button"
+                onClick={() => updateCart(item.id, 1, index, item.Item_Name, item.Item_Price)}
+                className="w-7 h-7 flex items-center justify-center rounded-md shadow transition bg-[#ff0000] text-white"
+              >
+                <Plus className="w-3 h-3" />
+              </button>
+            </div>
           </div>
-        </div>
-      );
-    })
-  ) : (
-    <div className="flex flex-col items-center justify-center h-32 text-gray-400">
-      <ShoppingCart size={32} className="mb-2 opacity-30" />
-      <p className="text-sm">No items added yet</p>
-    </div>
-  );
+        );
+      })
+    ) : (
+      <div className="flex flex-col items-center justify-center h-32 text-gray-400">
+        <ShoppingCart size={32} className="mb-2 opacity-30" />
+        <p className="text-sm">No items added yet</p>
+      </div>
+    );
 
-// Save & Hold / Save & Pay Bill / Print KOT (shared by desktop sidebar and mobile drawer)
-const renderActionButtons = (closeDrawer) => (
-  <div className="flex flex-col gap-2">
-   <button
-  type="button"
-  disabled={isUpdateOrderLoading}
-  onClick={() => {
-    closeDrawer?.();
-    setShowSummary(true);
-  }}
-  className="w-full py-2.5 px-4 flex items-center justify-center gap-3 rounded-lg text-white font-bold shadow transition hover:opacity-90 text-sm"
-  style={{ backgroundColor: "black" }}
->
-  {/* Cart icon with item count */}
-  <span className="relative inline-flex">
-    <ShoppingCart size={18} className="text-white" />
-
-    {totalItems > 0 && (
-      <span className="absolute -top-2 -right-3 bg-white text-[#ff0000] text-[10px] font-bold min-w-5 h-5 px-1 flex items-center justify-center rounded-full shadow">
-        {totalItems}
-      </span>
-    )}
-  </span>
-
-  {isUpdateOrderLoading ? "Saving..." : "Save & Hold"}
-</button>
-
-    <button
-      type="button"
-      disabled={summaryItems.length === 0 || isUpdateOrderLoading}
-      onClick={() => {
-        closeDrawer?.();
-        setPreBookBillModalOpen(true);
-      }}
-      className="w-full py-2.5 px-4 rounded-lg text-white font-bold shadow text-sm disabled:opacity-50"
-      style={{ backgroundColor: "#ff0000" }}
-    >
-      Save & Pay Bill
-    </button>
-
-    {!isHold && (
+  // Save & Hold / Save & Pay Bill / Print KOT (shared by desktop sidebar and mobile drawer)
+  const renderActionButtons = (closeDrawer) => (
+    <div className="flex flex-col gap-2">
       <button
         type="button"
-        disabled={summaryItems.length === 0 || isUpdateAndPrintPreBookKOTLoading}
+        disabled={isUpdateOrderLoading}
         onClick={() => {
           closeDrawer?.();
-          handleKOTPrint();
+          setShowSummary(true);
+        }}
+        className="w-full py-2.5 px-4 flex items-center justify-center gap-3 rounded-lg text-white font-bold shadow transition hover:opacity-90 text-sm"
+        style={{ backgroundColor: "black" }}
+      >
+        {/* Cart icon with item count */}
+        <span className="relative inline-flex">
+          <ShoppingCart size={18} className="text-white" />
+
+          {totalItems > 0 && (
+            <span className="absolute -top-2 -right-3 bg-white text-[#ff0000] text-[10px] font-bold min-w-5 h-5 px-1 flex items-center justify-center rounded-full shadow">
+              {totalItems}
+            </span>
+          )}
+        </span>
+
+        {isUpdateOrderLoading ? "Saving..." : "Save & Hold"}
+      </button>
+
+      <button
+        type="button"
+        disabled={summaryItems.length === 0 || isUpdateOrderLoading}
+        onClick={() => {
+          closeDrawer?.();
+          setPreBookBillModalOpen(true);
         }}
         className="w-full py-2.5 px-4 rounded-lg text-white font-bold shadow text-sm disabled:opacity-50"
-        style={{ backgroundColor: "#ffa600" }}
+        style={{ backgroundColor: "#ff0000" }}
       >
-        Print KOT
+        Save & Pay Bill
       </button>
-    )}
-  </div>
-);
+
+      {!isHold && (
+        <button
+          type="button"
+          disabled={summaryItems.length === 0 || isUpdateAndPrintPreBookKOTLoading}
+          onClick={() => {
+            closeDrawer?.();
+            handleKOTPrint();
+          }}
+          className="w-full py-2.5 px-4 rounded-lg text-white font-bold shadow text-sm disabled:opacity-50"
+          style={{ backgroundColor: "#ffa600" }}
+        >
+          Print KOT
+        </button>
+      )}
+    </div>
+  );
   return (
     <>
 
@@ -1824,15 +1694,15 @@ const renderActionButtons = (closeDrawer) => (
                 {/* <div style={{ marginTop: "0px" }}
                   className="  gap-2 flex flex-col w-full
   p-2  gap-6 sm:w-full sm:grid grid-cols-5 sm:flex-row"> */}
-  <div
-  style={{ marginTop: "0px" }}
-  className="
+                <div
+                  style={{ marginTop: "0px" }}
+                  className="
     grid grid-cols-1
     sm:grid-cols-2
     lg:grid-cols-5
     w-full p-2 gap-6
   "
->
+                >
 
                   <div style={{ marginTop: "0px" }} className="input-field relative">
                     <span className="active">
@@ -2116,162 +1986,159 @@ const renderActionButtons = (closeDrawer) => (
 
                 </div>
 
-   <div style={{ padding: "0", backgroundColor: "#f1f1f19d" }} className="tab-inn">
-                        <form onSubmit={handleSubmit(onSubmit)}>
+                <div style={{ padding: "0", backgroundColor: "#f1f1f19d" }} className="tab-inn">
+                  <form onSubmit={handleSubmit(onSubmit)}>
 
-  {/* ─── TOP BAR: order type, tables, search ─── */}
-  {/* <div
+                    {/* ─── TOP BAR: order type, tables, search ─── */}
+                    {/* <div
     className={`grid grid-cols-1  items-center gap-4 ${
       orderType === "DINE_IN" ? "sm:grid-cols-4" : "sm:grid-cols-2"
     }`}
   > */}
-  <div
-  className={`grid grid-cols-1 items-start gap-4 p-3 ${
-    orderType === "DINE_IN"
-      ? "md:grid-cols-2 xl:grid-cols-4"
-      : "md:grid-cols-2"
-  }`}
->
- 
+                    <div
+                      className={`grid grid-cols-1 items-start gap-4 p-3 ${orderType === "DINE_IN"
+                        ? "md:grid-cols-2 xl:grid-cols-4"
+                        : "md:grid-cols-2"
+                        }`}
+                    >
 
-    {/* <div className="p-3 mb-4"> */}
-    <div className=" min-w-0 mb-4">
-      <label className="block font-semibold mb-2">Order Type</label>
 
-      <div className="flex gap-3">
-        <button
-          type="button"
-          onClick={() => handleOrderTypeChange("TAKEAWAY")}
-          className={`px-5 py-2 rounded-md border ${
-            orderType === "TAKEAWAY"
-              ? "bg-red-600 text-white border-red-600"
-              : "bg-white text-gray-700"
-          }`}
-        >
-          Takeaway
-        </button>
-        <button
-          type="button"
-          onClick={() => handleOrderTypeChange("DINE_IN")}
-          className={`px-4 py-2 rounded-md border ${
-            orderType === "DINE_IN"
-              ? "bg-red-600 text-white border-red-600"
-              : "bg-white text-gray-700"
-          }`}
-        >
-          Dine-in
-        </button>
-      </div>
-    </div>
+                      {/* <div className="p-3 mb-4"> */}
+                      <div className=" min-w-0 mb-4">
+                        <label className="block font-semibold mb-2">Order Type</label>
 
-    {orderType === "DINE_IN" && (
-      <div ref={tableRef} className="relative min-w-0 mt-4">
-        <div
-          className="flex flex-row border rounded-md bg-white cursor-pointer h-[3rem]"
-          onClick={() => setOpen((prev) => !prev)}
-        >
-          <input
-            type="text"
-            placeholder="Search tables..."
-            value={tableSearch}
-            onChange={(e) => {
-              setTableSearch(e.target.value);
-              setOpen(true);
-            }}
-            onClick={(e) => {
-              e.stopPropagation();
-              setOpen(true);
-            }}
-            className="w-full outline-none py-1 px-2 text-gray-900"
-             style={{  border: "none", height: "2rem",marginBottom:"0px" }}
-          />
-          <span className="absolute right-0 px-3 top-1/3 text-gray-700">▼</span>
-        </div>
+                        <div className="flex gap-3">
+                          <button
+                            type="button"
+                            onClick={() => handleOrderTypeChange("TAKEAWAY")}
+                            className={`px-5 py-2 rounded-md border ${orderType === "TAKEAWAY"
+                              ? "bg-red-600 text-white border-red-600"
+                              : "bg-white text-gray-700"
+                              }`}
+                          >
+                            Takeaway
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleOrderTypeChange("DINE_IN")}
+                            className={`px-4 py-2 rounded-md border ${orderType === "DINE_IN"
+                              ? "bg-red-600 text-white border-red-600"
+                              : "bg-white text-gray-700"
+                              }`}
+                          >
+                            Dine-in
+                          </button>
+                        </div>
+                      </div>
 
-        {open && (
-          <div className="absolute z-50 mt-1 w-full bg-white border border-gray-300 rounded-md shadow-lg max-h-48 overflow-y-auto">
-            {tables?.tables
-              ?.filter((table) =>
-                table.Table_Name.toLowerCase().includes(tableSearch.toLowerCase())
-              )
-              .map((table) => {
-                const isSelected = selectedTables.includes(table.Table_Name);
+                      {orderType === "DINE_IN" && (
+                        <div ref={tableRef} className="relative min-w-0 mt-4">
+                          <div
+                            className="flex flex-row border rounded-md bg-white cursor-pointer h-[3rem]"
+                            onClick={() => setOpen((prev) => !prev)}
+                          >
+                            <input
+                              type="text"
+                              placeholder="Search tables..."
+                              value={tableSearch}
+                              onChange={(e) => {
+                                setTableSearch(e.target.value);
+                                setOpen(true);
+                              }}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setOpen(true);
+                              }}
+                              className="w-full outline-none py-1 px-2 text-gray-900"
+                              style={{ border: "none", height: "2rem", marginBottom: "0px" }}
+                            />
+                            <span className="absolute right-0 px-3 top-1/3 text-gray-700">▼</span>
+                          </div>
 
-                return (
-                  <div
-                    key={table.Table_Id}
-                    onClick={() => {
-                      const updated = isSelected
-                        ? selectedTables.filter((name) => name !== table.Table_Name)
-                        : [...selectedTables, table.Table_Name];
+                          {open && (
+                            <div className="absolute z-50 mt-1 w-full bg-white border border-gray-300 rounded-md shadow-lg max-h-48 overflow-y-auto">
+                              {tables?.tables
+                                ?.filter((table) =>
+                                  table.Table_Name.toLowerCase().includes(tableSearch.toLowerCase())
+                                )
+                                .map((table) => {
+                                  const isSelected = selectedTables.includes(table.Table_Name);
 
-                      setValue("Table_Names", updated, {
-                        shouldDirty: true,
-                        shouldValidate: true,
-                      });
-                    }}
-                    className="px-3 py-2 flex justify-between items-center cursor-pointer hover:bg-gray-100"
-                  >
-                    <span>{table.Table_Name}</span>
-                    {isSelected && <span className="text-blue-600 font-bold">✔</span>}
-                  </div>
-                );
-              })}
+                                  return (
+                                    <div
+                                      key={table.Table_Id}
+                                      onClick={() => {
+                                        const updated = isSelected
+                                          ? selectedTables.filter((name) => name !== table.Table_Name)
+                                          : [...selectedTables, table.Table_Name];
 
-            {tables?.tables?.filter((table) =>
-              table.Table_Name.toLowerCase().includes(tableSearch.toLowerCase())
-            ).length === 0 && (
-              <p className="px-3 py-2 text-gray-500">No table found</p>
-            )}
-          </div>
-        )}
-      </div>
-    )}
+                                        setValue("Table_Names", updated, {
+                                          shouldDirty: true,
+                                          shouldValidate: true,
+                                        });
+                                      }}
+                                      className="px-3 py-2 flex justify-between items-center cursor-pointer hover:bg-gray-100"
+                                    >
+                                      <span>{table.Table_Name}</span>
+                                      {isSelected && <span className="text-blue-600 font-bold">✔</span>}
+                                    </div>
+                                  );
+                                })}
 
-    {orderType === "DINE_IN" && (
-      // <div className="flex flex-wrap gap-2">
-      <div className="min-w-0 flex flex-wrap content-start items-start gap-2 mt-4">
-        {selectedTables.map((name) => (
-          <span
-            key={name}
-            className="px-3 py-1 bg-blue-200 text-blue-900 rounded-md text-sm flex items-center gap-2"
-          >
-            {name}
-            <button
-              type="button"
-              className="text-red-600 font-bold"
-              onClick={() => {
-                const updated = selectedTables.filter((t) => t !== name);
-                setValue("Table_Names", updated, {
-                  shouldDirty: true,
-                  shouldValidate: true,
-                });
-              }}
-            >
-              ×
-            </button>
-          </span>
-        ))}
+                              {tables?.tables?.filter((table) =>
+                                table.Table_Name.toLowerCase().includes(tableSearch.toLowerCase())
+                              ).length === 0 && (
+                                  <p className="px-3 py-2 text-gray-500">No table found</p>
+                                )}
+                            </div>
+                          )}
+                        </div>
+                      )}
 
-        {selectedTables.length === 0 && (
-          <p className="text-gray-500 flex w-full items-center justify-center">
-            No tables selected
-          </p>
-        )}
-      </div>
-    )}
+                      {orderType === "DINE_IN" && (
+                        // <div className="flex flex-wrap gap-2">
+                        <div className="min-w-0 flex flex-wrap content-start items-start gap-2 mt-4">
+                          {selectedTables.map((name) => (
+                            <span
+                              key={name}
+                              className="px-3 py-1 bg-blue-200 text-blue-900 rounded-md text-sm flex items-center gap-2"
+                            >
+                              {name}
+                              <button
+                                type="button"
+                                className="text-red-600 font-bold"
+                                onClick={() => {
+                                  const updated = selectedTables.filter((t) => t !== name);
+                                  setValue("Table_Names", updated, {
+                                    shouldDirty: true,
+                                    shouldValidate: true,
+                                  });
+                                }}
+                              >
+                                ×
+                              </button>
+                            </span>
+                          ))}
 
-    <div className="w-full">
-      <input
-        type="text"
-        placeholder="Search ..."
-        value={searchTerm}
-        onChange={(e) => setSearchTerm(e.target.value)}
-        className="w-full"
-      />
-    </div>
-  </div>
-  {/* <div
+                          {selectedTables.length === 0 && (
+                            <p className="text-gray-500 flex w-full items-center justify-center">
+                              No tables selected
+                            </p>
+                          )}
+                        </div>
+                      )}
+
+                      <div className="w-full">
+                        <input
+                          type="text"
+                          placeholder="Search ..."
+                          value={searchTerm}
+                          onChange={(e) => setSearchTerm(e.target.value)}
+                          className="w-full"
+                        />
+                      </div>
+                    </div>
+                    {/* <div
   className={`grid grid-cols-1 gap-3 sm:gap-4 items-start ${
     orderType === "DINE_IN"
       ? "md:grid-cols-2 lg:grid-cols-4"
@@ -2442,329 +2309,348 @@ const renderActionButtons = (closeDrawer) => (
   </div>
 </div> */}
 
-  {/* ═════════ MOBILE FLOATING BUTTONS ═════════ */}
-  <div className="flex lg:hidden fixed bottom-4 left-0 right-0 z-40 justify-between px-4 pointer-events-none">
-    <button
-      type="button"
-      onClick={() => setShowCategoryDrawer(true)}
-      className="pointer-events-auto flex items-center gap-1 bg-white border border-gray-200 text-[#ff0000] font-bold px-4 py-2 rounded-full shadow-lg text-sm"
-    >
-      ☰ Categories
-    </button>
+                    {/* ═════════ MOBILE FLOATING BUTTONS ═════════ */}
+                    <div className="flex lg:hidden fixed bottom-4 left-0 right-0 z-40 justify-between px-4 pointer-events-none">
+                      <button
+                        type="button"
+                        onClick={() => setShowCategoryDrawer(true)}
+                        className="pointer-events-auto flex items-center gap-1 bg-white border border-gray-200 text-[#ff0000] font-bold px-4 py-2 rounded-full shadow-lg text-sm"
+                      >
+                        ☰ Categories
+                      </button>
 
-    <button
-      type="button"
-      onClick={() => setShowOrderDrawer(true)}
-      className="pointer-events-auto relative flex items-center gap-1 text-white font-bold px-4 py-2 rounded-full shadow-lg text-sm"
-      style={{ backgroundColor: "#ff0000" }}
-    >
-      🧾 Order
-      {totalItems > 0 && (
-        <span className="absolute -top-2 -right-2 bg-white text-[#ff0000] text-[10px] font-bold w-5 h-5 flex items-center justify-center rounded-full shadow">
-          {totalItems}
-        </span>
-      )}
-    </button>
-  </div>
+                      <button
+                        type="button"
+                        onClick={() => setShowOrderDrawer(true)}
+                        className="pointer-events-auto relative flex items-center gap-1 text-white font-bold px-4 py-2 rounded-full shadow-lg text-sm"
+                        style={{ backgroundColor: "#ff0000" }}
+                      >
+                        🧾 Order
+                        {totalItems > 0 && (
+                          <span className="absolute -top-2 -right-2 bg-white text-[#ff0000] text-[10px] font-bold w-5 h-5 flex items-center justify-center rounded-full shadow">
+                            {totalItems}
+                          </span>
+                        )}
+                      </button>
+                    </div>
 
-  {/* ═════════ MOBILE CATEGORY DRAWER ═════════ */}
-  {showCategoryDrawer && (
-    <div className="lg:hidden fixed inset-0 z-50 flex">
-      <button
-        type="button"
-        className="absolute inset-0 bg-black/40"
-        onClick={() => setShowCategoryDrawer(false)}
-      />
-       <div className="relative w-64 bg-white h-[calc(100%-6rem)] mt-24 flex flex-col shadow-2xl z-10">
-      {/* <div className="relative w-64 bg-white h-full flex flex-col shadow-2xl z-10"> */}
-        <div className="px-4 py-3 bg-[#ff0000] flex justify-between items-center">
-          <h4 className="text-white font-bold text-sm uppercase tracking-wide">Categories</h4>
-          <button
-            type="button"
-            onClick={() => setShowCategoryDrawer(false)}
-            className="text-white text-xl font-bold"
-            style={{ backgroundColor: "transparent" }}
-          >
-            ✖
-          </button>
-        </div>
+                    {/* ═════════ MOBILE CATEGORY DRAWER ═════════ */}
+                    {showCategoryDrawer && (
+                      <div className="lg:hidden fixed inset-0 z-50 flex">
+                        <button
+                          type="button"
+                          className="absolute inset-0 bg-black/40"
+                          onClick={() => setShowCategoryDrawer(false)}
+                        />
+                        <div className="relative w-64 bg-white h-[calc(100%-6rem)] mt-24 flex flex-col shadow-2xl z-10">
+                          {/* <div className="relative w-64 bg-white h-full flex flex-col shadow-2xl z-10"> */}
+                          <div className="px-4 py-3 bg-[#ff0000] flex justify-between items-center">
+                            <h4 className="text-white font-bold text-sm uppercase tracking-wide">Categories</h4>
+                            <button
+                              type="button"
+                              onClick={() => setShowCategoryDrawer(false)}
+                              className="text-white text-xl font-bold"
+                              style={{ backgroundColor: "transparent" }}
+                            >
+                              ✖
+                            </button>
+                          </div>
 
-        <div className="flex-1 overflow-y-auto py-2 px-2 space-y-1">
-          {newCategories.map((cat, index) => (
-            <button
-              type="button"
-              key={index}
-              onClick={() => {
-                setActiveCategory(cat);
-                setShowCategoryDrawer(false);
-              }}
-              className={`w-full text-left px-3 py-2 rounded-lg text-sm font-medium transition-all ${
-                activeCategory === cat
-                  ? "bg-[#ff0000] text-white shadow-sm"
-                  : "bg-gray-50 hover:bg-red-50 text-gray-700 border border-gray-100"
-              }`}
-            >
-              {cat}
-            </button>
-          ))}
-        </div>
-      </div>
-    </div>
-  )}
+                          <div className="flex-1 overflow-y-auto py-2 px-2 space-y-1">
+                            {newCategories.map((cat, index) => (
+                              <button
+                                type="button"
+                                key={index}
+                                onClick={() => {
+                                  setActiveCategory(cat);
+                                  setShowCategoryDrawer(false);
+                                }}
+                                className={`w-full text-left px-3 py-2 rounded-lg text-sm font-medium transition-all ${activeCategory === cat
+                                  ? "bg-[#ff0000] text-white shadow-sm"
+                                  : "bg-gray-50 hover:bg-red-50 text-gray-700 border border-gray-100"
+                                  }`}
+                              >
+                                {cat}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      </div>
+                    )}
 
-  {/* ═════════ MOBILE ORDER DRAWER ═════════ */}
-  {showOrderDrawer && (
-    <div className="lg:hidden fixed inset-0 z-50 flex flex-col justify-end">
-      <button
-        type="button"
-        className="absolute inset-0 bg-black/40"
-        onClick={() => setShowOrderDrawer(false)}
-      />
-      <div
-        className="relative bg-white rounded-t-2xl shadow-2xl z-10 flex flex-col"
-        style={{ maxHeight: "80vh" }}
-      >
-        <div className="flex justify-center pt-3 pb-1">
-          <div className="w-10 h-1 bg-gray-300 rounded-full" />
-        </div>
+                    {/* ═════════ MOBILE ORDER DRAWER ═════════ */}
+                    {showOrderDrawer && (
+                      <div className="lg:hidden fixed inset-0 z-50 flex flex-col justify-end">
+                        <button
+                          type="button"
+                          className="absolute inset-0 bg-black/40"
+                          onClick={() => setShowOrderDrawer(false)}
+                        />
+                        <div
+                          className="relative bg-white rounded-t-2xl shadow-2xl z-10 flex flex-col"
+                          style={{ maxHeight: "80vh" }}
+                        >
+                          <div className="flex justify-center pt-3 pb-1">
+                            <div className="w-10 h-1 bg-gray-300 rounded-full" />
+                          </div>
 
-        <div className="px-4 py-3 bg-[#ff0000] flex justify-between items-center">
-          <h4 className="text-white font-bold text-sm uppercase tracking-wide">Order Summary</h4>
-          <div className="flex items-center gap-3">
-            <span className="relative">
-              <ShoppingCart size={20} className="text-white" />
-              {totalItems > 0 && (
-                <span className="absolute -top-2 -right-2 bg-white text-[#ff0000] text-[10px] font-bold w-4 h-4 flex items-center justify-center rounded-full">
-                  {totalItems}
-                </span>
-              )}
-            </span>
-            <button
-              type="button"
-              onClick={() => setShowOrderDrawer(false)}
-              className="text-white text-xl font-bold"
-              style={{ backgroundColor: "transparent" }}
-            >
-              ✖
-            </button>
-          </div>
-        </div>
+                          <div className="px-4 py-3 bg-[#ff0000] flex justify-between items-center">
+                            <h4 className="text-white font-bold text-sm uppercase tracking-wide">Order Summary</h4>
+                            <div className="flex items-center gap-3">
+                              <span className="relative">
+                                <ShoppingCart size={20} className="text-white" />
+                                {totalItems > 0 && (
+                                  <span className="absolute -top-2 -right-2 bg-white text-[#ff0000] text-[10px] font-bold w-4 h-4 flex items-center justify-center rounded-full">
+                                    {totalItems}
+                                  </span>
+                                )}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => setShowOrderDrawer(false)}
+                                className="text-white text-xl font-bold"
+                                style={{ backgroundColor: "transparent" }}
+                              >
+                                ✖
+                              </button>
+                            </div>
+                          </div>
 
-        <div className="flex-1 overflow-y-auto px-4 py-3 space-y-2">{renderSummaryRows()}</div>
+                          <div className="flex-1 overflow-y-auto px-4 py-3 space-y-2">{renderSummaryRows()}</div>
 
-        <div className="border-t px-4 py-3 space-y-2 bg-white">
-          <div className="flex justify-between font-bold text-gray-900">
-            <span>Total</span>
-            <span className="text-[#ff0000] text-lg">₹{watch("Amount")}</span>
-          </div>
+                          <div className="border-t px-4 py-3 space-y-2 bg-white">
+                            <div className="flex justify-between font-bold text-gray-900">
+                              <span>Total</span>
+                              <span className="text-[#ff0000] text-lg">₹{watch("Amount")}</span>
+                            </div>
 
-          {renderActionButtons(() => setShowOrderDrawer(false))}
-        </div>
-      </div>
-    </div>
-  )}
+                            {renderActionButtons(() => setShowOrderDrawer(false))}
+                          </div>
+                        </div>
+                      </div>
+                    )}
 
-  {/* ═════════ DESKTOP: 3 COLUMNS ═════════ */}
-  <div className="hidden lg:flex h-[calc(100vh-120px)] min-h-[560px] bg-gradient-to-br from-orange-50 via-white to-red-50">
-    {/* LEFT: categories */}
-    <aside className="w-[180px] lg:w-[200px] h-full flex-shrink-0 bg-white shadow-md flex flex-col overflow-y-auto border-r">
-      <div className="px-3 py-3 border-b bg-[#ff0000]">
-        <h4 className="text-white font-bold text-sm tracking-wide uppercase">Categories</h4>
-      </div>
+                    {/* ═════════ DESKTOP: 3 COLUMNS ═════════ */}
+                    <div className="hidden lg:flex h-[calc(100vh-120px)] min-h-[560px] bg-gradient-to-br from-orange-50 via-white to-red-50">
+                      {/* LEFT: categories */}
+                      <aside className="w-[180px] lg:w-[200px] h-full flex-shrink-0 bg-white shadow-md flex flex-col overflow-y-auto border-r">
+                        <div className="px-3 py-3 border-b bg-[#ff0000]">
+                          <h4 className="text-white font-bold text-sm tracking-wide uppercase">Categories</h4>
+                        </div>
 
-      <div className="flex flex-col overflow-y-auto flex-1 min-h-0 py-2 gap-1 px-2">
-        {newCategories.map((cat, index) => (
-          <button
-            type="button"
-            key={index}
-            onClick={() => setActiveCategory(cat)}
-            className={`w-full text-left px-3 py-2 rounded-lg text-sm font-medium transition-all ${
-              activeCategory === cat
-                ? "bg-[#ff0000] text-white shadow-sm"
-                : "bg-gray-50 hover:bg-red-50 text-gray-700 border border-gray-100"
-            }`}
-          >
-            {cat}
-          </button>
-        ))}
-      </div>
-    </aside>
+                        <div className="flex flex-col overflow-y-auto flex-1 min-h-0 py-2 gap-1 px-2">
+                          {newCategories.map((cat, index) => (
+                            <button
+                              type="button"
+                              key={index}
+                              onClick={() => setActiveCategory(cat)}
+                              className={`w-full text-left px-3 py-2 rounded-lg text-sm font-medium transition-all ${activeCategory === cat
+                                ? "bg-[#ff0000] text-white shadow-sm"
+                                : "bg-gray-50 hover:bg-red-50 text-gray-700 border border-gray-100"
+                                }`}
+                            >
+                              {cat}
+                            </button>
+                          ))}
+                        </div>
+                      </aside>
 
-    {/* MIDDLE: items */}
-    <main className="flex-1 overflow-y-auto px-3 py-4">
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-        {isMenuItemsLoading || isFetching ? (
-          renderSkeletons(12)
-        ) : filteredItems.length > 0 ? (
-          filteredItems.map((item, index) => renderItemCard(item, index))
-        ) : (
-          <p className="text-gray-500 text-center col-span-full">No items found</p>
-        )}
-      </div>
-    </main>
+                      {/* MIDDLE: items */}
+                      <main className="flex-1 overflow-y-auto px-3 py-4">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+                          {isMenuItemsLoading || isFetching ? (
+                            renderSkeletons(12)
+                          ) : filteredItems.length > 0 ? (
+                            filteredItems.map((item, index) => renderItemCard(item, index))
+                          ) : (
+                            <p className="text-gray-500 text-center col-span-full">No items found</p>
+                          )}
+                        </div>
+                      </main>
 
-    {/* RIGHT: order summary */}
-    <aside className="w-[280px] lg:w-[300px] flex-shrink-0 bg-white shadow-md flex flex-col border-l overflow-y-auto">
-      <div className="px-4 py-3 bg-[#ff0000] flex items-center justify-between flex-shrink-0">
-        <h4 className="text-white font-bold text-sm tracking-wide uppercase">Order Summary</h4>
-        <span className="relative">
-          <ShoppingCart size={20} className="text-white" />
-          {totalItems > 0 && (
-            <span className="absolute -top-2 -right-2 bg-white text-[#ff0000] text-[10px] font-bold w-4 h-4 flex items-center justify-center rounded-full shadow">
-              {totalItems}
-            </span>
-          )}
-        </span>
-      </div>
+                      {/* RIGHT: order summary */}
+                      <aside className="w-[280px] lg:w-[300px] flex-shrink-0 bg-white shadow-md flex flex-col border-l overflow-y-auto">
+                        <div className="px-4 py-3 bg-[#ff0000] flex items-center justify-between flex-shrink-0">
+                          <h4 className="text-white font-bold text-sm tracking-wide uppercase">Order Summary</h4>
+                          <span className="relative">
+                            <ShoppingCart size={20} className="text-white" />
+                            {totalItems > 0 && (
+                              <span className="absolute -top-2 -right-2 bg-white text-[#ff0000] text-[10px] font-bold w-4 h-4 flex items-center justify-center rounded-full shadow">
+                                {totalItems}
+                              </span>
+                            )}
+                          </span>
+                        </div>
 
-      <div className="flex-1 overflow-y-auto px-3 py-3 space-y-2 min-h-0">
-        {renderSummaryRows()}
-      </div>
+                        <div className="flex-1 overflow-y-auto px-3 py-3 space-y-2 min-h-0">
+                          {renderSummaryRows()}
+                        </div>
 
-      <div className="border-t bg-white px-4 py-3 space-y-3 flex-shrink-0">
-        <div className="flex justify-between items-center text-base font-bold text-gray-900">
-          <span>Total</span>
-          <span className="text-[#ff0000] text-lg">₹{watch("Amount")}</span>
-        </div>
+                        <div className="border-t bg-white px-4 py-3 space-y-3 flex-shrink-0">
+                          <div className="flex justify-between items-center text-base font-bold text-gray-900">
+                            <span>Total</span>
+                            <span className="text-[#ff0000] text-lg">₹{watch("Amount")}</span>
+                          </div>
 
-        {renderActionButtons()}
-      </div>
-    </aside>
-  </div>
+                          {renderActionButtons()}
+                        </div>
+                      </aside>
+                    </div>
 
-  {/* ═════════ MOBILE: ITEMS ONLY ═════════ */}
-  <div className="lg:hidden bg-gradient-to-br from-orange-50 via-white to-red-50 pb-24">
-    <div className="px-3 py-4 grid grid-cols-2 gap-3">
-      {isMenuItemsLoading || isFetching ? (
-        renderSkeletons(6, true)
-      ) : filteredItems.length > 0 ? (
-        filteredItems.map((item, index) => renderItemCard(item, index, true))
-      ) : (
-        <p className="text-gray-500 text-center col-span-full">No items found</p>
-      )}
-    </div>
-  </div>
+                    {/* ═════════ MOBILE: ITEMS ONLY ═════════ */}
+                    <div className="lg:hidden bg-gradient-to-br from-orange-50 via-white to-red-50 pb-24">
+                      <div className="px-3 py-4 grid grid-cols-2 gap-3">
+                        {isMenuItemsLoading || isFetching ? (
+                          renderSkeletons(6, true)
+                        ) : filteredItems.length > 0 ? (
+                          filteredItems.map((item, index) => renderItemCard(item, index, true))
+                        ) : (
+                          <p className="text-gray-500 text-center col-span-full">No items found</p>
+                        )}
+                      </div>
+                    </div>
 
-  {/* ═════════ BILL SUMMARY SHEET (advance + submit) ═════════ */}
-  {showSummary && (
-    <button
-      type="button"
-      onClick={() => setShowSummary(false)}
-      className="fixed inset-0 bg-black/40 z-40"
-    />
-  )}
+                    {/* ═════════ BILL SUMMARY SHEET (advance + submit) ═════════ */}
+                    {showSummary && (
+                      <button
+                        type="button"
+                        onClick={() => setShowSummary(false)}
+                        className="fixed inset-0 bg-black/40 z-40"
+                      />
+                    )}
 
-  <div
-    style={{ maxHeight: "90dvh" }}
-    className={`fixed inset-x-0 bottom-0 w-full flex flex-col overflow-hidden bg-white shadow-2xl rounded-t-2xl z-50 transform transition-transform duration-300 p-4 ${
-      showSummary ? "translate-y-0" : "translate-y-full"
-    }`}
-  >
-    <div className="w-full flex justify-center py-2">
-      <div className="w-12 h-1.5 bg-gray-300 rounded-full"></div>
-    </div>
+                    <div
+                      style={{ maxHeight: "90dvh" }}
+                      className={`fixed inset-x-0 bottom-0 w-full flex flex-col overflow-hidden bg-white shadow-2xl rounded-t-2xl z-50 transform transition-transform duration-300 p-4 ${showSummary ? "translate-y-0" : "translate-y-full"
+                        }`}
+                    >
+                      <div className="w-full flex justify-center py-2">
+                        <div className="w-12 h-1.5 bg-gray-300 rounded-full"></div>
+                      </div>
 
-    <div className="px-4 pb-3 border-b">
-      <div className="flex justify-between items-center">
-        <div className="flex justify-center items-center mx-auto">
-          <h2 className="text-lg font-bold text-gray-700">Bill Summary</h2>
-        </div>
-        <button
-          type="button"
-          style={{ backgroundColor: "transparent", fontSize: "30px" }}
-          className="text-gray-500 text-2xl font-bold"
-          onClick={() => setShowSummary(false)}
-        >
-          ✖
-        </button>
-      </div>
-    </div>
+                      <div className="px-4 pb-3 border-b">
+                        <div className="flex justify-between items-center">
+                          <div className="flex justify-center items-center mx-auto">
+                            <h2 className="text-lg font-bold text-gray-700">Bill Summary</h2>
+                          </div>
+                          <button
+                            type="button"
+                            style={{ backgroundColor: "transparent", fontSize: "30px" }}
+                            className="text-gray-500 text-2xl font-bold"
+                            onClick={() => setShowSummary(false)}
+                          >
+                            ✖
+                          </button>
+                        </div>
+                      </div>
 
-    <div className="px-4 py-3 min-h-0 flex-1 overflow-y-auto overscroll-contain">
-      {summaryItems.map((item, index) => (
-        <div key={index} className="border-b pb-2 mb-2">
-          <div className="flex justify-between">
-            <span className="font-semibold">{item?.Item_Name}</span>
-            <span>x {item?.Item_Quantity}</span>
-          </div>
-          <div className="flex justify-between text-sm text-gray-500">
-            <span>Amount</span>
-            <span>₹{item?.Amount}</span>
-          </div>
-        </div>
-      ))}
-    </div>
+                      <div className="px-4 py-3 min-h-0 flex-1 overflow-y-auto overscroll-contain">
+                        {summaryItems.map((item, index) => (
+                          <div key={index} className="border-b pb-2 mb-2">
+                            <div className="flex justify-between">
+                              <span className="font-semibold">{item?.Item_Name}</span>
+                              <span>x {item?.Item_Quantity}</span>
+                            </div>
+                            <div className="flex justify-between text-sm text-gray-500">
+                              <span>Amount</span>
+                              <span>₹{item?.Amount}</span>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
 
-    <div className="px-4 py-3 border-t shrink-0 bg-white">
-      <div className="flex justify-between text-lg font-bold text-gray-900">
-        <span>Total</span>
-        <span>₹{watch("Amount")}</span>
-      </div>
+                      <div className="px-4 py-3 border-t shrink-0 bg-white">
+                        <div className="space-y-2 mb-3">
+                          {/* Subtotal */}
+                          <div className="flex justify-between text-sm text-gray-600">
+                            <span>Subtotal</span>
+                            <span>₹{bill.subtotal.toFixed(2)}</span>
+                          </div>
 
-      <div className="border-b pb-2 mb-2"></div>
+                          {/* CGST / SGST or IGST */}
+                          {bill.taxBreakdown.map((tax) => (
+                            <div
+                              key={tax.label}
+                              className="flex justify-between text-sm text-gray-600"
+                            >
+                              <span>{tax.label}</span>
+                              <span>₹{tax.amount.toFixed(2)}</span>
+                            </div>
+                          ))}
 
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div className="hidden sm:block"></div>
-        <div className="hidden sm:block"></div>
-        <div style={{ marginTop: "0px" }} className="flex gap-4 justify-center items-center">
-          <span className="active whitespace-nowrap">Advance payment</span>
-          <input
-            type="number"
-            id="Advance_Payment"
-            value={watch("Advance_Payment") ?? ""}
-            min={preBookedOrderDetails?.order?.Advance_Payment ?? 0}
-            className="w-full outline-none border-b border-gray-400 text-gray-900"
-            onChange={(e) => {
-              const value = e.target.value;
-              if (value === "") {
-                setValue("Advance_Payment", "", { shouldValidate: false });
-                return;
-              }
-              setValue("Advance_Payment", Number(value), { shouldValidate: false });
-            }}
-            onBlur={() => {
-              const minAdvance = preBookedOrderDetails?.order?.Advance_Payment ?? 0;
-              const current = Number(watch("Advance_Payment")) || 0;
-              if (current < minAdvance) {
-                setValue("Advance_Payment", minAdvance, { shouldValidate: true });
-              }
-            }}
-          />
-        </div>
-      </div>
+                          {/* Grand Total */}
+                          <div className="flex justify-between text-lg font-bold text-gray-900">
+                            <span>Total</span>
+                            <span >
+                              ₹{bill.total.toFixed(2)}
+                            </span>
+                          </div>
+                        </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div className="hidden sm:block"></div>
-        <div className="hidden sm:block"></div>
-        <div style={{ marginTop: "0px" }} className="flex gap-4 justify-center items-center">
-          <span className="active whitespace-nowrap">
-            {paymentLeft < 0 ? "Extra Paid" : "Payment Left"}
-          </span>
-          <input
-            type="number"
-            readOnly
-            id="Payment_Left"
-            value={Math.abs(paymentLeft).toFixed(2)}
-            className="w-full outline-none border-b border-gray-400 text-gray-900"
-            style={{ outline: "none", marginBottom: "0px" }}
-          />
-        </div>
-      </div>
+                        <div className="border-b pb-2 mb-2"></div>
 
-      <div className="flex justify-center mt-4">
-        <button
-          style={{ backgroundColor: "#ff0000" }}
-          type="submit"
-          disabled={isUpdateOrderLoading}
-          className="w-16 h-10 flex items-center justify-center rounded-md text-white shadow"
-        >
-          {isUpdateOrderLoading ? "Saving..." : "OK"}
-        </button>
-      </div>
-    </div>
-  </div>
-</form>
-</div>
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                          <div className="hidden sm:block"></div>
+                          <div className="hidden sm:block"></div>
+                          <div style={{ marginTop: "0px" }} className="flex gap-4 justify-center items-center">
+                            <span className="active whitespace-nowrap">Advance payment</span>
+                            <input
+                              type="number"
+                              id="Advance_Payment"
+                              value={watch("Advance_Payment") ?? ""}
+                              min={preBookedOrderDetails?.order?.Advance_Payment ?? 0}
+                              className="w-full outline-none border-b border-gray-400 text-gray-900"
+                              onChange={(e) => {
+                                const value = e.target.value;
+                                if (value === "") {
+                                  setValue("Advance_Payment", "", { shouldValidate: false });
+                                  return;
+                                }
+                                setValue("Advance_Payment", Number(value), { shouldValidate: false });
+                              }}
+                              onBlur={() => {
+                                const minAdvance = preBookedOrderDetails?.order?.Advance_Payment ?? 0;
+                                const current = Number(watch("Advance_Payment")) || 0;
+                                if (current < minAdvance) {
+                                  setValue("Advance_Payment", minAdvance, { shouldValidate: true });
+                                }
+                              }}
+                            />
+                          </div>
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                          <div className="hidden sm:block"></div>
+                          <div className="hidden sm:block"></div>
+                          <div style={{ marginTop: "0px" }} className="flex gap-4 justify-center items-center">
+                            <span className="active whitespace-nowrap">
+                              {paymentLeft < 0 ? "Extra Paid" : "Payment Left"}
+                            </span>
+                            <input
+                              type="number"
+                              readOnly
+                              id="Payment_Left"
+                              value={Math.abs(paymentLeft).toFixed(2)}
+                              className="w-full outline-none border-b border-gray-400 text-gray-900"
+                              style={{ outline: "none", marginBottom: "0px" }}
+                            />
+                          </div>
+                        </div>
+
+                        <div className="flex justify-center mt-4">
+                          <button
+                            style={{ backgroundColor: "#ff0000" }}
+                            type="submit"
+                            disabled={isUpdateOrderLoading}
+                            className="w-16 h-10 flex items-center justify-center rounded-md text-white shadow"
+                          >
+                            {isUpdateOrderLoading ? "Saving..." : "OK"}
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  </form>
+                </div>
 
               </div>
 
@@ -2775,7 +2661,7 @@ const renderActionButtons = (closeDrawer) => (
             </div>
             <div style={{ padding: "0", backgroundColor: "#f1f1f19d" }}
               className="tab-inn">
-             
+
               {preBookBillModalOpen &&
                 <PreBookBillModal
                   onClose={() => setPreBookBillModalOpen(false)}

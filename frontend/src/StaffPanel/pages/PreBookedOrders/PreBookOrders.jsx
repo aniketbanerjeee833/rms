@@ -31,7 +31,7 @@ import { useAddPreBookOrderMutation, useGetAllCustomersQuery } from "../../../re
 import { io } from "socket.io-client";
 
 import { useMemo } from "react";
-import { useGetAllCategoriesQuery } from "../../../redux/api/itemApi";
+import { useGetActiveTaxTypeQuery, useGetAllCategoriesQuery } from "../../../redux/api/itemApi";
 
 
 
@@ -72,7 +72,12 @@ export default function PreBookOrders() {
   // const[customerModal,setShowCustomerModal]=useState(false);
   //const[addParty, { isLoading }] = useAddPartyMutation();
   const [isExistingCustomer, setIsExistingCustomer] = useState(false);
+  const { data: taxResponse, isLoading: isTaxLoading } =
+    useGetActiveTaxTypeQuery();
 
+  const activeTaxType = taxResponse?.data?.tax_type || "None";
+
+  const taxRate = TAX_RATES[activeTaxType] ?? 0;
 
 
 
@@ -87,14 +92,7 @@ export default function PreBookOrders() {
 
 
   const navigate = useNavigate();
-  // const { data: parties } = useGetAllPartiesQuery();
 
-  // console.log(items, "items");
-
-  //const [open, setOpen] = useState(false);
-  //const[categoryOpen,setCategoryOpen] = useState(false);
-  // const [showModal, setShowModal] = useState(false);
-  //const[selected,setSelected] = useState([]);
 
   const [open, setOpen] = useState(false);
   // const [newCategory, setNewCategory] = useState("");
@@ -278,6 +276,66 @@ export default function PreBookOrders() {
     setValue("Amount", subTotal.toFixed(2));
   };
 
+
+const calculateBill = (advanceValue = watch("Advance_Payment")) => {
+  const subtotal = Number(
+    Number(watch("Sub_Total") || 0).toFixed(2)
+  );
+
+  const normalizedTaxType = String(activeTaxType || "None")
+    .trim()
+    .toUpperCase();
+
+  const taxMatch = normalizedTaxType.match(
+    /^(GST|IGST)\s*(\d+(?:\.\d+)?)\s*%?$/
+  );
+
+  const rate = taxMatch ? Number(taxMatch[2]) : 0;
+
+  // Calculate complete GST first.
+  const taxAmount = Number(
+    ((subtotal * rate) / 100).toFixed(2)
+  );
+
+  let taxBreakdown = [];
+
+  if (normalizedTaxType.startsWith("GST") && rate > 0) {
+    const halfRate = rate / 2;
+
+    const cgst = Number((taxAmount / 2).toFixed(2));
+    const sgst = Number((taxAmount - cgst).toFixed(2));
+
+    taxBreakdown = [
+      { label: `CGST (${halfRate}%)`, amount: cgst },
+      { label: `SGST (${halfRate}%)`, amount: sgst },
+    ];
+  } else if (normalizedTaxType.startsWith("IGST") && rate > 0) {
+    taxBreakdown = [
+      { label: `IGST (${rate}%)`, amount: taxAmount },
+    ];
+  }
+
+  const total = Number(
+    (subtotal + taxAmount).toFixed(2)
+  );
+
+  const advance = Number(
+    Number(advanceValue || 0).toFixed(2)
+  );
+
+  return {
+    subtotal,
+    taxAmount,
+    taxBreakdown,
+    total,
+    advance,
+    paymentLeft: Number(
+      Math.max(0, total - advance).toFixed(2)
+    ),
+  };
+};
+
+
   useEffect(() => {
     // Wait until the menu for the selected order type has loaded.
     if (isFetching || !items?.length) return;
@@ -445,7 +503,7 @@ export default function PreBookOrders() {
       // setActiveCategory("All");
     }
   }, [filteredItems, activeCategory]);
-  console.log(filteredItems, "filteredItems")
+  //console.log(filteredItems, "filteredItems")
 
   const toMySQLTime = (hour, minute, period) => {
     let h = parseInt(hour, 10);
@@ -458,23 +516,75 @@ export default function PreBookOrders() {
 
     return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}:00`;
   };
-  const printPreBookReceipt = (invoiceDetails, bookingTimeForReceipt) => {
-    //   const getCurrentDate = () =>
-    //     new Date().toLocaleDateString("en-GB");
 
-    //   const getCurrentTime = () =>
-    //     new Date().toLocaleTimeString("en-US", {
-    //       hour: "2-digit",
-    //       minute: "2-digit",
-    //       hour12: true,
-    //     });
-    // const total = invoiceDetails?.Final_Amount ?? 0;
 
-    const html = `<!DOCTYPE html>
+const printPreBookReceipt = (invoiceDetails, bookingTimeForReceipt) => {
+  const subtotal = Number(invoiceDetails?.Sub_Total || 0);
+
+  const normalizedTaxType = String(
+    invoiceDetails?.Tax_Type || activeTaxType || "None"
+  )
+    .trim()
+    .toUpperCase();
+
+  const taxMatch = normalizedTaxType.match(
+    /^(GST|IGST)\s*(\d+(?:\.\d+)?)\s*%?$/
+  );
+
+  const rate = taxMatch ? Number(taxMatch[2]) : 0;
+
+  // Prefer the exact tax amount saved by backend.
+  const taxAmount = Number(
+    Number(invoiceDetails?.Tax_Amount ?? 0).toFixed(2)
+  );
+
+  let taxRows = "";
+
+  if (normalizedTaxType.startsWith("GST") && rate > 0) {
+    const halfRate = rate / 2;
+
+    const cgst = Number((taxAmount / 2).toFixed(2));
+    const sgst = Number((taxAmount - cgst).toFixed(2));
+
+    taxRows = `
+      <div class="summary-row">
+        <span>CGST (${halfRate}%)</span>
+        <span>₹${cgst.toFixed(2)}</span>
+      </div>
+
+      <div class="summary-row">
+        <span>SGST (${halfRate}%)</span>
+        <span>₹${sgst.toFixed(2)}</span>
+      </div>
+    `;
+  } else if (normalizedTaxType.startsWith("IGST") && rate > 0) {
+    taxRows = `
+      <div class="summary-row">
+        <span>IGST (${rate}%)</span>
+        <span>₹${taxAmount.toFixed(2)}</span>
+      </div>
+    `;
+  }
+
+  const grandTotal = Number(
+    (subtotal + taxAmount).toFixed(2)
+  );
+
+  const advance = Number(
+    invoiceDetails?.Advance_Payment || 0
+  );
+
+  const paymentLeft = Number(
+    Math.max(0, grandTotal - advance).toFixed(2)
+  );
+
+  const html = `
+
+    <!DOCTYPE html>
 <html>
 <head>
- 
   <meta charset="UTF-8">
+
   <style>
     * {
       margin: 0;
@@ -495,22 +605,13 @@ export default function PreBookOrders() {
       print-color-adjust: exact;
     }
 
-    /* 🔥 SAFE PRINTABLE WIDTH */
     .invoice {
       width: 46mm;
       margin: 0 auto;
       padding: 1mm;
     }
-       .invoice-kitchen {
-      width: 46mm;
-      margin: 0 auto;
-      padding: 1mm;
-      margin-top: 10px;
-    }
 
-
-    .header-center,
-    .header-middle {
+    .header-center {
       text-align: center;
       margin-bottom: 6px;
       border-bottom: 1px dashed #000;
@@ -533,24 +634,23 @@ export default function PreBookOrders() {
       margin: 5px 0;
     }
 
-   .info-row.date-time {
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  font-size: 9px;
-  font-weight: 700;
-  width: 100%;
-}
+    .info-row.date-time {
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      font-size: 9px;
+      font-weight: 700;
+      width: 100%;
+    }
 
-.info-row.date-time span {
-  white-space: nowrap;   /* 🔥 prevents wrapping */
-}
+    .info-row.date-time span {
+      white-space: nowrap;
+    }
 
     .info-label {
       font-weight: 800;
     }
 
-    /* ITEMS */
     .items-header,
     .item-row {
       display: flex;
@@ -590,7 +690,6 @@ export default function PreBookOrders() {
       text-align: right;
     }
 
-    /* SUMMARY */
     .summary {
       margin-top: 6px;
       font-size: 11px;
@@ -601,6 +700,7 @@ export default function PreBookOrders() {
       display: flex;
       justify-content: space-between;
       margin: 2px 0;
+      gap: 4px;
     }
 
     .summary-row.total {
@@ -636,97 +736,88 @@ export default function PreBookOrders() {
     <div class="header-center">
       <div class="brand" style="font-weight:900;">HELLO GUYS</div>
       <div>Ph: +91 9903106989</div>
- 
+
       <div style="font-size:9px">
-        Address:Shakuntala Park, Kolkata 700061
+        Address: Shakuntala Park, Kolkata 700061
       </div>
-      
+
       <div style="font-size:9px">
         FSSAI No: 12826019000014
       </div>
-     
     </div>
 
     ${invoiceDetails?.Customer_Name ? `
-    <div class="info-row">
-      <span class="info-label">Customer:</span>
-      <span>${invoiceDetails.Customer_Name}</span>
-    </div>` : ``}
+      <div class="info-row">
+        <span class="info-label">Customer:</span>
+        <span>${invoiceDetails.Customer_Name}</span>
+      </div>
+    ` : ""}
 
     ${invoiceDetails?.Customer_Phone ? `
-    <div class="info-row">
-      <span class="info-label">Phone:</span>
-      <span>${invoiceDetails.Customer_Phone}</span>
-    </div>` : ``}
+      <div class="info-row">
+        <span class="info-label">Phone:</span>
+        <span>${invoiceDetails.Customer_Phone}</span>
+      </div>
+    ` : ""}
 
     <div class="line"></div>
 
- 
-
-  <div class="info-row date-time">
-  <span><b>Booking Date:</b> ${invoiceDetails?.Booking_Date}</span>
-  <span><b>Booking Time:</b> ${bookingTimeForReceipt}</span>
-</div>
-
-
-
-   
+    <div class="info-row date-time">
+      <span><b>Booking Date:</b> ${invoiceDetails?.Booking_Date || ""}</span>
+      <span><b>Booking Time:</b> ${bookingTimeForReceipt || ""}</span>
+    </div>
 
     <div class="line-solid"></div>
 
-      ${invoiceDetails?.items?.length > 0
-        ? `
-    <div class="items-header">
-      <div class="col-no">No</div>
-      <div class="item-name">ITEM</div>
-      <div class="item-qty">QTY</div>
-      <div class="item-amount">AMT</div>
-    </div>
-    `
-        : ``
-      }
+    ${invoiceDetails?.items?.length > 0 ? `
+      <div class="items-header">
+        <div class="col-no">No</div>
+        <div class="item-name">ITEM</div>
+        <div class="item-qty">QTY</div>
+        <div class="item-amount">AMT</div>
+      </div>
+    ` : ""}
 
     ${(invoiceDetails?.items || []).map((it, i) => `
       <div class="item-row">
         <div class="col-no">${i + 1}</div>
         <div class="item-name">${it.Item_Name}</div>
         <div class="item-qty">${it.Item_Quantity}</div>
-        <div class="item-amount">₹${Number(it.Amount).toFixed(2)}</div>
+        <div class="item-amount">
+          ₹${Number(it.Amount || 0).toFixed(2)}
+        </div>
       </div>
     `).join("")}
 
     <div class="line-solid"></div>
 
     <div class="summary">
-         ${invoiceDetails?.items?.length > 0 ? `
-      <div class="summary-row">
-        <span>Subtotal</span>
-        <span>₹${Number(invoiceDetails?.Sub_Total).toFixed(2)}</span>
-      </div> ` : ``}
 
+      ${invoiceDetails?.items?.length > 0 ? `
         <div class="summary-row">
-        <span>Advance</span>
-        <span>₹${Number(invoiceDetails?.Advance_Payment).toFixed(2)}</span>
-      </div>
-  ${invoiceDetails?.items?.length > 0 &&
-        Number(invoiceDetails?.Payment_Left) !== 0
-        ? `
-  <div class="summary-row">
-    <span>
-      ${Number(invoiceDetails.Payment_Left) < 0
-          ? "Extra Paid"
-          : "Payment Left"
-        }
-    </span>
-    <span>
-      ₹${Math.abs(Number(invoiceDetails.Payment_Left)).toFixed(2)}
-    </span>
-  </div>
-`
-        : ``
-      }
+          <span>Subtotal</span>
+          <span>₹${subtotal.toFixed(2)}</span>
+        </div>
 
-    
+        ${taxRows}
+
+        <div class="summary-row total">
+          <span>Total</span>
+          <span>₹${grandTotal.toFixed(2)}</span>
+        </div>
+      ` : ""}
+
+      <div class="summary-row">
+        <span>Advance</span>
+        <span>₹${advance.toFixed(2)}</span>
+      </div>
+
+      ${invoiceDetails?.items?.length > 0 && paymentLeft !== 0 ? `
+        <div class="summary-row">
+          <span>${paymentLeft < 0 ? "Extra Paid" : "Payment Left"}</span>
+          <span>₹${Math.abs(paymentLeft).toFixed(2)}</span>
+        </div>
+      ` : ""}
 
     </div>
 
@@ -734,68 +825,12 @@ export default function PreBookOrders() {
       <b>THANK YOU!</b><br>
       Please Visit Again
     </div>
-  </div> <!-- end of .invoice -->
-
-  <!-- ================= KITCHEN COPY ================= -->
-  
-  
 
   </div>
 </body>
-</html>
-`
+</html>`;
 
-    // 🔥 CREATE HIDDEN IFRAME
-    // const iframe = document.createElement("iframe");
-    // iframe.style.position = "fixed";
-    // iframe.style.right = "0";
-    // iframe.style.bottom = "0";
-    // iframe.style.width = "0";
-    // iframe.style.height = "0";
-    // iframe.style.border = "0";
-
-    // document.body.appendChild(iframe);
-
-    // const doc = iframe.contentWindow.document;
-    // doc.open();
-    // doc.write(html);
-    // doc.close();
-
-    // // ✅ THIS WAS MISSING
-    // iframe.onload = () => {
-    //   iframe.contentWindow.focus();
-    //   iframe.contentWindow.print();
-    // };
-
-    // // 🧹 CLEANUP AFTER PRINT
-    // setTimeout(() => {
-    //   document.body.removeChild(iframe);
-    // }, 1000);
-    //  const iframe = document.createElement("iframe");
-    // iframe.style.position = "fixed";
-    // iframe.style.right = "0";
-    // iframe.style.bottom = "0";
-    // iframe.style.width = "0";
-    // iframe.style.height = "0";
-    // iframe.style.border = "0";
-
-    // document.body.appendChild(iframe);
-
-    // const doc = iframe.contentWindow.document;
-    // doc.open();
-    // doc.write(html);
-    // doc.close();
-
-    // // ✅ THIS WAS MISSING
-    // iframe.onload = () => {
-    //   iframe.contentWindow.focus();
-    //   iframe.contentWindow.print();
-    // };
-
-    // // 🧹 CLEANUP AFTER PRINT
-    // setTimeout(() => {
-    //   document.body.removeChild(iframe);
-    // }, 1000);
+    // Print using hidden iframe.
     const iframe = document.createElement("iframe");
     iframe.style.display = "none";
     document.body.appendChild(iframe);
@@ -805,29 +840,17 @@ export default function PreBookOrders() {
     iframe.contentDocument.close();
 
     iframe.onload = () => {
+      iframe.contentWindow.focus();
       iframe.contentWindow.print();
     };
 
-    setTimeout(() => document.body.removeChild(iframe), 1000);
-    // const w = window.open("", "_blank", "width=320,height=600");
-    // const w = window.open("", "_blank");
-    //   if (!w) {
-    //     alert("Please allow pop-ups to print the invoice.");
-    //     return;
-    //   }
-
-    //   w.document.write(html);
-    //   w.document.write(`
-    //   <button onclick="window.print()" 
-    //     style="position:fixed;top:10px;right:10px;padding:8px 12px;
-    //            background:#ff0000;color:white;border:none;border-radius:4px;
-    //            font-size:14px;cursor:pointer;z-index:9999;">
-    //       Print
-    //   </button>
-    // `);
-    //   w.document.close();
-
+    setTimeout(() => {
+      if (document.body.contains(iframe)) {
+        document.body.removeChild(iframe);
+      }
+    }, 1000);
   };
+
 
   const onSubmit = async (data) => {
     console.log("Form Data:", data);
@@ -898,24 +921,9 @@ export default function PreBookOrders() {
       Item_Quantity: item.Item_Quantity,
       Amount: item.Amount,
     }));
-
+    const finalBill = calculateBill(data.Advance_Payment);
     /* ---------------- FINAL PAYLOAD ---------------- */
-    // const payload = {
-    //   Customer_Name: data.Customer_Name || null,
-    //   Customer_Phone: data.Customer_Phone || null,
-    //   userId,
-    //   Table_Names: data.Table_Names,
-    //   Customer_Address: data.Customer_Address || "",
-    //   Booking_Date: data.Booking_Date,
-    //   Booking_Time: bookingTime,
 
-    //   Sub_Total: data.Sub_Total || "0.00",
-    //   Amount: data.Amount || "0.00",
-    //   Advance_Payment: data.Advance_Payment || "0.00",
-    //   Payment_Left: data.Payment_Left || "0.00",
-
-    //   items: itemsSafe, // 👈 EMPTY ARRAY IS OK
-    // };
     const payload = {
       Customer_Name: data.Customer_Name || null,
       Customer_Phone: data.Customer_Phone || null,
@@ -929,10 +937,16 @@ export default function PreBookOrders() {
       Booking_Date: data.Booking_Date,
       Booking_Time: bookingTime,
 
-      Sub_Total: data.Sub_Total || "0.00",
-      Amount: data.Amount || "0.00",
-      Advance_Payment: data.Advance_Payment || "0.00",
-      Payment_Left: data.Payment_Left || "0.00",
+      // Sub_Total: data.Sub_Total || "0.00",
+      // Amount: data.Amount || "0.00",
+      // Advance_Payment: data.Advance_Payment || "0.00",
+      // Payment_Left: data.Payment_Left || "0.00",
+      Sub_Total: finalBill.subtotal.toFixed(2),
+      Amount: finalBill.total.toFixed(2),
+      Advance_Payment: finalBill.advance.toFixed(2),
+      Payment_Left: finalBill.paymentLeft.toFixed(2),
+
+
 
       items: itemsSafe,
     };
@@ -969,17 +983,25 @@ export default function PreBookOrders() {
   const watchedCustomerName = watch("Customer_Name");
   //const hasCustomer = Boolean(customerPhone); // phone is safest
 
-  const subTotal = parseFloat(watch("Sub_Total") || 0.00);
-  const advance = parseFloat(watch("Advance_Payment") || 0.00);
-  const paymentLeft = subTotal - advance;
-  console.log("paymentLeft")
+
+
+  const subTotal = Number(watch("Sub_Total") || 0);
+  const advance = Number(watch("Advance_Payment") || 0);
+
+  const bill = calculateBill(advance);
+  const paymentLeft = bill.paymentLeft;
 
   useEffect(() => {
-    setValue("Payment_Left", paymentLeft < 0 ? paymentLeft : paymentLeft, {
+    if (isTaxLoading) return;
+
+    const currentBill = calculateBill(advance);
+
+    setValue("Payment_Left", currentBill.paymentLeft.toFixed(2), {
       shouldValidate: true,
-      shouldDirty: true
+      shouldDirty: true,
     });
-  }, [subTotal, advance, setValue]);
+  }, [subTotal, advance, activeTaxType, isTaxLoading, setValue]);
+
 
   console.log(summaryItems, "summaryItems");
   // console.log("updateCart", cart);
@@ -1011,8 +1033,8 @@ export default function PreBookOrders() {
           updateCart(item.id, 1, index, item.Item_Name, item.Item_Price);
         }}
         className={`relative bg-white rounded-xl overflow-hidden shadow-md transition-all duration-300 ${unavailable
-            ? "opacity-40 grayscale cursor-not-allowed"
-            : "cursor-pointer hover:shadow-lg"
+          ? "opacity-40 grayscale cursor-not-allowed"
+          : "cursor-pointer hover:shadow-lg"
           } ${inCart ? "border-2 border-green-500" : ""}`}
       >
         {unavailable && (
@@ -1100,8 +1122,8 @@ export default function PreBookOrders() {
                 disabled={qty === 0}
                 onClick={() => updateCart(item.id, -1, index, item.Item_Name, item.Item_Price)}
                 className={`w-7 h-7 flex items-center justify-center rounded-md shadow transition ${qty === 0
-                    ? "bg-gray-300 text-gray-500 cursor-not-allowed"
-                    : "bg-white hover:bg-gray-100 text-[#ff0000]"
+                  ? "bg-gray-300 text-gray-500 cursor-not-allowed"
+                  : "bg-white hover:bg-gray-100 text-[#ff0000]"
                   }`}
               >
                 <Minus className="w-3 h-3" />
@@ -1154,7 +1176,7 @@ export default function PreBookOrders() {
                   </div>
 
                   {/* RIGHT BUTTON SECTION */}
-        
+
                   <div className="
        w-full flex justify-center items-center mb-2 sm:w-auto 
        flex flex-wrap sm:flex-nowrap 
@@ -1193,15 +1215,15 @@ export default function PreBookOrders() {
                     className="  gap-2 flex flex-col w-full
   p-2  gap-6 sm:w-full sm:grid grid-cols-5 sm:flex-row"> */}
 
-<div
-  style={{ marginTop: "0px" }}
-  className="
+                  <div
+                    style={{ marginTop: "0px" }}
+                    className="
     grid grid-cols-1
     sm:grid-cols-2
     lg:grid-cols-5
     w-full p-2 gap-6
   "
->
+                  >
 
                     <div style={{ marginTop: "0px" }} className="input-field relative">
                       <span className="active">
@@ -1520,20 +1542,19 @@ export default function PreBookOrders() {
                     className={`grid grid-cols-1 items-center gap-4 ${orderType === "DINE_IN" ? "sm:grid-cols-4" : "sm:grid-cols-2"
                       }`}
                   > */}
-                 
-<div
-  className={`grid grid-cols-1 items-start gap-4 p-3 ${
-    orderType === "DINE_IN"
-      ? "md:grid-cols-2 xl:grid-cols-4"
-      : "md:grid-cols-2"
-  }`}
->
+
+                  <div
+                    className={`grid grid-cols-1 items-start gap-4 p-3 ${orderType === "DINE_IN"
+                      ? "md:grid-cols-2 xl:grid-cols-4"
+                      : "md:grid-cols-2"
+                      }`}
+                  >
 
 
                     {/* <div className="p-3 mb-4"> */}
                     <div className=" min-w-0 mb-4">
                       <label className="block font-semibold mb-2">Order Type</label>
-                       {/* <div className="flex gap-3"> */}
+                      {/* <div className="flex gap-3"> */}
                       <div className="flex flex-wrap gap-3">
                         <button
                           type="button"
@@ -1543,8 +1564,8 @@ export default function PreBookOrders() {
                             setValue("Table_Names", []);
                           }}
                           className={`px-5 py-2 rounded-md border ${orderType === "TAKEAWAY"
-                              ? "bg-red-600 text-white border-red-600"
-                              : "bg-white text-gray-700"
+                            ? "bg-red-600 text-white border-red-600"
+                            : "bg-white text-gray-700"
                             }`}
                         >
                           Takeaway
@@ -1557,8 +1578,8 @@ export default function PreBookOrders() {
                             setValue("Table_Names", []);
                           }}
                           className={`px-4 py-2 rounded-md border ${orderType === "DINE_IN"
-                              ? "bg-red-600 text-white border-red-600"
-                              : "bg-white text-gray-700"
+                            ? "bg-red-600 text-white border-red-600"
+                            : "bg-white text-gray-700"
                             }`}
                         >
                           Dine-in
@@ -1588,7 +1609,7 @@ export default function PreBookOrders() {
                             }}
                             onBlur={() => setTimeout(() => setOpen(false), 150)}
                             className="w-full outline-none py-1 px-2 text-gray-900"
-                            style={{  border: "none", height: "2rem",marginBottom:"0px" }}
+                            style={{ border: "none", height: "2rem", marginBottom: "0px" }}
                           />
                           <span className="absolute right-0 px-3 top-1/3 text-gray-700">▼</span>
                         </div>
@@ -1635,32 +1656,32 @@ export default function PreBookOrders() {
                     )}
 
                     {orderType === "DINE_IN" && (
-    <div className="min-w-0 flex flex-wrap content-start items-start gap-2 mt-4">
-      {selectedTables.length > 0 ? (
-        selectedTables.map((name, idx) => (
-          <span
-            key={idx}
-            className="max-w-full break-words px-3 py-1 bg-blue-200 text-blue-900 rounded-md text-sm flex items-center gap-2"
-          >
-            <span>{name}</span>
-            <button
-              type="button"
-              className="text-red-600 font-bold shrink-0"
-              onClick={() => {
-                const updated = selectedTables.filter((t) => t !== name);
-                setSelectedTables(updated);
-                setValue("Table_Names", updated);
-              }}
-            >
-              ×
-            </button>
-          </span>
-        ))
-      ) : (
-        <p className="text-gray-500">No tables selected</p>
-      )}
-    </div>
-  )}
+                      <div className="min-w-0 flex flex-wrap content-start items-start gap-2 mt-4">
+                        {selectedTables.length > 0 ? (
+                          selectedTables.map((name, idx) => (
+                            <span
+                              key={idx}
+                              className="max-w-full break-words px-3 py-1 bg-blue-200 text-blue-900 rounded-md text-sm flex items-center gap-2"
+                            >
+                              <span>{name}</span>
+                              <button
+                                type="button"
+                                className="text-red-600 font-bold shrink-0"
+                                onClick={() => {
+                                  const updated = selectedTables.filter((t) => t !== name);
+                                  setSelectedTables(updated);
+                                  setValue("Table_Names", updated);
+                                }}
+                              >
+                                ×
+                              </button>
+                            </span>
+                          ))
+                        ) : (
+                          <p className="text-gray-500">No tables selected</p>
+                        )}
+                      </div>
+                    )}
 
                     <div className="w-full">
                       <input
@@ -1729,8 +1750,8 @@ export default function PreBookOrders() {
                                 setShowCategoryDrawer(false);
                               }}
                               className={`w-full text-left px-3 py-2 rounded-lg text-sm font-medium transition-all ${activeCategory === cat
-                                  ? "bg-[#ff0000] text-white shadow-sm"
-                                  : "bg-gray-50 hover:bg-red-50 text-gray-700 border border-gray-100"
+                                ? "bg-[#ff0000] text-white shadow-sm"
+                                : "bg-gray-50 hover:bg-red-50 text-gray-700 border border-gray-100"
                                 }`}
                             >
                               {cat}
@@ -1828,8 +1849,8 @@ export default function PreBookOrders() {
                             key={index}
                             onClick={() => setActiveCategory(cat)}
                             className={`w-full text-left px-3 py-2 rounded-lg text-sm font-medium transition-all ${activeCategory === cat
-                                ? "bg-[#ff0000] text-white shadow-sm"
-                                : "bg-gray-50 hover:bg-red-50 text-gray-700 border border-gray-100"
+                              ? "bg-[#ff0000] text-white shadow-sm"
+                              : "bg-gray-50 hover:bg-red-50 text-gray-700 border border-gray-100"
                               }`}
                           >
                             {cat}
@@ -1958,9 +1979,33 @@ export default function PreBookOrders() {
                     </div>
 
                     <div className="px-4 py-3 border-t">
-                      <div className="flex justify-between text-lg font-bold text-gray-900">
+                      {/* <div className="flex justify-between text-lg font-bold text-gray-900">
                         <span>Total</span>
                         <span>₹{watch("Amount")}</span>
+                      </div> */}
+                      {/* Subtotal */}
+                      <div className="flex justify-between text-sm text-gray-600 mb-2">
+                        <span>Subtotal</span>
+                        <span>₹{bill.subtotal.toFixed(2)}</span>
+                      </div>
+
+                      {/* GST Breakdown */}
+                      {bill.taxBreakdown.map((tax, index) => (
+                        <div
+                          key={index}
+                          className="flex justify-between text-sm text-gray-600 mb-1"
+                        >
+                          <span>{tax.label}</span>
+                          <span>₹{tax.amount.toFixed(2)}</span>
+                        </div>
+                      ))}
+
+                      <div className="border-b pb-2 mb-2" />
+
+                      {/* Grand Total */}
+                      <div className="flex justify-between text-lg font-bold text-gray-900">
+                        <span>Total</span>
+                        <span>₹{bill.total.toFixed(2)}</span>
                       </div>
 
                       <div className="border-b pb-2 mb-2"></div>

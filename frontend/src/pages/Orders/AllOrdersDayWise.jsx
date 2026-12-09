@@ -304,38 +304,57 @@ export default function AllOrdersDayWise() {
 
     setTimeout(() => document.body.removeChild(iframe), 1000);
   };
- const roundMoney = (value) =>
-  Number(Number(value || 0).toFixed(2));
+  const roundMoney = (value) =>
+    Number(Number(value || 0).toFixed(2));
+  const getTaxBreakdown = (taxType, storedTaxAmount) => {
+    const type = String(taxType || "NONE")
+      .trim()
+      .toUpperCase();
 
-const getTaxBreakdown = (subtotal, taxType) => {
-  const amount = Number(subtotal || 0);
-  const type = String(taxType || "NONE").trim().toUpperCase();
+    const taxAmount = roundMoney(Number(storedTaxAmount || 0));
 
-  if (type === "NONE" || amount <= 0) return [];
+    if (type === "NONE" || taxAmount <= 0) return [];
 
-  const match = type.match(/^GST\s*(\d+(?:\.\d+)?)\s*%?$/);
+    // GST: split stored total tax
+    const gstMatch = type.match(/^GST\s*(\d+(?:\.\d+)?)\s*%?$/);
 
-  if (!match) return [];
+    if (gstMatch) {
+      const taxRate = Number(gstMatch[1]);
+      const halfRate = taxRate / 2;
 
-  const taxRate = Number(match[1]);
-  const halfRate = taxRate / 2;
+      const cgst = roundMoney(taxAmount / 2);
+      const sgst = roundMoney(taxAmount - cgst);
 
-  const cgst = roundMoney((amount * halfRate) / 100);
-  const sgst = roundMoney((amount * halfRate) / 100);
+      return [
+        { label: `CGST (${halfRate}%)`, amount: cgst },
+        { label: `SGST (${halfRate}%)`, amount: sgst },
+      ];
+    }
 
-  return [
-    { label: `CGST (${halfRate}%)`, amount: cgst },
-    { label: `SGST (${halfRate}%)`, amount: sgst },
-  ];
-};
+    // IGST: full tax amount
+    // const igstMatch = type.match(/^IGST\s*(\d+(?:\.\d+)?)\s*%?$/);
+
+    // if (igstMatch) {
+    //   const taxRate = Number(igstMatch[1]);
+
+    //   return [
+    //     { label: `IGST (${taxRate}%)`, amount: taxAmount },
+    //   ];
+    // }
+
+    return [];
+  };
   const getActualDiscountAmount = (invoice, subtotal) => {
     const subTotal = Number(subtotal || 0);
-    const taxAmount = getTaxBreakdown(
-      subTotal,
-      invoice?.Tax_Type
-    ).reduce((sum, tax) => sum + tax.amount, 0);
 
-    const amountAfterTax = subTotal + taxAmount;
+    const taxAmount = Number(
+      invoice?.Tax_Amount || 0
+    );
+
+    const amountAfterTax = Number(
+      (subTotal + taxAmount).toFixed(2)
+    );
+
     const discountValue = Number(invoice?.Discount || 0);
 
     const discountAmount =
@@ -432,12 +451,19 @@ const getTaxBreakdown = (subtotal, taxType) => {
   const printBillInvoice = (data) => {
     if (!data) return;
 
-    const { invoice, order, items = [], tables = [], orderType } = data;
+    const {
+      invoice,
+      order,
+      items = [],
+      tables = [],
+      orderType,
+      originalOrderType,
+    } = data;
     console.log(data, "datainvoice", invoice);
     const subtotal = Number(order?.Sub_Total ?? invoice?.Sub_Total ?? 0);
     const taxBreakdown = getTaxBreakdown(
-      subtotal,
-      invoice?.Tax_Type
+      invoice?.Tax_Type,
+      invoice?.Tax_Amount
     );
     const discountAmount = getActualDiscountAmount(
       invoice,
@@ -707,11 +733,13 @@ ${Number(invoice?.Coupon_Discount_Amount || 0) > 0
 ${Number(invoice?.Service_Charge || 0) > 0
         ? `
 <div class="summary-row">
-  <span>Dine-In Charge&nbsp;</span>
+  <span>
+    ${originalOrderType === "pre-book" ? "Service Charge" : "Dine-In Charge"}&nbsp;
+  </span>
   <span class="service-percentage">
     ${invoice?.Service_Charge_Type === "percentage"
-          ? `${String(invoice.Service_Charge).padStart(2, " ")}% ₹${invoice?.Service_Charge_Amount?.toFixed(2)}`
-          : `₹${invoice?.Service_Charge_Amount?.toFixed(2)}`
+          ? `${String(invoice.Service_Charge).padStart(2, " ")}% ₹${Number(invoice?.Service_Charge_Amount || 0).toFixed(2)}`
+          : `₹${Number(invoice?.Service_Charge_Amount || 0).toFixed(2)}`
         }
   </span>
 </div>
@@ -768,12 +796,19 @@ ${Number(invoice?.Service_Charge || 0) > 0
         throw new Error("Invoice data is unavailable.");
       }
 
-      const { invoice, order, items = [], tables = [], orderType } = data;
+      const {
+        invoice,
+        order,
+        items = [],
+        tables = [],
+        orderType,
+        originalOrderType,
+      } = data;
       const subtotal = Number(order?.Sub_Total ?? invoice?.Sub_Total ?? 0);
 
       const taxBreakdown = getTaxBreakdown(
-        subtotal,
-        invoice?.Tax_Type
+        invoice?.Tax_Type,
+        invoice?.Tax_Amount
       );
 
       const discountAmount = getActualDiscountAmount(
@@ -918,18 +953,7 @@ ${Number(invoice?.Service_Charge || 0) > 0
       });
 
       // MANUAL DISCOUNT
-      // if (Number(invoice?.Discount || 0) > 0) {
-      //   content.push({
-      //     type: "row",
-      //     left: "Discount",
-      //     right:
-      //       invoice?.Discount_Type === "percentage"
-      //         ? `${invoice.Discount}% Rs.${Number(
-      //           invoice?.Discount_Amount || 0,
-      //         ).toFixed(2)}`
-      //         : `₹${Number(invoice?.Discount_Amount || 0).toFixed(2)}`,
-      //   });
-      // }
+
       if (discountAmount > 0) {
         content.push({
           type: "row",
@@ -970,7 +994,10 @@ ${Number(invoice?.Service_Charge || 0) > 0
       if (Number(invoice?.Service_Charge || 0) > 0) {
         content.push({
           type: "row",
-          left: "Dine-In Charge",
+          left:
+            originalOrderType === "pre-book"
+              ? "Service Charge"
+              : "Dine-In Charge",
           right:
             invoice?.Service_Charge_Type === "percentage"
               ? `${invoice.Service_Charge}% Rs.${Number(
@@ -1074,14 +1101,10 @@ ${Number(invoice?.Service_Charge || 0) > 0
     const isTakeawayOrDineInDelivered =
       data?.order?.Delivery_Status?.toLowerCase() === "delivered";
     const isExpanded = expandedInvoice === data.invoice.Invoice_Id;
-    const taxType = String(data?.invoice?.Tax_Type || "NONE").toUpperCase();
-    const taxAmount = Number(data?.invoice?.Tax_Amount || 0);
-
-    const taxMatch = taxType.match(/^GST(\d+(?:\.\d+)?)$/);
-    const taxRate = taxMatch ? Number(taxMatch[1]) : 0;
-
-    const cgstAmount = Number((taxAmount / 2).toFixed(2));
-    const sgstAmount = Number((taxAmount - cgstAmount).toFixed(2));
+    const taxBreakdown = getTaxBreakdown(
+      data?.invoice?.Tax_Type,
+      data?.invoice?.Tax_Amount
+    );
     console.log(data);
     return (
       <div
@@ -1524,42 +1547,26 @@ ${Number(invoice?.Service_Charge || 0) > 0
                   </span>
                 </div>
                 {/* GST BREAKDOWN */}
-                {taxRate > 0 && taxAmount > 0 && (
-                  <>
-                    <div
-                      style={{
-                        display: "flex",
-                        justifyContent: "space-between",
-                        padding: "8px 0",
-                        fontSize: "14px",
-                      }}
-                    >
-                      <span style={{ color: "#666" }}>
-                        CGST ({taxRate / 2}%):
-                      </span>
-                      <span style={{ fontWeight: "500" }}>
-                        ₹{cgstAmount.toFixed(2)}
-                      </span>
-                    </div>
 
-                    <div
-                      style={{
-                        display: "flex",
-                        justifyContent: "space-between",
-                        padding: "8px 0",
-                        fontSize: "14px",
-                      }}
-                    >
-                      <span style={{ color: "#666" }}>
-                        SGST ({taxRate / 2}%):
-                      </span>
-                      <span style={{ fontWeight: "500" }}>
-                        ₹{sgstAmount.toFixed(2)}
-                      </span>
-                    </div>
-                  </>
-                )}
+                {taxBreakdown.map((tax) => (
+                  <div
+                    key={tax.label}
+                    style={{
+                      display: "flex",
+                      justifyContent: "space-between",
+                      padding: "8px 0",
+                      fontSize: "14px",
+                    }}
+                  >
+                    <span style={{ color: "#666" }}>
+                      {tax.label}:
+                    </span>
 
+                    <span style={{ fontWeight: "500" }}>
+                      ₹{tax.amount.toFixed(2)}
+                    </span>
+                  </div>
+                ))}
                 {/* DISCOUNT */}
                 {/* DISCOUNT */}
                 {Number(data?.invoice?.Discount_Amount || 0) > 0 && (

@@ -164,27 +164,45 @@ console.log(activeTaxType)
 
   //   return finalAmount.toFixed(2);
   // };
-const roundMoney = (value) => Number(Number(value || 0).toFixed(2));
+const roundMoney = (value) =>
+  Number(Number(value || 0).toFixed(2));
+
 const getTaxBreakdown = (subtotal, taxType) => {
   const amount = Number(subtotal || 0);
   const type = String(taxType || "NONE").trim().toUpperCase();
 
   if (type === "NONE" || amount <= 0) return [];
 
-  const match = type.match(/^GST\s*(\d+(?:\.\d+)?)\s*%?$/);
+  const gstMatch = type.match(/^GST\s*(\d+(?:\.\d+)?)\s*%?$/);
+  const igstMatch = type.match(/^IGST\s*(\d+(?:\.\d+)?)\s*%?$/);
 
-  if (!match) return [];
+  if (gstMatch) {
+    const taxRate = Number(gstMatch[1]);
+    const halfRate = taxRate / 2;
 
-  const taxRate = Number(match[1]);
-  const halfRate = taxRate / 2;
+    // Calculate total GST first
+    const totalTax = roundMoney((amount * taxRate) / 100);
 
-  const cgst = roundMoney((amount * halfRate) / 100);
-  const sgst = roundMoney((amount * halfRate) / 100);
+    // Split the rounded GST amount
+    const cgst = roundMoney(totalTax / 2);
+    const sgst = roundMoney(totalTax - cgst);
 
-  return [
-    { label: `CGST (${halfRate}%)`, amount: cgst },
-    { label: `SGST (${halfRate}%)`, amount: sgst },
-  ];
+    return [
+      { label: `CGST (${halfRate}%)`, amount: cgst },
+      { label: `SGST (${halfRate}%)`, amount: sgst },
+    ];
+  }
+
+  // if (igstMatch) {
+  //   const taxRate = Number(igstMatch[1]);
+  //   const totalTax = roundMoney((amount * taxRate) / 100);
+
+  //   return [
+  //     { label: `IGST (${taxRate}%)`, amount: totalTax },
+  //   ];
+  // }
+
+  return [];
 };
 const calculateGrandTotal = () => {
   const subtotal = Number(invoiceDetails?.Sub_Total || 0);
@@ -381,20 +399,21 @@ const calculateGrandTotal = () => {
 
   const handleShareSMS = async () => {
     try {
-      const payload = {
-        Customer_Name: watchedCustomerName,
-        Customer_Phone: watchedCustomerPhone,
-        Discount_Type: invoiceDetails?.Discount_Type,
-        Discount: invoiceDetails?.Discount,
-        Service_Charge: invoiceDetails?.Service_Charge,
-        Payment_Type: invoiceDetails?.Payment_Type,
-        Final_Amount: invoiceDetails?.Final_Amount,
-        Coupon_Id: invoiceDetails?.Coupon_Id,
-        Coupon_Code: invoiceDetails?.Coupon_Code,
-        Coupon_Discount_Type: invoiceDetails?.Coupon_Discount_Type,
-        Coupon_Discount_Value: invoiceDetails?.Coupon_Discount_Value,
-      };
-      console.log(payload, "payload");
+    const payload = {
+  Customer_Name: watchedCustomerName || null,
+  Customer_Phone: watchedCustomerPhone,
+  Discount: invoiceDetails?.Discount,
+  Discount_Type: invoiceDetails?.Discount_Type ?? "percentage",
+  Service_Charge: invoiceDetails?.Service_Charge,
+  Service_Charge_Type: invoiceDetails?.Service_Charge_Type ?? "amount",
+  Payment_Type: invoiceDetails?.Payment_Type,
+  Final_Amount: invoiceDetails?.Final_Amount,
+  Coupon_Id: invoiceDetails?.Coupon_Id,
+  Coupon_Code: invoiceDetails?.Coupon_Code,
+  Coupon_Discount_Type: invoiceDetails?.Coupon_Discount_Type,
+  Coupon_Discount_Value: invoiceDetails?.Coupon_Discount_Value,
+};
+      //console.log(payload, "payload");
 
       const response = await generateSms({
         Order_Id: orderId,
@@ -418,17 +437,25 @@ const calculateGrandTotal = () => {
 
   console.log(invoiceDetails, "invoiceDetails", customerDetails);
 
-  const getDiscountAmount = () => {
-    const subTotal = Number(invoiceDetails.Sub_Total || 0);
-    const discount = Number(invoiceDetails.Discount || 0);
+ 
+const getDiscountAmount = () => {
+  const subtotal = Number(invoiceDetails.Sub_Total || 0);
+  const discount = Number(invoiceDetails.Discount || 0);
 
-    if (invoiceDetails.Discount_Type === "percentage") {
-      return (subTotal * discount) / 100;
-    }
-    console.log(discount);
+  const taxAmount = getTaxBreakdown(
+    subtotal,
+    invoiceDetails.Tax_Type
+  ).reduce((sum, tax) => sum + tax.amount, 0);
 
-    return discount;
-  };
+  const amountAfterTax = roundMoney(subtotal + taxAmount);
+
+  return roundMoney(
+    invoiceDetails.Discount_Type === "percentage"
+      ? (amountAfterTax * discount) / 100
+      : discount
+  );
+};
+
   const getCouponDiscountAmount = () => {
     console.log(invoiceDetails, "invoiceDetails");
     const subTotal = Number(invoiceDetails.Sub_Total || 0);

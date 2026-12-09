@@ -28,6 +28,7 @@ async function generateNextInvoiceId(connection, prefix, column, table) {
 
   return prefix + num.toString().padStart(3, "0");
 }
+
 //  const generateSms = async (req, res, next) => {
 //   let connection;
 
@@ -41,7 +42,15 @@ async function generateNextInvoiceId(connection, prefix, column, table) {
 //       Service_Charge,
 //       Payment_Type,
 //       Final_Amount,
+//        Coupon_Id,
+//       Coupon_Code,
+//       Coupon_Discount_Type,
+//       Coupon_Discount_Value
 //     } = req.body;
+// const normalizedCustomerName =
+//   Customer_Name && Customer_Name.trim() !== ""
+//     ? Customer_Name.trim()
+//     : null;
 
 //     if (!Order_Id || !Customer_Phone || !Final_Amount) {
 //       return res.status(400).json({
@@ -52,141 +61,283 @@ async function generateNextInvoiceId(connection, prefix, column, table) {
 
 //     connection = await db.getConnection();
 //     await connection.beginTransaction();
+//               if (Coupon_Code || Coupon_Id) {
+
+//   const [coupon] = await connection.query(
+//     `
+//     SELECT
+//       id,
+//       code,
+//       discount_type,
+//       discount_value,
+//       is_active
+//     FROM coupons
+//     WHERE id = ?
+//     `,
+//     [Coupon_Id]
+//   );
+
+//   // coupon exists?
+//   if (coupon.length === 0) {
+//      await connection.rollback()
+//     return res.status(404).json({
+//       success: false,
+//       message: "Coupon not found"
+//     });
+//   }
+
+//   const dbCoupon = coupon[0];
+
+//   // active check
+//   if (!dbCoupon.is_active) {
+//      await connection.rollback()
+//     return res.status(400).json({
+//       success: false,
+//       message: "Coupon is inactive"
+//     });
+//   }
+
+//   // code validation
+//   if (dbCoupon.code !== Coupon_Code) {
+//      await connection.rollback()
+//     return res.status(400).json({
+//       success: false,
+//       message: "Invalid coupon code"
+//     });
+//   }
+
+//   // type validation
+//   if (
+//     dbCoupon.discount_type !==
+//     Coupon_Discount_Type
+//   ) {
+//      await connection.rollback()
+//     return res.status(400).json({
+//       success: false,
+//       message: "Coupon type mismatch"
+//     });
+//   }
+
+//   // value validation
+//   if (
+//     Number(dbCoupon.discount_value) !==
+//     Number(Coupon_Discount_Value)
+//   ) {
+//     await connection.rollback()
+//     return res.status(400).json({
+//       success: false,
+//       message: "Coupon value mismatch"
+//     });
+//   }
+// }
+//     /* ---------------- FETCH WAITER ---------------- */
+// const [[orderRow]] = await connection.query(
+//   `SELECT User_Id FROM orders WHERE Order_Id = ? LIMIT 1`,
+//   [Order_Id]
+// );
+
+// const Waiter_Id = orderRow?.User_Id || null;
+
 
 //     /* ---------------- KOT ---------------- */
 //     const [[kotRow]] = await connection.query(
 //       `SELECT KOT_Id FROM kitchen_orders WHERE Order_Id = ? LIMIT 1`,
 //       [Order_Id]
 //     );
-//     const KOT_Id = kotRow ? kotRow.KOT_Id : null;
+//     const KOT_Id = kotRow?.KOT_Id || null;
 
-//     /* ---------------- CUSTOMER ---------------- */
-//     const [[customer]] = await connection.query(
+//     /* ---------------- CUSTOMER (AUTO CREATE) ---------------- */
+//     let customerId;
+
+//     const [[existingCustomer]] = await connection.query(
 //       `SELECT Customer_Id FROM customers WHERE Customer_Phone = ? LIMIT 1`,
 //       [Customer_Phone]
 //     );
 
-//     if (!customer) {
-//       await connection.rollback();
-//       return res.status(400).json({ success: false, message: "Customer not found" });
+//     if (existingCustomer) {
+//       customerId = existingCustomer.Customer_Id;
+//     } else {
+      
+//        const [custRes] = await connection.execute(
+//           `INSERT INTO customers (Customer_Name, Customer_Phone)
+//            VALUES (?, ?)`,
+//           [Customer_Name?.trim() || null, Customer_Phone]
+//         );
+
+//         const id = custRes.insertId;
+//         const Customer_Id = "CUST" + id.toString().padStart(5, "0");
+
+//         //  UPDATE WITH FORMATTED ID
+//         await connection.execute(
+//           `UPDATE customers SET Customer_Id = ? WHERE id = ?`,
+//           [Customer_Id, id]
+//         );
+
+//       customerId = Customer_Id;
 //     }
 
 //     /* ---------------- FINANCIAL YEAR ---------------- */
 //     const [[fy]] = await connection.query(
-//       `SELECT Financial_Year FROM financial_year WHERE Current_Financial_Year = 1 LIMIT 1`
+//       `SELECT Financial_Year 
+//        FROM financial_year 
+//        WHERE Current_Financial_Year = 1 
+//        LIMIT 1`
 //     );
 
 //     if (!fy) {
 //       await connection.rollback();
-//       return res.status(400).json({ message: "No active financial year found" });
+//       return res.status(400).json({
+//         success: false,
+//         message: "No active financial year found",
+//       });
 //     }
 
 //     /* ---------------- INVOICE ---------------- */
-//     // const Invoice_Id = await generateNextInvoiceId(connection, "IN", "Invoice_Id", "invoices");
-//   const Invoice_Id = await generateNextId(connection, "INV", "Invoice_Id", "invoices");
-//     await connection.query(
+//     // const Invoice_Id = await generateNextId(
+//     //   connection,
+//     //   "INV",
+//     //   "Invoice_Id",
+//     //   "invoices"
+//     // );
+
+//     const[invoiceResult]=await connection.query(
 //       `INSERT INTO invoices
-//        (Invoice_Id, Order_Id, Invoice_Date, Financial_Year,
+//        ( Order_Id, Invoice_Date, Financial_Year,
 //         Customer_Name, Customer_Phone, Customer_Id,
-//         Discount_Type, Discount, Service_Charge, Amount, Payment_Type)
-//        VALUES (?, ?, NOW(), ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+//         Discount_Type, Discount, Service_Charge, Amount, Payment_Type, Coupon_Id,
+//     Coupon_Code,
+//     Coupon_Discount_Type,
+//     Coupon_Discount_Value)
+//        VALUES ( ?, NOW(), ?, ?,
+//         ?, ?, ?, ?, 
+//         ?, ?, ?, ?, ?, ?, ?)`,
 //       [
-//         Invoice_Id,
+        
 //         Order_Id,
 //         fy.Financial_Year,
 //         Customer_Name?.trim() || null,
 //         Customer_Phone,
-//         customer.Customer_Id,
+//         customerId,
 //         Discount_Type || "percentage",
 //         Discount || 0,
 //         Service_Charge || 0,
 //         Final_Amount,
 //         Payment_Type || "cash",
-//       ]
-//     );
+//         Coupon_Id ?? null,
 
-//     /* ---------------- PUBLIC LINK ---------------- */
-//     const Invoice_Public_Link_Id = await generateNextId(
-//       connection,
-//       "IPLK",
-//       "Invoice_Public_Link_Id",
-//       "invoice_public_links"
+//     Coupon_Code ?? null,
+
+//     Coupon_Discount_Type ?? null,
+
+//     Coupon_Discount_Value
+//       ]
+
 //     );
+//   const InvoiceIdNum = invoiceResult.insertId;
+//   const Invoice_Id = "INV" + InvoiceIdNum.toString().padStart(5, "0");
+
+//     await connection.query(
+//       `UPDATE invoices SET Invoice_Id = ? WHERE id = ?`,
+//       [Invoice_Id, InvoiceIdNum]
+//     );
+//     /* ---------------- PUBLIC LINK ---------------- */
+    
 
 //     const Public_Token = crypto.randomBytes(24).toString("hex");
 
-//     await connection.query(
+//     const[publicLinkResult] = await connection.query(
 //       `INSERT INTO invoice_public_links
-//        (Invoice_Public_Link_Id, Invoice_Id, Order_Id, Customer_Id, Public_Token)
-//        VALUES (?, ?, ?, ?, ?)`,
-//       [Invoice_Public_Link_Id, Invoice_Id, Order_Id, customer.Customer_Id, Public_Token]
+//        ( Invoice_Id, Order_Id, Customer_Id, Public_Token)
+//        VALUES ( ?, ?, ?, ?)`,
+//       [
+        
+//         Invoice_Id,
+//         Order_Id,
+//         customerId,
+//         Public_Token,
+//       ]
+//     );
+//     const InvoicePublicLinkNum= publicLinkResult.insertId;
+//     const Invoice_Public_Link_Id = "IPLK" + InvoicePublicLinkNum.toString().padStart(5, "0");
+
+//     await connection.query(
+//       `UPDATE invoice_public_links SET Invoice_Public_Link_Id = ? WHERE id = ?`,
+//       [Invoice_Public_Link_Id, InvoicePublicLinkNum]
 //     );
 
-//     /* ---------------- ORDER & KITCHEN ---------------- */
+//     /* ---------------- ORDER & TABLES ---------------- */
 //     await connection.query(
-//       `UPDATE orders SET Payment_Status='completed', Status='paid' WHERE Order_Id=?`,
+//       `UPDATE orders 
+//        SET Payment_Status='completed', Status='paid' 
+//        WHERE Order_Id=?`,
 //       [Order_Id]
 //     );
 
-//      // ---------------------------------------
-//     // 4️⃣ Free Tables
-//     // ---------------------------------------
 //     const [tableIds] = await connection.query(
 //       `SELECT Table_Id FROM order_tables WHERE Order_Id = ?`,
 //       [Order_Id]
 //     );
 
-//     await connection.query(
-//       `UPDATE add_table 
-//        SET Status = 'available', Start_Time = NULL, End_Time = NOW()
-//        WHERE Table_Id IN (?)`,
-//       [tableIds.map((t) => t.Table_Id)]
-//     );
+//     if (tableIds.length) {
+//       await connection.query(
+//         `UPDATE add_table 
+//          SET Status='available', Start_Time=NULL, End_Time=NOW()
+//          WHERE Table_Id IN (?)`,
+//         [tableIds.map((t) => t.Table_Id)]
+//       );
+//     }
 
+//     /* ---------------- KITCHEN ---------------- */
 //     if (KOT_Id) {
 //       await connection.query(
-//         `UPDATE kitchen_orders SET Status='ready', updated_at=NOW() WHERE KOT_Id=?`,
+//         `UPDATE kitchen_orders 
+//          SET Status='ready', updated_at=NOW() 
+//          WHERE KOT_Id=?`,
 //         [KOT_Id]
 //       );
+
 //       await connection.query(
-//         `UPDATE kitchen_order_items SET Item_Status='ready' WHERE KOT_Id=?`,
+//         `UPDATE kitchen_order_items 
+//          SET Item_Status='ready' 
+//          WHERE KOT_Id=?`,
 //         [KOT_Id]
 //       );
+
 //       io.emit("kitchen_order_removed", { KOT_Id });
 //     }
 
-// // ✅ Commit only after SMS success
-// await connection.commit();
+//     /* ---------------- COMMIT TRANSACTION ---------------- */
+//     await connection.commit();
+//     /* ---------------- 🔥 SOCKET NOTIFICATIONS ---------------- */
+
+// // 🧑‍🍳 Notify WAITER that order is closed
+// if (Waiter_Id) {
+//   io.to(`waiter_${Waiter_Id}`).emit("waiter_order_closed", {
+//     Order_Id,
+//     Invoice_Id,
+//     message: "Order billed & closed",
+//   });
+// }
 
 
-//     /* ---------------- SMS ---------------- */
-//     // const invoiceLink = `${"http://localhost:5173"}/invoice/view/${Public_Token}`;
-//     // const smsMessage = `Thank you for your order 🙏\nView your bill here:\n${invoiceLink}`;
-// // const restaurantName = "Hello Guys Shakuntala Park";
-// const totalAmount = Number(Final_Amount).toFixed(2);
-// const billNumber = Invoice_Id; // or invoice display number
-// // const invoiceLink = `http://192.168.1.45:4000/api/staff/order/${billNumber}`;
+//     /* ---------------- SMS (POST COMMIT) ---------------- */
+//    const totalAmount = Number(Final_Amount).toFixed(2);
+//     const billNumber = Invoice_Id;
+//     const invoiceLink = `http://localhost:5173/${billNumber}`;
 // // const invoiceLink = `https://ancoinnovation.com/b/${billNumber}`
-// const invoiceLink = `${"http://localhost:5173"}/${billNumber}`
-// // const invoiceLink = `${"http://localhost:5173"}/invoice/view/${billNumber}`;
-// // const invoiceLink = `https://ancoinnovation.com/restaurant-mangement-system/invoice/view/${Public_Token}`;
+// //   const invoiceLink = `http://localhost:5173/${billNumber}`
+// // //  const invoiceLink = `${"http://localhost:5173"}/${billNumber}`
+// // // const invoiceLink = `http://192.168.1.45:4000/api/staff/order/${billNumber}`;
+// // // const invoiceLink = `${"http://localhost:5173"}/invoice/view/${billNumber}`;
+// // // const invoiceLink = `https://ancoinnovation.com/restaurant-mangement-system/invoice/view/${Public_Token}`
+// // // const smsMessage = `Hi, Your bill from Hello Guys Shakuntala Park : Total Rs.${totalAmount} (incl. Tax). Bill No. ${billNumber}. View full details: ${invoiceLink} CLPLSE.`;
+// // //const smsMessage = `Hi, Your bill from Hello Guys Shakuntala Park : Total Rs.${totalAmount} (incl. Tax). Bill No. ${billNumber} View full details: ${invoiceLink}. HloGuy`;
+//     // ⚠ EXACT DLT TEMPLATE MATCH
+//     const smsMessage = `Hi, Your bill from Hello Guys Shakuntala Park : Total Rs.${totalAmount} (incl. Tax). Bill No. ${billNumber} View full details: ${invoiceLink}. HloGuy`;
 
-// // Hi, Your bill from Hello Guys Shakuntala Park : Total Rs.{#var#} (incl. Tax). Bill No. {#var#}. View full details: {#var#} CLPLSE.
-
-// // const smsMessage = `Hi, Your bill from Hello Guys Shakuntala Park : Total Rs.${totalAmount} (incl. Tax). Bill No. ${billNumber}. View full details: ${invoiceLink} CLPLSE.`;
-
-// const smsMessage = `Hi, Your bill from Hello Guys Shakuntala Park : Total Rs.${totalAmount} (incl. Tax). Bill No. ${billNumber} View full details: ${invoiceLink}. HloGuy`;
 //     const smsSent = await sendSMS(Customer_Phone, smsMessage);
 
-// // ❌ If SMS rejected → rollback
-// // if (!smsSent) {
-// //   await connection.rollback();
-// //   return res.status(400).json({
-// //     success: false,
-// //     message: "SMS rejected by gateway. Please try again.",
-// //   });
-// // }
-//  return res.status(200).json({
+//     return res.status(200).json({
 //       success: true,
 //       message: smsSent
 //         ? "Invoice generated & SMS sent successfully"
@@ -195,995 +346,760 @@ async function generateNextInvoiceId(connection, prefix, column, table) {
 //       smsSent,
 //     });
 
-// // return res.status(200).json({
-// //   success: true,
-// //   message: "Invoice generated & SMS sent successfully",
-// //   Invoice_Id,
-// //   Invoice_Public_Link_Id,
-// // });
-
-
 //   } catch (err) {
 //     if (connection) await connection.rollback();
-//     console.error("❌ Error generating SMS:", err);
+//     console.error("❌ Error generating invoice & SMS:", err);
 //     next(err);
 //   } finally {
 //     if (connection) connection.release();
 //   }
 // };
-
-
-
-// const getPublicInvoiceHtml = async (req, res, next) => {
-//   let connection;
-
-//   try {
-//     const { Invoice_Id } = req.params;
-
-//     if (!Invoice_Id) {
-//       return res.status(400).send("Invoice Id is required");
-//     }
-
-//     connection = await db.getConnection();
-
-//     let invoiceDetails = null;
-//     let orderItems = [];
-//     let orderType = null;
-
-//     /* --------------------------------------------------
-//        1️⃣ CHECK DINE-IN INVOICE
-//     -------------------------------------------------- */
-//     const [[dineInvoice]] = await connection.query(
-//       `SELECT * FROM invoices WHERE Invoice_Id = ? LIMIT 1`,
-//       [Invoice_Id]
-//     );
-
-//     if (dineInvoice) {
-//       orderType = "dinein";
-//       invoiceDetails = dineInvoice;
-
-//       const [items] = await connection.query(
-//         `
-//         SELECT 
-//           oi.Quantity AS Item_Quantity,
-//           oi.Amount,
-//           fi.Item_Name
-//         FROM order_items oi
-//         JOIN add_food_item fi ON fi.Item_Id = oi.Item_Id
-//         WHERE oi.Order_Id = ?
-//         `,
-//         [dineInvoice.Order_Id]
-//       );
-
-//       orderItems = items;
-//     }
-
-//     /* --------------------------------------------------
-//        2️⃣ CHECK TAKEAWAY INVOICE (IF NOT DINE-IN)
-//     -------------------------------------------------- */
-//     if (!invoiceDetails) {
-//       const [[takeawayInvoice]] = await connection.query(
-//         `SELECT * FROM takeaway_invoices WHERE Invoice_Id = ? LIMIT 1`,
-//         [Invoice_Id]
-//       );
-
-//       if (takeawayInvoice) {
-//         orderType = "takeaway";
-//         invoiceDetails = takeawayInvoice;
-
-//         const [items] = await connection.query(
-//           `
-//           SELECT 
-//             oti.Quantity AS Item_Quantity,
-//             oti.Amount,
-//             fi.Item_Name
-//           FROM order_takeaway_items oti
-//           JOIN add_food_item fi ON fi.Item_Id = oti.Item_Id
-//           WHERE oti.Takeaway_Order_Id = ?
-//           `,
-//           [takeawayInvoice.Takeaway_Order_Id]
-//         );
-
-//         orderItems = items;
-//       }
-//     }
-
-//     /* --------------------------------------------------
-//        3️⃣ IF NO INVOICE FOUND
-//     -------------------------------------------------- */
-//     if (!invoiceDetails) {
-//       return res.status(404).send("Invoice not found");
-//     }
-
-//     /* --------------------------------------------------
-//        4️⃣ DATE / TIME / TOTAL
-//     -------------------------------------------------- */
-//     const total = Number(
-//       invoiceDetails.Amount ||
-//       invoiceDetails.Final_Amount ||
-//       0
-//     );
-
-//     const invoiceDate = new Date(invoiceDetails.Invoice_Date);
-
-//     const getCurrentDate = () =>
-//       invoiceDate.toLocaleDateString("en-GB");
-
-//     const getCurrentTime = () =>
-//       invoiceDate.toLocaleTimeString("en-US", {
-//         hour: "2-digit",
-//         minute: "2-digit",
-//         hour12: true,
-//       });
-
-//     /* --------------------------------------------------
-//        5️⃣ BUILD HTML
-//     -------------------------------------------------- */
-// const html = ` 
-// <!DOCTYPE html>
-// <html>
-//   <head>
-//     <title>Invoice - ${Invoice_Id}</title>
-//     <meta charset="UTF-8">
-    
-//     <style>
-//       * {
-//         margin: 0;
-//         padding: 0;
-//         box-sizing: border-box;
-//       }
-      
-//       body { 
-//         font-family: 'Courier New', Courier, monospace;
-//         font-size: 11px;
-//         line-height: 1.3;
-//         color: #000;
-//         width: 2.5in;
-//         margin: 0 auto;
-//         padding: 0;
-//       }
-      
-//       .invoice {
-//         width: 2.5in;
-//         padding: 8px;
-//       }
-
-//       .header-center { 
-//         text-align: center; 
-//         margin-bottom: 8px;
-//         border-bottom: 1px dashed #000;
-//         padding-bottom: 8px;
-//       }
-      
-         
-//           .logo { 
-//             width: 60px; 
-//             height: auto; 
-//             margin-bottom: 4px;
-//             padding: 5px;
-//             background-color: black;
-//           }
-//       .brand { 
-//         font-size: 16px; 
-//         font-weight: bold; 
-//         text-transform: uppercase;
-//         letter-spacing: 1px;
-//         margin-bottom: 2px;
-//       }
-      
-//       .line { 
-//         border-top: 1px dashed #000; 
-//         margin: 6px 0;
-//       }
-      
-//       .line-solid {
-//         border-top: 1px solid #000;
-//         margin: 6px 0;
-//       }
-
-//       .info-row {
-//         display: flex;
-//         justify-content: space-between;
-//         margin: 2px 0;
-//         font-size: 10px;
-//       }
-      
-//       .info-label {
-//         font-weight: bold;
-//       }
-
-//       .items-header {
-//         display: flex;
-//         justify-content: space-between;
-//         font-weight: bold;
-//         border-bottom: 1px solid #000;
-//         padding: 4px 0;
-//         font-size: 10px;
-//       }
-      
-//       .item-row {
-//         display: flex;
-//         justify-content: space-between;
-//         padding: 3px 0;
-//         border-bottom: 1px dashed #ddd;
-//         font-size: 10px;
-//       }
-      
-//       .item-name {
-//         flex: 1;
-//         padding-right: 8px;
-//         word-wrap: break-word;
-//       }
-      
-//       .item-qty {
-//         width: 30px;
-//         text-align: center;
-//       }
-      
-//       .item-amount {
-//         width: 55px;
-//         text-align: right;
-//         font-weight: bold;
-//       }
-
-//       .summary {
-//         margin-top: 8px;
-//         font-size: 11px;
-//       }
-      
-//       .summary-row {
-//         display: flex;
-//         justify-content: space-between;
-//         padding: 3px 0;
-//       }
-      
-//       .summary-row.total {
-//         font-size: 13px;
-//         font-weight: bold;
-//         border-top: 1px solid #000;
-//         border-bottom: 2px solid #000;
-//         margin-top: 4px;
-//         padding: 5px 0;
-//       }
-
-//       .footer {
-//         text-align: center;
-//         margin-top: 10px;
-//         padding-top: 8px;
-//         border-top: 1px dashed #000;
-//         font-size: 10px;
-//       }
-      
-//       .footer-title {
-//         font-weight: bold;
-//         margin-bottom: 4px;
-//         font-size: 11px;
-//       }
-
-//       @media print {
-//         body {
-//           width: 2.5in;
-//           margin: 0;
-//           padding: 0;
-//         }
-        
-//         .invoice {
-//           width: 2.5in;
-//           padding: 8px;
-//         }
-        
-//         @page {
-//           size: 2.5in auto;
-//           margin: 0;
-//         }
-//       }
-//     </style>
-//   </head>
-//   <body>
-//     <div class="invoice">
-
-//       <!-- HEADER -->
-//       <div class="header-center">
-//         <img src="/public/images/restaurant-logo.png" class="logo" alt="Logo" />
-//         <div class="brand">HELLO GUYS</div>
-//       </div>
-
-//       <!-- CUSTOMER INFO -->
-//       <div class="info-row">
-//         <span><span class="info-label">Customer:</span> ${invoiceDetails.Customer_Name || "Walk-in"}</span>
-//       </div>
-
-//       ${invoiceDetails.Customer_Phone ? `
-//       <div class="info-row">
-//         <span><span class="info-label">Phone:</span> ${invoiceDetails.Customer_Phone}</span>
-//       </div>
-//       ` : ""}
-
-//       <div class="line"></div>
-
-//       <!-- DATE / TIME / INVOICE -->
-//       <div class="info-row">
-//         <span><span class="info-label">Date:</span> ${getCurrentDate()}</span>
-//         <span><span class="info-label">Time:</span> ${getCurrentTime()}</span>
-//       </div>
-//       <div class="info-row">
-//         <span><span class="info-label">Invoice:</span> ${Invoice_Id}</span>
-//       </div>
-
-//       <div class="line-solid"></div>
-
-//       <!-- ITEMS HEADER -->
-//       <div class="items-header">
-//         <div style="width:30px;">#</div>
-//         <div class="item-name">ITEM</div>
-//         <div class="item-qty">QTY</div>
-//         <div class="item-amount">AMOUNT</div>
-//       </div>
-
-//       <!-- ITEMS -->
-//       ${
-//         orderItems.map((it, i) => `
-//           <div class="item-row">
-//             <div style="width:30px;">${i + 1}</div>
-//             <div class="item-name">${it.Item_Name}</div>
-//             <div class="item-qty">${it.Item_Quantity}</div>
-//             <div class="item-amount">₹${Number(it.Amount).toFixed(2)}</div>
-//           </div>
-//         `).join("")
-//       }
-
-//       <div class="line-solid"></div>
-
-//       <!-- SUMMARY -->
-//       <div class="summary">
-//         <div class="summary-row total">
-//           <span>TOTAL</span>
-//           <span>₹${total.toFixed(2)}</span>
-//         </div>
-//       </div>
-
-//       <!-- FOOTER -->
-//       <div class="footer">
-//         <div class="footer-title">THANK YOU!</div>
-//         <div>Please Visit Again</div>
-//       </div>
-
-//     </div>
-
-//    <!-- DOWNLOAD BUTTON -->
-   
-
-
-
-
-//   </body>
-// </html>
-// `;
-
-//     res.setHeader("Content-Type", "text/html; charset=UTF-8");
-//     res.setHeader("Cache-Control", "no-store");
-
-//     return res.status(200).send(html);
-
-//   } catch (err) {
-//     console.error("❌ Invoice HTML error:", err);
-//     next(err);
-//   } finally {
-//     if (connection) connection.release();
-//   }
-// };
-// const getPublicInvoiceHtml = async (req, res, next) => {
-//   let connection;
-
-//   try {
-//     const { Invoice_Id } = req.params;
-
-//     if (!Invoice_Id) {
-//       return res.status(400).json({
-//         success: false,
-//         message: "Invoice Id is required",
-//       });
-//     }
-
-//     connection = await db.getConnection();
-
-//     let invoiceDetails = null;
-//     let orderItems = [];
-//     let orderType = null;
-//     let orderTypeLabel = null; // ✅ NEW
-
-//     /* ---------------- 1️⃣ DINE-IN INVOICE ---------------- */
-//     const [[dineInvoice]] = await connection.query(
-//       `SELECT * FROM invoices WHERE Invoice_Id = ? LIMIT 1`,
-//       [Invoice_Id]
-//     );
-
-//     if (dineInvoice) {
-//       orderType = "dinein";
-//       orderTypeLabel = "DINE-IN"; // ✅ ADD
-//       invoiceDetails = dineInvoice;
-
-//       const [items] = await connection.query(
-//         `
-//         SELECT 
-//           fi.Item_Name,
-//           oi.Quantity AS Item_Quantity,
-//           oi.Amount,
-//           oi.Service_Charge,
-//           oi.Discount,
-//           oi.Discount_Type
-//         FROM order_items oi
-//         JOIN add_food_item fi ON fi.Item_Id = oi.Item_Id
-//         WHERE oi.Order_Id = ?
-//         `,
-//         [dineInvoice.Order_Id]
-//       );
-
-//       orderItems = items;
-//     }
-
-//     /* ---------------- 2️⃣ TAKEAWAY INVOICE ---------------- */
-//     if (!invoiceDetails) {
-//       const [[takeawayInvoice]] = await connection.query(
-//         `SELECT * FROM takeaway_invoices WHERE Invoice_Id = ? LIMIT 1`,
-//         [Invoice_Id]
-//       );
-
-//       if (takeawayInvoice) {
-//         orderType = "takeaway";
-//         orderTypeLabel = "TAKEAWAY"; // ✅ ADD
-//         invoiceDetails = takeawayInvoice;
-
-//         const [items] = await connection.query(
-//           `
-//           SELECT 
-//             fi.Item_Name,
-//             oti.Quantity AS Item_Quantity,
-//             oti.Amount,
-//             oti.Service_Charge,
-//             oti.Discount,
-//             oti.Discount_Type
-//           FROM order_takeaway_items oti
-//           JOIN add_food_item fi ON fi.Item_Id = oti.Item_Id
-//           WHERE oti.Takeaway_Order_Id = ?
-//           `,
-//           [takeawayInvoice.Takeaway_Order_Id]
-//         );
-
-//         orderItems = items;
-//       }
-//     }
-
-//     /* ---------------- 3️⃣ NOT FOUND ---------------- */
-//     if (!invoiceDetails) {
-//       return res.status(404).json({
-//         success: false,
-//         message: "Invoice not found",
-//       });
-//     }
-// const totalAmount =
-//   Number(invoiceDetails.Amount) ||
-//   Number(invoiceDetails.Final_Amount) ||
-//   0;
-
-// const serviceCharge = Number(invoiceDetails.Service_Charge || 0);
-// const discount = Number(invoiceDetails.Discount || 0);
-
-// // ✅ Backward calculation
-// const subTotal = totalAmount - serviceCharge + discount;
-//     /* ---------------- 4️⃣ RESPONSE ---------------- */
-//     return res.status(200).json({
-//       success: true,
-//       orderType,          // "dinein" | "takeaway"
-//       orderTypeLabel,     // "DINE-IN" | "TAKEAWAY" ✅
-//       invoice: {
-
-//         Invoice_Id: invoiceDetails.Invoice_Id,
-//         Customer_Name: invoiceDetails.Customer_Name,
-//         Customer_Phone: invoiceDetails.Customer_Phone,
-//         Invoice_Date: invoiceDetails.Invoice_Date,
-//         Discount: invoiceDetails.Discount,
-//         Discount_Type: invoiceDetails.Discount_Type,
-//         Service_Charge: invoiceDetails.Service_Charge,
-//          Sub_Total: Number(subTotal.toFixed(2)),  
-//         Total:
-//           Number(invoiceDetails.Amount) ||
-//           Number(invoiceDetails.Final_Amount) ||
-//           0,
-//       },
-//       items: orderItems,
-//     });
-
-//   } catch (err) {
-//     console.error("❌ Invoice fetch error:", err);
-//     next(err);
-//   } finally {
-//     if (connection) connection.release();
-//   }
-// };
-
-// const getPublicInvoiceHtml = async (req, res, next) => {
-//   let connection;
-
-//   try {
-//     const { Invoice_Id } = req.params;
-
-//     if (!Invoice_Id) {
-//       return res.status(400).json({
-//         success: false,
-//         message: "Invoice Id is required",
-//       });
-//     }
-
-//     connection = await db.getConnection();
-
-//     let invoiceDetails = null;
-//     let orderItems = [];
-//     let orderType = null;
-//     let orderTypeLabel = null;
-
-//     /* =====================================================
-//        1️⃣ DINE-IN INVOICE
-//     ===================================================== */
-//     const [[dineInvoice]] = await connection.query(
-//       `SELECT * FROM invoices WHERE Invoice_Id = ? LIMIT 1`,
-//       [Invoice_Id]
-//     );
-
-//     if (dineInvoice) {
-//       orderType = "dinein";
-//       orderTypeLabel = "DINE-IN";
-//       invoiceDetails = dineInvoice;
-
-//       const [items] = await connection.query(
-//         `
-//         SELECT 
-//           fi.Item_Name,
-//           oi.Quantity AS Item_Quantity,
-//           oi.Amount
-//         FROM order_items oi
-//         JOIN add_food_item fi ON fi.Item_Id = oi.Item_Id
-//         WHERE oi.Order_Id = ?
-//         `,
-//         [dineInvoice.Order_Id]
-//       );
-
-//       orderItems = items;
-//     }
-
-//     /* =====================================================
-//        2️⃣ TAKEAWAY INVOICE
-//     ===================================================== */
-//     if (!invoiceDetails) {
-//       const [[takeawayInvoice]] = await connection.query(
-//         `SELECT * FROM takeaway_invoices WHERE Invoice_Id = ? LIMIT 1`,
-//         [Invoice_Id]
-//       );
-
-//       if (takeawayInvoice) {
-//         orderType = "takeaway";
-//         orderTypeLabel = "TAKEAWAY";
-//         invoiceDetails = takeawayInvoice;
-
-//         const [items] = await connection.query(
-//           `
-//           SELECT 
-//             fi.Item_Name,
-//             oti.Quantity AS Item_Quantity,
-//             oti.Amount
-//           FROM order_takeaway_items oti
-//           JOIN add_food_item fi ON fi.Item_Id = oti.Item_Id
-//           WHERE oti.Takeaway_Order_Id = ?
-//           `,
-//           [takeawayInvoice.Takeaway_Order_Id]
-//         );
-
-//         orderItems = items;
-//       }
-//     }
-
-//     /* =====================================================
-//        3️⃣ NOT FOUND
-//     ===================================================== */
-//     if (!invoiceDetails) {
-//       return res.status(404).json({
-//         success: false,
-//         message: "Invoice not found",
-//       });
-//     }
-
-//     /* =====================================================
-//        4️⃣ AMOUNT + DISCOUNT CALCULATION (✔ CORRECT)
-//     ===================================================== */
-//     const finalAmount = Number(
-//       invoiceDetails.Amount ?? invoiceDetails.Final_Amount ?? 0
-//     );
-
-//     const serviceCharge = Number(invoiceDetails.Service_Charge ?? 0);
-//     const discountInput = Number(invoiceDetails.Discount ?? 0);
-//     const discountType = invoiceDetails.Discount_Type; // "percentage" | "amount"
-
-//     let subTotal = 0;
-//     let discountValue = 0;
-
-//     // 🧠 CASE 1: PERCENTAGE DISCOUNT
-//     if (discountType === "percentage" && discountInput > 0) {
-//       const discountRate = discountInput / 100;
-
-//       // Reverse percentage discount
-//       subTotal = (finalAmount - serviceCharge) / (1 - discountRate);
-//       discountValue = subTotal * discountRate;
-//     }
-
-//     // 🧠 CASE 2: FLAT AMOUNT DISCOUNT
-//     else if (discountType === "amount" && discountInput > 0) {
-//       discountValue = discountInput;
-//       subTotal = finalAmount - serviceCharge + discountValue;
-//     }
-
-//     // 🧠 CASE 3: NO DISCOUNT
-//     else {
-//       subTotal = finalAmount - serviceCharge;
-//       discountValue = 0;
-//     }
-
-//     subTotal = Math.max(subTotal, 0);
-
-//     /* =====================================================
-//        5️⃣ RESPONSE
-//     ===================================================== */
-//     return res.status(200).json({
-//       success: true,
-//       orderType,
-//       orderTypeLabel,
-//       invoice: {
-//         Invoice_Id: invoiceDetails.Invoice_Id,
-//         Customer_Name: invoiceDetails.Customer_Name,
-//         Customer_Phone: invoiceDetails.Customer_Phone,
-//         Invoice_Date: invoiceDetails.Invoice_Date,
-
-//         Sub_Total: Number(subTotal.toFixed(2)),
-//         Discount: Number(discountValue.toFixed(2)),
-//         Discount_Type: discountType,
-//         Service_Charge: Number(serviceCharge.toFixed(2)),
-//         Total: Number(finalAmount.toFixed(2)),
-//       },
-//       items: orderItems,
-//     });
-
-//   } catch (err) {
-//     console.error("❌ Invoice fetch error:", err);
-//     next(err);
-//   } finally {
-//     if (connection) connection.release();
-//   }
-// };
-
- const generateSms = async (req, res, next) => {
+const generateSms = async (req, res, next) => {
   let connection;
 
   try {
     const { Order_Id } = req.params;
+
     const {
       Customer_Name,
       Customer_Phone,
       Discount_Type,
       Discount,
       Service_Charge,
+      Service_Charge_Type,
       Payment_Type,
-      Final_Amount,
-       Coupon_Id,
+      Coupon_Id,
       Coupon_Code,
       Coupon_Discount_Type,
-      Coupon_Discount_Value
+      Coupon_Discount_Value,
     } = req.body;
-const normalizedCustomerName =
-  Customer_Name && Customer_Name.trim() !== ""
-    ? Customer_Name.trim()
-    : null;
 
-    if (!Order_Id || !Customer_Phone || !Final_Amount) {
+    const normalizedCustomerName =
+      Customer_Name && Customer_Name.trim() !== ""
+        ? Customer_Name.trim()
+        : null;
+
+    /* ---------------- VALIDATION ---------------- */
+
+    if (!Order_Id) {
       return res.status(400).json({
         success: false,
-        message: "Required details missing",
+        message: "Order ID missing",
+      });
+    }
+
+    if (!Customer_Phone || !Customer_Phone.trim()) {
+      return res.status(400).json({
+        success: false,
+        message: "Customer phone number is required",
       });
     }
 
     connection = await db.getConnection();
     await connection.beginTransaction();
-              if (Coupon_Code || Coupon_Id) {
 
-  const [coupon] = await connection.query(
-    `
-    SELECT
-      id,
-      code,
-      discount_type,
-      discount_value,
-      is_active
-    FROM coupons
-    WHERE id = ?
-    `,
-    [Coupon_Id]
-  );
+    /* ---------------- FETCH ORDER & WAITER ---------------- */
 
-  // coupon exists?
-  if (coupon.length === 0) {
-     await connection.rollback()
-    return res.status(404).json({
-      success: false,
-      message: "Coupon not found"
-    });
-  }
-
-  const dbCoupon = coupon[0];
-
-  // active check
-  if (!dbCoupon.is_active) {
-     await connection.rollback()
-    return res.status(400).json({
-      success: false,
-      message: "Coupon is inactive"
-    });
-  }
-
-  // code validation
-  if (dbCoupon.code !== Coupon_Code) {
-     await connection.rollback()
-    return res.status(400).json({
-      success: false,
-      message: "Invalid coupon code"
-    });
-  }
-
-  // type validation
-  if (
-    dbCoupon.discount_type !==
-    Coupon_Discount_Type
-  ) {
-     await connection.rollback()
-    return res.status(400).json({
-      success: false,
-      message: "Coupon type mismatch"
-    });
-  }
-
-  // value validation
-  if (
-    Number(dbCoupon.discount_value) !==
-    Number(Coupon_Discount_Value)
-  ) {
-    await connection.rollback()
-    return res.status(400).json({
-      success: false,
-      message: "Coupon value mismatch"
-    });
-  }
-}
-    /* ---------------- FETCH WAITER ---------------- */
-const [[orderRow]] = await connection.query(
-  `SELECT User_Id FROM orders WHERE Order_Id = ? LIMIT 1`,
-  [Order_Id]
-);
-
-const Waiter_Id = orderRow?.User_Id || null;
-
-
-    /* ---------------- KOT ---------------- */
-    const [[kotRow]] = await connection.query(
-      `SELECT KOT_Id FROM kitchen_orders WHERE Order_Id = ? LIMIT 1`,
+    const [[orderRow]] = await connection.execute(
+      `SELECT User_Id, Sub_Total
+       FROM orders
+       WHERE Order_Id = ?
+       LIMIT 1`,
       [Order_Id]
     );
+
+    if (!orderRow) {
+      await connection.rollback();
+
+      return res.status(404).json({
+        success: false,
+        message: "Order not found",
+      });
+    }
+
+    const Waiter_Id = orderRow.User_Id || null;
+    const subTotal = Number(orderRow.Sub_Total);
+
+    if (!Number.isFinite(subTotal) || subTotal < 0) {
+      await connection.rollback();
+
+      return res.status(400).json({
+        success: false,
+        message: "Invalid order subtotal",
+      });
+    }
+
+    /* ---------------- FETCH KOT ---------------- */
+
+    const [[kotRow]] = await connection.execute(
+      `SELECT KOT_Id
+       FROM kitchen_orders
+       WHERE Order_Id = ?
+       LIMIT 1`,
+      [Order_Id]
+    );
+
     const KOT_Id = kotRow?.KOT_Id || null;
 
-    /* ---------------- CUSTOMER (AUTO CREATE) ---------------- */
-    let customerId;
+    /* =========================================
+       GST CALCULATION
+    ========================================= */
 
-    const [[existingCustomer]] = await connection.query(
-      `SELECT Customer_Id FROM customers WHERE Customer_Phone = ? LIMIT 1`,
+    const [activeTaxRows] = await connection.execute(
+      `SELECT tax_type
+       FROM tax_settings
+       WHERE is_active = 1
+       LIMIT 1`
+    );
+
+    const invoiceTaxType = activeTaxRows.length
+      ? activeTaxRows[0].tax_type
+      : null;
+
+    const taxMatch = String(invoiceTaxType || "")
+      .trim()
+      .toUpperCase()
+      .match(/^GST\s*(\d+(?:\.\d+)?)\s*%?$/);
+
+    const taxRate = taxMatch ? Number(taxMatch[1]) : 0;
+
+    // Calculate GST on full subtotal
+    const taxAmount = Number(
+      ((subTotal * taxRate) / 100).toFixed(2)
+    );
+
+    // Split rounded GST
+    const cgstAmount = Number(
+      (taxAmount / 2).toFixed(2)
+    );
+
+    const sgstAmount = Number(
+      (taxAmount - cgstAmount).toFixed(2)
+    );
+
+    const amountAfterGST = Number(
+      (subTotal + taxAmount).toFixed(2)
+    );
+
+    /* =========================================
+       MANUAL DISCOUNT
+    ========================================= */
+
+    const discountValue = Number(Discount || 0);
+
+    if (
+      !Number.isFinite(discountValue) ||
+      discountValue < 0
+    ) {
+      await connection.rollback();
+
+      return res.status(400).json({
+        success: false,
+        message: "Invalid discount value",
+      });
+    }
+
+    if (
+      Discount_Type === "percentage" &&
+      discountValue > 100
+    ) {
+      await connection.rollback();
+
+      return res.status(400).json({
+        success: false,
+        message: "Discount percentage cannot exceed 100",
+      });
+    }
+
+    const actualDiscountAmount = Number(
+      Math.min(
+        amountAfterGST,
+        Math.max(
+          0,
+          Discount_Type === "percentage"
+            ? (amountAfterGST * discountValue) / 100
+            : discountValue
+        )
+      ).toFixed(2)
+    );
+
+    const amountAfterManualDiscount = Number(
+      (amountAfterGST - actualDiscountAmount).toFixed(2)
+    );
+
+    /* =========================================
+       COUPON VALIDATION
+    ========================================= */
+
+    const normalizedCouponDiscountType = String(
+      Coupon_Discount_Type || ""
+    )
+      .trim()
+      .toUpperCase();
+
+    const couponDiscountValue = Number(
+      Coupon_Discount_Value || 0
+    );
+
+    if (Coupon_Code || Coupon_Id) {
+      const [coupons] = await connection.execute(
+        `SELECT
+           id,
+           code,
+           discount_type,
+           discount_value,
+           is_active
+         FROM coupons
+         WHERE (? IS NOT NULL AND id = ?)
+            OR (? IS NOT NULL AND code = ?)
+         LIMIT 1`,
+        [
+          Coupon_Id || null,
+          Coupon_Id || null,
+          Coupon_Code || null,
+          Coupon_Code || null,
+        ]
+      );
+
+      if (!coupons.length) {
+        await connection.rollback();
+
+        return res.status(404).json({
+          success: false,
+          message: "Coupon not found",
+        });
+      }
+
+      const dbCoupon = coupons[0];
+
+      if (Number(dbCoupon.is_active) !== 1) {
+        await connection.rollback();
+
+        return res.status(400).json({
+          success: false,
+          message: "Coupon is inactive",
+        });
+      }
+
+      if (
+        Coupon_Id &&
+        Number(dbCoupon.id) !== Number(Coupon_Id)
+      ) {
+        await connection.rollback();
+
+        return res.status(400).json({
+          success: false,
+          message: "Invalid coupon ID",
+        });
+      }
+
+      if (
+        Coupon_Code &&
+        dbCoupon.code !== Coupon_Code
+      ) {
+        await connection.rollback();
+
+        return res.status(400).json({
+          success: false,
+          message: "Invalid coupon code",
+        });
+      }
+
+      if (
+        String(dbCoupon.discount_type).toUpperCase() !==
+        normalizedCouponDiscountType
+      ) {
+        await connection.rollback();
+
+        return res.status(400).json({
+          success: false,
+          message: "Coupon type mismatch",
+        });
+      }
+
+      if (
+        Number(dbCoupon.discount_value) !==
+        couponDiscountValue
+      ) {
+        await connection.rollback();
+
+        return res.status(400).json({
+          success: false,
+          message: "Coupon value mismatch",
+        });
+      }
+    }
+
+    /* =========================================
+       COUPON DISCOUNT
+    ========================================= */
+
+    let actualCouponDiscountAmount = 0;
+
+    if (Coupon_Id || Coupon_Code) {
+      if (
+        !Number.isFinite(couponDiscountValue) ||
+        couponDiscountValue < 0
+      ) {
+        await connection.rollback();
+
+        return res.status(400).json({
+          success: false,
+          message: "Invalid coupon discount value",
+        });
+      }
+
+      if (
+        normalizedCouponDiscountType === "PERCENT"
+      ) {
+        if (couponDiscountValue > 100) {
+          await connection.rollback();
+
+          return res.status(400).json({
+            success: false,
+            message: "Coupon percentage cannot exceed 100",
+          });
+        }
+
+        actualCouponDiscountAmount =
+          (amountAfterManualDiscount * couponDiscountValue) / 100;
+
+      } else if (
+        normalizedCouponDiscountType === "FLAT"
+      ) {
+        actualCouponDiscountAmount = couponDiscountValue;
+
+      } else {
+        await connection.rollback();
+
+        return res.status(400).json({
+          success: false,
+          message: "Invalid coupon type. Use FLAT or PERCENT",
+        });
+      }
+    }
+
+    actualCouponDiscountAmount = Number(
+      Math.min(
+        amountAfterManualDiscount,
+        Math.max(0, actualCouponDiscountAmount)
+      ).toFixed(2)
+    );
+
+    const amountAfterCoupon = Number(
+      (
+        amountAfterManualDiscount -
+        actualCouponDiscountAmount
+      ).toFixed(2)
+    );
+
+    /* =========================================
+       SERVICE CHARGE
+    ========================================= */
+
+    const serviceChargeValue = Number(
+      Service_Charge || 0
+    );
+
+    if (
+      !Number.isFinite(serviceChargeValue) ||
+      serviceChargeValue < 0
+    ) {
+      await connection.rollback();
+
+      return res.status(400).json({
+        success: false,
+        message: "Invalid service charge",
+      });
+    }
+
+    const normalizedServiceChargeType = String(
+      Service_Charge_Type || ""
+    )
+      .trim()
+      .toUpperCase();
+
+    let actualServiceCharge = 0;
+
+    if (
+      normalizedServiceChargeType === "PERCENTAGE" ||
+      normalizedServiceChargeType === "PERCENT"
+    ) {
+      if (serviceChargeValue > 100) {
+        await connection.rollback();
+
+        return res.status(400).json({
+          success: false,
+          message: "Service charge percentage cannot exceed 100",
+        });
+      }
+
+      actualServiceCharge =
+        (amountAfterCoupon * serviceChargeValue) / 100;
+
+    } else {
+      // Flat service charge
+      actualServiceCharge = serviceChargeValue;
+    }
+
+    actualServiceCharge = Number(
+      actualServiceCharge.toFixed(2)
+    );
+
+    /* =========================================
+       FINAL AMOUNT
+    ========================================= */
+
+    const calculatedFinalAmount = Number(
+      (
+        amountAfterCoupon +
+        actualServiceCharge
+      ).toFixed(2)
+    );
+
+    /* ---------------- CUSTOMER ---------------- */
+
+    let Customer_Id = null;
+
+    const [[existingCustomer]] = await connection.execute(
+      `SELECT Customer_Id
+       FROM customers
+       WHERE Customer_Phone = ?
+       LIMIT 1`,
       [Customer_Phone]
     );
 
     if (existingCustomer) {
-      customerId = existingCustomer.Customer_Id;
-    } else {
-      
-       const [custRes] = await connection.execute(
-          `INSERT INTO customers (Customer_Name, Customer_Phone)
-           VALUES (?, ?)`,
-          [Customer_Name?.trim() || null, Customer_Phone]
-        );
+      Customer_Id = existingCustomer.Customer_Id;
 
-        const id = custRes.insertId;
-        const Customer_Id = "CUST" + id.toString().padStart(5, "0");
-
-        //  UPDATE WITH FORMATTED ID
+      if (normalizedCustomerName) {
         await connection.execute(
-          `UPDATE customers SET Customer_Id = ? WHERE id = ?`,
-          [Customer_Id, id]
+          `UPDATE customers
+           SET Customer_Name = ?
+           WHERE Customer_Id = ?`,
+          [normalizedCustomerName, Customer_Id]
         );
+      }
 
-      customerId = Customer_Id;
+    } else {
+      const [custRes] = await connection.execute(
+        `INSERT INTO customers
+         (Customer_Name, Customer_Phone)
+         VALUES (?, ?)`,
+        [normalizedCustomerName, Customer_Phone]
+      );
+
+      const id = custRes.insertId;
+
+      Customer_Id =
+        "CUST" + id.toString().padStart(5, "0");
+
+      await connection.execute(
+        `UPDATE customers
+         SET Customer_Id = ?
+         WHERE id = ?`,
+        [Customer_Id, id]
+      );
     }
 
+    // Link customer to order
+    await connection.execute(
+      `UPDATE orders
+       SET Customer_Id = ?
+       WHERE Order_Id = ?`,
+      [Customer_Id, Order_Id]
+    );
+
     /* ---------------- FINANCIAL YEAR ---------------- */
-    const [[fy]] = await connection.query(
-      `SELECT Financial_Year 
-       FROM financial_year 
-       WHERE Current_Financial_Year = 1 
+
+    const [[fy]] = await connection.execute(
+      `SELECT Financial_Year
+       FROM financial_year
+       WHERE Current_Financial_Year = 1
        LIMIT 1`
     );
 
     if (!fy) {
       await connection.rollback();
+
       return res.status(400).json({
         success: false,
         message: "No active financial year found",
       });
     }
 
-    /* ---------------- INVOICE ---------------- */
-    // const Invoice_Id = await generateNextId(
-    //   connection,
-    //   "INV",
-    //   "Invoice_Id",
-    //   "invoices"
-    // );
+    /* =========================================
+       CREATE DINE-IN INVOICE
+    ========================================= */
 
-    const[invoiceResult]=await connection.query(
+    const [invoiceResult] = await connection.execute(
       `INSERT INTO invoices
-       ( Order_Id, Invoice_Date, Financial_Year,
-        Customer_Name, Customer_Phone, Customer_Id,
-        Discount_Type, Discount, Service_Charge, Amount, Payment_Type, Coupon_Id,
-    Coupon_Code,
-    Coupon_Discount_Type,
-    Coupon_Discount_Value)
-       VALUES ( ?, NOW(), ?, ?,
-        ?, ?, ?, ?, 
-        ?, ?, ?, ?, ?, ?, ?)`,
+      (
+        Order_Id,
+        Invoice_Date,
+        Financial_Year,
+        Customer_Name,
+        Customer_Phone,
+        Customer_Id,
+
+        Tax_Type,
+        Tax_Amount,
+
+        Discount_Type,
+        Discount,
+
+        Service_Charge,
+        Service_Charge_Type,
+
+        Amount,
+        Payment_Type,
+
+        Coupon_Id,
+        Coupon_Code,
+        Coupon_Discount_Type,
+        Coupon_Discount_Value
+      )
+      VALUES (
+        ?, NOW(), ?, ?, ?, ?,
+        ?, ?,
+        ?, ?,
+        ?, ?,
+        ?, ?,
+        ?, ?, ?, ?
+      )`,
       [
-        
         Order_Id,
         fy.Financial_Year,
-        Customer_Name?.trim() || null,
+        normalizedCustomerName,
         Customer_Phone,
-        customerId,
-        Discount_Type || "percentage",
-        Discount || 0,
-        Service_Charge || 0,
-        Final_Amount,
+        Customer_Id,
+
+        invoiceTaxType,
+        taxAmount,
+
+        Discount_Type ?? "percentage",
+        discountValue,
+
+        actualServiceCharge,
+        normalizedServiceChargeType === "PERCENTAGE" ||
+        normalizedServiceChargeType === "PERCENT"
+          ? "percentage"
+          : "amount",
+
+        calculatedFinalAmount,
         Payment_Type || "cash",
+
         Coupon_Id ?? null,
-
-    Coupon_Code ?? null,
-
-    Coupon_Discount_Type ?? null,
-
-    Coupon_Discount_Value
+        Coupon_Code ?? null,
+        Coupon_Discount_Type ?? null,
+        couponDiscountValue,
       ]
-
     );
-  const InvoiceIdNum = invoiceResult.insertId;
-  const Invoice_Id = "INV" + InvoiceIdNum.toString().padStart(5, "0");
 
-    await connection.query(
-      `UPDATE invoices SET Invoice_Id = ? WHERE id = ?`,
+    const InvoiceIdNum = invoiceResult.insertId;
+
+    const Invoice_Id =
+      "INV" + InvoiceIdNum.toString().padStart(5, "0");
+
+    await connection.execute(
+      `UPDATE invoices
+       SET Invoice_Id = ?
+       WHERE id = ?`,
       [Invoice_Id, InvoiceIdNum]
     );
-    /* ---------------- PUBLIC LINK ---------------- */
-    
+
+    /* =========================================
+       PUBLIC LINK
+    ========================================= */
 
     const Public_Token = crypto.randomBytes(24).toString("hex");
 
-    const[publicLinkResult] = await connection.query(
+    const [publicLinkResult] = await connection.execute(
       `INSERT INTO invoice_public_links
-       ( Invoice_Id, Order_Id, Customer_Id, Public_Token)
-       VALUES ( ?, ?, ?, ?)`,
+       (
+         Invoice_Id,
+         Order_Id,
+         Customer_Id,
+         Public_Token
+       )
+       VALUES (?, ?, ?, ?)`,
       [
-        
         Invoice_Id,
         Order_Id,
-        customerId,
+        Customer_Id,
         Public_Token,
       ]
     );
-    const InvoicePublicLinkNum= publicLinkResult.insertId;
-    const Invoice_Public_Link_Id = "IPLK" + InvoicePublicLinkNum.toString().padStart(5, "0");
 
-    await connection.query(
-      `UPDATE invoice_public_links SET Invoice_Public_Link_Id = ? WHERE id = ?`,
+    const InvoicePublicLinkNum = publicLinkResult.insertId;
+
+    const Invoice_Public_Link_Id =
+      "IPLK" + InvoicePublicLinkNum.toString().padStart(5, "0");
+
+    await connection.execute(
+      `UPDATE invoice_public_links
+       SET Invoice_Public_Link_Id = ?
+       WHERE id = ?`,
       [Invoice_Public_Link_Id, InvoicePublicLinkNum]
     );
 
-    /* ---------------- ORDER & TABLES ---------------- */
-    await connection.query(
-      `UPDATE orders 
-       SET Payment_Status='completed', Status='paid' 
-       WHERE Order_Id=?`,
+    /* ---------------- MARK ORDER PAID ---------------- */
+
+    await connection.execute(
+      `UPDATE orders
+       SET Payment_Status = 'completed',
+           Status = 'paid'
+       WHERE Order_Id = ?`,
       [Order_Id]
     );
 
-    const [tableIds] = await connection.query(
-      `SELECT Table_Id FROM order_tables WHERE Order_Id = ?`,
+    /* ---------------- FREE TABLES ---------------- */
+
+    const [tableIds] = await connection.execute(
+      `SELECT Table_Id
+       FROM order_tables
+       WHERE Order_Id = ?`,
       [Order_Id]
     );
 
-    if (tableIds.length) {
-      await connection.query(
-        `UPDATE add_table 
-         SET Status='available', Start_Time=NULL, End_Time=NOW()
+    if (tableIds.length > 0) {
+      await connection.execute(
+        `UPDATE add_table
+         SET Status = 'available',
+             Start_Time = NULL,
+             End_Time = NOW()
          WHERE Table_Id IN (?)`,
         [tableIds.map((t) => t.Table_Id)]
       );
     }
 
-    /* ---------------- KITCHEN ---------------- */
+    /* ---------------- CLOSE SESSIONS ---------------- */
+
+    await closeSessionsForOrder(connection, Order_Id);
+
+    /* ---------------- KITCHEN STATUS ---------------- */
+
     if (KOT_Id) {
-      await connection.query(
-        `UPDATE kitchen_orders 
-         SET Status='ready', updated_at=NOW() 
-         WHERE KOT_Id=?`,
+      await connection.execute(
+        `UPDATE kitchen_orders
+         SET Status = 'ready',
+             updated_at = NOW()
+         WHERE KOT_Id = ?`,
         [KOT_Id]
       );
 
-      await connection.query(
-        `UPDATE kitchen_order_items 
-         SET Item_Status='ready' 
-         WHERE KOT_Id=?`,
+      await connection.execute(
+        `UPDATE kitchen_order_items
+         SET Item_Status = 'ready'
+         WHERE KOT_Id = ?`,
         [KOT_Id]
       );
-
-      io.emit("kitchen_order_removed", { KOT_Id });
     }
 
     /* ---------------- COMMIT TRANSACTION ---------------- */
+
     await connection.commit();
-    /* ---------------- 🔥 SOCKET NOTIFICATIONS ---------------- */
 
-// 🧑‍🍳 Notify WAITER that order is closed
-if (Waiter_Id) {
-  io.to(`waiter_${Waiter_Id}`).emit("waiter_order_closed", {
-    Order_Id,
-    Invoice_Id,
-    message: "Order billed & closed",
-  });
-}
+    /* ---------------- SOCKET NOTIFICATIONS ---------------- */
 
+    if (KOT_Id) {
+      io.emit("kitchen_order_removed", { KOT_Id });
+    }
 
-    /* ---------------- SMS (POST COMMIT) ---------------- */
-   const totalAmount = Number(Final_Amount).toFixed(2);
+    if (Waiter_Id) {
+      io.to(`waiter_${Waiter_Id}`).emit("waiter_order_closed", {
+        Order_Id,
+        Invoice_Id,
+        message: "Order completed & bill paid",
+      });
+    }
+
+    /* =========================================
+       SMS
+    ========================================= */
+
+    const totalAmount = calculatedFinalAmount.toFixed(2);
+
     const billNumber = Invoice_Id;
-    const invoiceLink = `http://localhost:5173/${billNumber}`;
-// const invoiceLink = `https://ancoinnovation.com/b/${billNumber}`
-//   const invoiceLink = `http://localhost:5173/${billNumber}`
-// //  const invoiceLink = `${"http://localhost:5173"}/${billNumber}`
-// // const invoiceLink = `http://192.168.1.45:4000/api/staff/order/${billNumber}`;
-// // const invoiceLink = `${"http://localhost:5173"}/invoice/view/${billNumber}`;
-// // const invoiceLink = `https://ancoinnovation.com/restaurant-mangement-system/invoice/view/${Public_Token}`
-// // const smsMessage = `Hi, Your bill from Hello Guys Shakuntala Park : Total Rs.${totalAmount} (incl. Tax). Bill No. ${billNumber}. View full details: ${invoiceLink} CLPLSE.`;
-// //const smsMessage = `Hi, Your bill from Hello Guys Shakuntala Park : Total Rs.${totalAmount} (incl. Tax). Bill No. ${billNumber} View full details: ${invoiceLink}. HloGuy`;
-    // ⚠ EXACT DLT TEMPLATE MATCH
-    const smsMessage = `Hi, Your bill from Hello Guys Shakuntala Park : Total Rs.${totalAmount} (incl. Tax). Bill No. ${billNumber} View full details: ${invoiceLink}. HloGuy`;
 
-    const smsSent = await sendSMS(Customer_Phone, smsMessage);
+    const invoiceLink =
+      `http://192.168.1.45:5173/${billNumber}`;
+
+    // Keep the registered DLT template text unchanged.
+    const smsMessage =
+      `Hi, Your bill from Hello Guys Shakuntala Park : Total Rs.${totalAmount} (incl. Tax). Bill No. ${billNumber} View full details: ${invoiceLink}. HloGuy`;
+
+    const smsSent = await sendSMS(
+      Customer_Phone,
+      smsMessage
+    );
+
+    /* ---------------- RESPONSE ---------------- */
 
     return res.status(200).json({
       success: true,
       message: smsSent
         ? "Invoice generated & SMS sent successfully"
         : "Invoice generated but SMS failed",
+
       Invoice_Id,
       smsSent,
+
+      invoice: {
+        Invoice_Id,
+        Order_Id,
+        Customer_Name: normalizedCustomerName,
+        Customer_Phone,
+        Customer_Id,
+
+        Sub_Total: subTotal,
+
+        Tax_Type: invoiceTaxType,
+        Tax_Amount: taxAmount,
+
+        Discount_Type: Discount_Type ?? "percentage",
+        Discount: discountValue,
+        Actual_Discount_Amount: actualDiscountAmount,
+
+        Coupon_Id,
+        Coupon_Code,
+        Coupon_Discount_Type,
+        Coupon_Discount_Value: couponDiscountValue,
+        Coupon_Discount_Amount: actualCouponDiscountAmount,
+
+        Service_Charge: actualServiceCharge,
+        Service_Charge_Type:
+          normalizedServiceChargeType === "PERCENTAGE" ||
+          normalizedServiceChargeType === "PERCENT"
+            ? "percentage"
+            : "amount",
+
+        Final_Amount: calculatedFinalAmount,
+        Payment_Type: Payment_Type || "cash",
+
+        Invoice_Date: new Date(),
+        Financial_Year: fy.Financial_Year,
+        Order_Type: "dine-in",
+      },
     });
 
   } catch (err) {
-    if (connection) await connection.rollback();
-    console.error("❌ Error generating invoice & SMS:", err);
+    if (connection) {
+      await connection.rollback();
+    }
+
+    console.error("❌ Generate SMS Invoice Error:", err);
+
     next(err);
+
   } finally {
-    if (connection) connection.release();
+    if (connection) {
+      connection.release();
+    }
   }
 };
+
+
 
 
 const getPublicInvoiceHtml = async (req, res, next) => {
@@ -1203,13 +1119,22 @@ const getPublicInvoiceHtml = async (req, res, next) => {
 
     let invoiceDetails = null;
     let orderItems = [];
-    let tables = [];              // 👈 NEW
+    let tables = [];
     let orderType = null;
     let orderTypeLabel = null;
 
+    const roundMoney = (value) =>
+      Number(Number(value || 0).toFixed(2));
+
     /* ================= DINE-IN ================= */
+
     const [[dineInvoice]] = await connection.query(
-      `SELECT * FROM invoices WHERE Invoice_Id = ? LIMIT 1`,
+      `
+      SELECT *
+      FROM invoices
+      WHERE Invoice_Id = ?
+      LIMIT 1
+      `,
       [Invoice_Id]
     );
 
@@ -1218,35 +1143,48 @@ const getPublicInvoiceHtml = async (req, res, next) => {
       orderTypeLabel = "DINE-IN";
       invoiceDetails = dineInvoice;
 
-      // 🔹 Items
       const [items] = await connection.query(
         `
-        SELECT fi.Item_Name, oi.Quantity AS Item_Quantity, oi.Amount
+        SELECT
+          fi.Item_Name,
+          oi.Quantity AS Item_Quantity,
+          oi.Amount
         FROM order_items oi
-        JOIN add_food_item fi ON fi.Item_Id = oi.Item_Id
+        JOIN add_food_item fi
+          ON fi.Item_Id = oi.Item_Id
         WHERE oi.Order_Id = ?
         `,
         [dineInvoice.Order_Id]
       );
+
       orderItems = items;
 
-      // 🔹 Tables (NEW)
       const [tableRows] = await connection.query(
         `
-        SELECT t.Table_Id, t.Table_Name
+        SELECT
+          t.Table_Id,
+          t.Table_Name
         FROM order_tables ot
-        JOIN add_table t ON t.Table_Id = ot.Table_Id
+        JOIN add_table t
+          ON t.Table_Id = ot.Table_Id
         WHERE ot.Order_Id = ?
         `,
         [dineInvoice.Order_Id]
       );
+
       tables = tableRows;
     }
 
     /* ================= TAKEAWAY ================= */
+
     if (!invoiceDetails) {
       const [[takeawayInvoice]] = await connection.query(
-        `SELECT * FROM takeaway_invoices WHERE Invoice_Id = ? LIMIT 1`,
+        `
+        SELECT *
+        FROM takeaway_invoices
+        WHERE Invoice_Id = ?
+        LIMIT 1
+        `,
         [Invoice_Id]
       );
 
@@ -1257,18 +1195,104 @@ const getPublicInvoiceHtml = async (req, res, next) => {
 
         const [items] = await connection.query(
           `
-          SELECT fi.Item_Name, oti.Quantity AS Item_Quantity, oti.Amount
+          SELECT
+            fi.Item_Name,
+            oti.Quantity AS Item_Quantity,
+            oti.Amount
           FROM order_takeaway_items oti
-          JOIN add_food_item fi ON fi.Item_Id = oti.Item_Id
+          JOIN add_food_item fi
+            ON fi.Item_Id = oti.Item_Id
           WHERE oti.Takeaway_Order_Id = ?
           `,
           [takeawayInvoice.Takeaway_Order_Id]
         );
 
         orderItems = items;
-        tables = []; //  always empty for takeaway
+        tables = [];
       }
     }
+
+    /* ================= PRE-BOOK ================= */
+
+    if (!invoiceDetails) {
+      const [[preBookInvoice]] = await connection.query(
+        `
+        SELECT *
+        FROM pre_book_orders_invoices
+        WHERE Pre_Book_Invoice_Id = ?
+        LIMIT 1
+        `,
+        [Invoice_Id]
+      );
+
+      if (preBookInvoice) {
+        orderType = "prebook";
+        invoiceDetails = preBookInvoice;
+
+        // Fetch the original pre-book order type.
+        const [[preBookOrder]] = await connection.query(
+          `
+          SELECT *
+          FROM pre_booked_orders
+          WHERE Pre_Booked_Order_Id = ?
+          LIMIT 1
+          `,
+          [preBookInvoice.Pre_Book_Order_Id]
+        );
+
+        const preBookOrderType = String(
+          preBookOrder?.Order_Type || ""
+        )
+          .trim()
+          .toUpperCase()
+          .replace(/_/g, "-");
+
+        // Pre-book DINE-IN
+        if (preBookOrderType === "DINE-IN") {
+          orderTypeLabel = "DINE-IN";
+
+          const [tableRows] = await connection.query(
+            `
+            SELECT
+              t.Table_Id,
+              t.Table_Name
+            FROM pre_booked_order_tables pbt
+            JOIN add_table t
+              ON t.Table_Id = pbt.Table_Id
+            WHERE pbt.Pre_Booked_Order_Id = ?
+            `,
+            [preBookInvoice.Pre_Book_Order_Id]
+          );
+
+          tables = tableRows;
+        }
+
+        // Pre-book TAKEAWAY
+        else {
+          orderTypeLabel = "TAKEAWAY";
+          tables = [];
+        }
+
+        // Fetch pre-book items.
+        const [items] = await connection.query(
+          `
+          SELECT
+            fi.Item_Name,
+            pbi.Quantity AS Item_Quantity,
+            pbi.Amount
+          FROM pre_booked_order_items pbi
+          JOIN add_food_item fi
+            ON fi.Item_Id = pbi.Item_Id
+          WHERE pbi.Pre_Booked_Order_Id = ?
+          `,
+          [preBookInvoice.Pre_Book_Order_Id]
+        );
+
+        orderItems = items;
+      }
+    }
+
+    /* ================= INVOICE NOT FOUND ================= */
 
     if (!invoiceDetails) {
       return res.status(404).json({
@@ -1277,89 +1301,216 @@ const getPublicInvoiceHtml = async (req, res, next) => {
       });
     }
 
-    /* ================= CALCULATION ================= */
+    /* ================= SUBTOTAL ================= */
 
-    const subTotal = orderItems.reduce(
-      (sum, item) => sum + Number(item.Amount || 0),
-      0
+    const subTotal = roundMoney(
+      orderItems.reduce(
+        (sum, item) => sum + Number(item.Amount || 0),
+        0
+      )
     );
 
-    const serviceCharge = Number(invoiceDetails.Service_Charge || 0);
-    const discountInput = Number(invoiceDetails.Discount || 0);
-    const discountType = invoiceDetails.Discount_Type;
-const couponDiscountInput = Number(invoiceDetails.Coupon_Discount_Value || 0);
-    const couponDiscountType = invoiceDetails.Coupon_Discount_Type;
-    let discountValue = 0;
-    let couponDiscountValue = 0;
+    /* ================= GST CALCULATION ================= */
 
-    if (discountType === "percentage" && discountInput > 0) {
-      discountValue = subTotal * (discountInput / 100);
-    } else if (discountType === "amount" && discountInput > 0) {
-      discountValue = discountInput;
+    const taxType = String(
+      invoiceDetails.Tax_Type || "NONE"
+    )
+      .trim()
+      .toUpperCase();
+
+    const gstMatch = taxType.match(
+      /^GST\s*(\d+(?:\.\d+)?)\s*%?$/
+    );
+
+    const taxRate = gstMatch
+      ? Number(gstMatch[1])
+      : 0;
+
+    const taxAmount = roundMoney(
+      (subTotal * taxRate) / 100
+    );
+
+    const halfTaxRate = taxRate / 2;
+
+    const cgstAmount = roundMoney(taxAmount / 2);
+
+    const sgstAmount = roundMoney(
+      taxAmount - cgstAmount
+    );
+
+    const amountAfterGST = roundMoney(
+      subTotal + taxAmount
+    );
+
+    /* ================= MANUAL DISCOUNT ================= */
+
+    const discountInput = Number(
+      invoiceDetails.Discount || 0
+    );
+
+    const discountType = invoiceDetails.Discount_Type;
+
+    let discountValue = 0;
+
+    if (
+      discountType === "percentage" &&
+      discountInput > 0
+    ) {
+      discountValue = roundMoney(
+        Math.min(
+          amountAfterGST,
+          Math.max(
+            0,
+            (amountAfterGST * discountInput) / 100
+          )
+        )
+      );
+    } else if (
+      discountType === "amount" &&
+      discountInput > 0
+    ) {
+      discountValue = roundMoney(
+        Math.min(amountAfterGST, discountInput)
+      );
     }
 
-    if (couponDiscountType === "PERCENT" && couponDiscountInput > 0) {
-      couponDiscountValue = subTotal * (couponDiscountInput / 100);
-    } else if (couponDiscountType === "FLAT" && couponDiscountInput > 0) {
+    const amountAfterManualDiscount = roundMoney(
+      amountAfterGST - discountValue
+    );
+
+    /* ================= COUPON DISCOUNT ================= */
+
+    const couponDiscountInput = Number(
+      invoiceDetails.Coupon_Discount_Value || 0
+    );
+
+    const couponDiscountType = String(
+      invoiceDetails.Coupon_Discount_Type || ""
+    ).toUpperCase();
+
+    let couponDiscountValue = 0;
+
+    if (
+      couponDiscountType === "PERCENT" &&
+      couponDiscountInput > 0
+    ) {
+      couponDiscountValue =
+        (amountAfterManualDiscount * couponDiscountInput) / 100;
+    } else if (
+      couponDiscountType === "FLAT" &&
+      couponDiscountInput > 0
+    ) {
       couponDiscountValue = couponDiscountInput;
     }
 
-    // discountValue = Math.min(discountValue, subTotal);
+    couponDiscountValue = roundMoney(
+      Math.min(
+        amountAfterManualDiscount,
+        Math.max(0, couponDiscountValue)
+      )
+    );
 
-    // const finalTotal = subTotal - discountValue + serviceCharge;
-    const finalTotal = subTotal - discountValue - couponDiscountValue + serviceCharge;
+    /* ================= SERVICE CHARGE ================= */
+
+    const serviceCharge = roundMoney(
+      invoiceDetails.Service_Charge || 0
+    );
+
+    /* ================= DELIVERY CHARGES ================= */
+
+    // Pre-book invoices do not have Delivery_Charges.
+    const deliveryCharges =
+      orderType === "prebook"
+        ? 0
+        : roundMoney(invoiceDetails.Delivery_Charges || 0);
+
+    /* ================= FINAL TOTAL ================= */
+
+    const finalTotal = roundMoney(
+      amountAfterManualDiscount -
+      couponDiscountValue +
+      serviceCharge +
+      deliveryCharges
+    );
 
     /* ================= RESPONSE ================= */
+
     return res.status(200).json({
       success: true,
+
       orderType,
       orderTypeLabel,
+
       invoice: {
-        Invoice_Id: invoiceDetails.Invoice_Id,
+        Invoice_Id:
+          invoiceDetails.Invoice_Id ||
+          invoiceDetails.Pre_Book_Invoice_Id,
+
         Customer_Name: invoiceDetails.Customer_Name,
         Customer_Phone: invoiceDetails.Customer_Phone,
-        Invoice_Date: invoiceDetails.Invoice_Date,
 
-        Sub_Total: Number(subTotal.toFixed(2)),
+        Invoice_Date:
+          invoiceDetails.Invoice_Date ||
+          invoiceDetails.Pre_Book_Invoice_Date,
+
+        Sub_Total: subTotal,
+
+        Tax_Type: taxType,
+        Tax_Rate: taxRate,
+        Tax_Amount: taxAmount,
+
+        CGST_Rate: halfTaxRate,
+        SGST_Rate: halfTaxRate,
+
+        CGST_Amount: cgstAmount,
+        SGST_Amount: sgstAmount,
+
+        Amount_After_Tax: amountAfterGST,
+
         Discount: discountInput,
         Discount_Type: discountType,
-        Discount_Value: Number(discountValue.toFixed(2)),
-        Coupon_Discount_Type: couponDiscountType,
-        Coupon_Discount_Value: Number(couponDiscountInput.toFixed(2)),
+        Discount_Value: discountValue,
 
-        Coupon_Discount_Amount:Number(couponDiscountValue.toFixed(2)),
-        Service_Charge: Number(serviceCharge.toFixed(2)),
-        Total: Number(finalTotal.toFixed(2)),
+        Amount_After_Manual_Discount:
+          amountAfterManualDiscount,
+
+        Coupon_Code: invoiceDetails.Coupon_Code || null,
+        Coupon_Discount_Type: couponDiscountType,
+        Coupon_Discount_Value: couponDiscountInput,
+        Coupon_Discount_Amount: couponDiscountValue,
+
+        Service_Charge: serviceCharge,
+        Delivery_Charges: deliveryCharges,
+
+        Total: finalTotal,
+        Final_Amount: finalTotal,
       },
+
       items: orderItems,
-      tables,        // 👈 INCLUDED HERE
+      tables,
     });
 
   } catch (err) {
     console.error("❌ Invoice fetch error:", err);
     next(err);
   } finally {
-    if (connection) connection.release();
+    if (connection) {
+      connection.release();
+    }
   }
 };
 
 
 
-// const generateSmsForTakeaway=async (req, res, next) => {
-//    let connection;
+
+
+
+//  const generateSmsForTakeaway = async (req, res, next) => {
+//   let connection;
 
 //   try {
-  
 //     const {
-//       //  items,
-//       // Customer_Name,
-//       // Customer_Phone,
-//       // Discount_Type,
-//       // Discount,
-     
-//       // Payment_Type,
-//       // Final_Amount,
-//            userId,
+//       userId,
 //       items,
 //       Sub_Total,
 //       Amount,
@@ -1368,328 +1519,415 @@ const couponDiscountInput = Number(invoiceDetails.Coupon_Discount_Value || 0);
 //       Discount_Type,
 //       Discount,
 //       Payment_Type,
-//        Final_Amount
+//       Final_Amount,
+//       Coupon_Id,
+//       Coupon_Code,
+//       Coupon_Discount_Type,
+//       Coupon_Discount_Value
 //     } = req.body;
 
-//     const normalizedCustomerName =Customer_Name && Customer_Name.trim() !== ""
-//     ? Customer_Name.trim()
-//     : null;
+//     const normalizedCustomerName =
+//       Customer_Name && Customer_Name.trim() !== ""
+//         ? Customer_Name.trim()
+//         : null;
+
 //     // --------------------------------------------
 //     // VALIDATION
 //     // --------------------------------------------
 //     if (!userId)
 //       return res.status(400).json({ success: false, message: "User ID is required." });
-//      if( !Customer_Phone){
-//                 return res.status(400).json({
-//                     success: false,
-//                     message: "Customer phone number is required.",
-//                 })
-//             }
-//         if (!items?.length)
-//           return res.status(400).json({ success: false, message: "At least one item is required." });
-    
-//         // if (Sub_Total == null || Final_Amount == null)
-//         //   return res.status(400).json({
-//         //     success: false,
-//         //     message: "Sub Total and Final Amount are required."
-//         //   });
-    
-//         connection = await db.getConnection();
-//         await connection.beginTransaction();
-//     let Customer_Id;
-    
-//         const [existingCustomer] = await connection.query(
-//           `SELECT Customer_Id FROM customers WHERE Customer_Phone = ? LIMIT 1`,
-//           [Customer_Phone]
-//         );
-    
-//         if (existingCustomer.length > 0) {
-//           // ✔ REUSE EXISTING CUSTOMER
-//           Customer_Id = existingCustomer[0].Customer_Id;
-//         } 
-//         else {
-//           //  CREATE NEW CUSTOMER
-//           Customer_Id = await generateNextId(
-//             connection,
-//             "CUST",
-//             "Customer_Id",
-//             "customers"
-//           );
-    
-//           await connection.query(
-//             `INSERT INTO customers (Customer_Id, Customer_Name, Customer_Phone)
-//              VALUES (?, ?, ?)`,
-//             [Customer_Id, normalizedCustomerName , Customer_Phone]
-//           );
-//         }
-           
-//         // --------------------------------------------
-//         // 1️⃣ Generate Takeaway Order ID
-//         // --------------------------------------------
-//         const Takeaway_Order_Id = await generateNextId(
-//           connection,
-//           "TKODR",
-//           "Takeaway_Order_Id",
-//           "orders_takeaway"
-//         );
-    
-//         // --------------------------------------------
-//         // 2️⃣ Insert Into orders_takeaway
-//         // --------------------------------------------
-//         await connection.query(
-//           `INSERT INTO orders_takeaway 
-//            (Takeaway_Order_Id, User_Id,Customer_Id, Status, Sub_Total, Amount, Payment_Status)
-//            VALUES (?, ?, ?,'completed', ?, ?, 'completed')`,
-//           [Takeaway_Order_Id, userId,Customer_Id, Sub_Total, Final_Amount]
-//         );
-    
-//         // --------------------------------------------
-//         // 3️⃣ Generate KOT ID & Create Kitchen Order
-//         // --------------------------------------------
-//         const KOT_Id = await generateNextId(connection, "KOT", "KOT_Id", "kitchen_orders");
-    
-//         await connection.query(
-//           `INSERT INTO kitchen_orders (KOT_Id, Order_Id, Status)
-//            VALUES (?, ?, 'ready')`,
-//           [KOT_Id, Takeaway_Order_Id]
-//         );
-    
-//         // --------------------------------------------
-//         // 4️⃣ Insert Items (Order + Kitchen)
-//         // --------------------------------------------
-//         for (let item of items) {
-    
-//           if (!item.Item_Quantity || item.Item_Quantity <= 0){
-//             await connection.rollback();
-//             return res.status(400).json({
-//               success: false,
-//               message: `Invalid quantity for item: ${item.Item_Name}`
-//             });
-//           }
-//           // Fetch Item_Id
-//           const [ItemRow] = await connection.query(
-//             "SELECT Item_Id FROM add_food_item WHERE Item_Name = ? LIMIT 1",
-//             [item.Item_Name]
-//           );
-    
-//           if (!ItemRow.length){
-//                  await connection.rollback();
-//         return res.status(404).json({ success: false, message: "Item not found." });
-//           }
-        
-    
-//           const Item_Id = ItemRow[0].Item_Id;
-    
-//           // Insert into order_takeaway_items
-//           const Order_Item_Id = await generateNextId(
-//             connection,
-//             "TKODRITM",
-//             "Takeaway_Order_Item_Id",
-//             "order_takeaway_items"
-//           );
-    
-//           await connection.query(
-//             `INSERT INTO order_takeaway_items 
-//              (Takeaway_Order_Item_Id, Takeaway_Order_Id, Item_Id, Quantity, Price, Amount)
-//              VALUES (?, ?, ?, ?, ?, ?)`,
-//             [
-//               Order_Item_Id,
-//               Takeaway_Order_Id,
-//               Item_Id,
-//               item.Item_Quantity,
-//               item.Item_Price,
-//               item.Amount
-//             ]
-//           );
-    
-//           // --------------------------------------------
-//           // 🍽 INSERT INTO KITCHEN ORDER ITEMS
-        
-//           // --------------------------------------------
-//           // for (let q = 0; q < item.Item_Quantity; q++) {
-//             const KOT_Item_Id = await generateNextId(
-//               connection,
-//               "KOTITM",
-//               "KOT_Item_Id",
-//               "kitchen_order_items"
-//             );
-    
-//             await connection.query(
-//               `INSERT INTO kitchen_order_items 
-//                (KOT_Item_Id, KOT_Id, Item_Id, Item_Name, Quantity, Item_Status)
-//                VALUES (?, ?, ?, ?, ?, 'ready')`,
-//               [
-//                 KOT_Item_Id,
-//                 KOT_Id,
-//                 Item_Id,
-//                 item.Item_Name,
-//                 item.Item_Quantity
-//               ]
-//             );
-          
-//         }
-    
-//         // --------------------------------------------
-//         // 5️⃣ Generate Invoice
-//         // --------------------------------------------
-//         const Invoice_Id = await generateNextId(
-//           connection,
-//           "TKINV",
-//           "Invoice_Id",
-//           "takeaway_invoices"
-//         );
-    
-//         const [fy] = await connection.query(
-//           `SELECT Financial_Year 
-//            FROM financial_year 
-//            WHERE Current_Financial_Year = 1
-//            LIMIT 1`
-//         );
-//     if (!fy.length) {
-//       await connection.rollback();
+
+//     if (!Customer_Phone) {
 //       return res.status(400).json({
-//         message: "No active financial year found."
+//         success: false,
+//         message: "Customer phone number is required.",
 //       });
 //     }
-    
-        
-    
-//         const activeFY = fy[0].Financial_Year;
-    
-//         await connection.query(
-//           `INSERT INTO takeaway_invoices
-//            (Invoice_Id, Takeaway_Order_Id, Invoice_Date, Financial_Year, Amount,
-//             Customer_Name, Customer_Phone,Customer_Id, Discount_Type, Discount, Payment_Type)
-//            VALUES (?, ?, NOW(), ?, ?, ?,?, ?, ?, ?, ?)`,
-//           [
-//             Invoice_Id,
-//             Takeaway_Order_Id,
-//             activeFY,
-//             Final_Amount,
-//             normalizedCustomerName,
-//             Customer_Phone || null,
-//             Customer_Id,
-//             Discount_Type ?? "percentage",
-//             Discount || 0,
-//             Payment_Type ?? "cash"
-//           ]
-//         );
-    
-    
-//         const [kotItems] = await connection.query(
-//           `
-//           SELECT
-//             koi.KOT_Item_Id,
-//             koi.Item_Id,
-//             koi.Item_Name,
-//             koi.Quantity,
-//             koi.Item_Status,
-//             fi.Item_Category
-//           FROM kitchen_order_items koi
-//           JOIN add_food_item fi ON fi.Item_Id = koi.Item_Id
-//           WHERE koi.KOT_Id = ?
-//           `,
-//           [KOT_Id]
-//         );
-    
-      
-//         const itemsByCategory = {};
-    
-//     kotItems.forEach(item => {
-//       if (!itemsByCategory[item.Item_Category]) {
-//         itemsByCategory[item.Item_Category] = [];
-//       }
-//       itemsByCategory[item.Item_Category].push({
-//         KOT_Item_Id: item.KOT_Item_Id,
-//         Item_Id: item.Item_Id,
-//         Item_Name: item.Item_Name,
-//         Quantity: item.Quantity,
-//         Item_Status: item.Item_Status,
-//       });
-//     });
-    
-//     Object.entries(itemsByCategory).forEach(([category, items]) => {
-//       io.to(`category_${category}`).emit("new_kitchen_order", {
-//         KOT_Id,
-//         Order_Id: Takeaway_Order_Id,
-//         Order_Type: "takeaway",
-//         Status: "ready",
-//         items,
-//       });
-//     });
-   
-//    /* ---------------- PUBLIC LINK ---------------- */
-// const Invoice_Public_Link_Id = await generateNextId(
-//   connection,
-//   "IPLK",
-//   "Invoice_Public_Link_Id",
-//   "invoice_public_links"
-// );
 
-// const Public_Token = crypto.randomBytes(24).toString("hex");
+//     if (!items?.length)
+//       return res.status(400).json({
+//         success: false,
+//         message: "At least one item is required.",
+//       });
+//       const subTotal = Number(Sub_Total);
+//     const finalAmount = Number(Final_Amount);
+//     const discountValue = Number(Discount || 0);
+//     const couponDiscountValue= Number(Coupon_Discount_Value || 0);
 
-// await connection.query(
-//   `INSERT INTO invoice_public_links
-//    (Invoice_Public_Link_Id, Invoice_Id, Order_Id, Customer_Id, Public_Token)
-//    VALUES (?, ?, ?, ?, ?)`,
-//   [
-//     Invoice_Public_Link_Id,
-//     Invoice_Id,
-//     Takeaway_Order_Id,   // ✅ correct
-//     Customer_Id,         // ✅ correct
-//     Public_Token,
-//   ]
-// );
-// await connection.commit();
-//     /* ---------------- ORDER & KITCHEN ---------------- */
+//     if (Number.isNaN(subTotal) || Number.isNaN(finalAmount)) {
+//       return res.status(400).json({ message: "Invalid amount values." });
+//     }
+
+//     if (finalAmount > subTotal) {
+//       return res.status(400).json({
+//         message: "Final amount cannot be greater than subtotal.",
+//       });
+//     }
+
+//     if (finalAmount < 0) {
+//       return res.status(400).json({
+//         message: "Final amount cannot be negative.",
+//       });
+//     }
+
+//     if (Discount_Type === "percentage" && discountValue > 100) {
+//       return res.status(400).json({
+//         message: "Discount percentage cannot exceed 100.",
+//       });
+//     }
  
+      
 
+//     connection = await db.getConnection();
+//     await connection.beginTransaction();
+//             if (Coupon_Code || Coupon_Id) {
+
+//   const [coupon] = await connection.query(
+//     `
+//     SELECT
+//       id,
+//       code,
+//       discount_type,
+//       discount_value,
+//       is_active
+//     FROM coupons
+//     WHERE id = ?
+//     `,
+//     [Coupon_Id]
+//   );
+
+//   // coupon exists?
+//   if (coupon.length === 0) {
+//      await connection.rollback()
+//     return res.status(404).json({
+//       success: false,
+//       message: "Coupon not found"
+//     });
+//   }
+
+//   const dbCoupon = coupon[0];
+
+//   // active check
+//   if (!dbCoupon.is_active) {
+//      await connection.rollback()
+//     return res.status(400).json({
+//       success: false,
+//       message: "Coupon is inactive"
+//     });
+//   }
+
+//   // code validation
+//   if (dbCoupon.code !== Coupon_Code) {
+//      await connection.rollback()
+//     return res.status(400).json({
+//       success: false,
+//       message: "Invalid coupon code"
+//     });
+//   }
+
+//   // type validation
+//   if (
+//     dbCoupon.discount_type !==
+//     Coupon_Discount_Type
+//   ) {
+//      await connection.rollback()
+//     return res.status(400).json({
+//       success: false,
+//       message: "Coupon type mismatch"
+//     });
+//   }
+
+//   // value validation
+//   if (
+//     Number(dbCoupon.discount_value) !==
+//     Number(Coupon_Discount_Value)
+//   ) {
+//     await connection.rollback()
+//     return res.status(400).json({
+//       success: false,
+//       message: "Coupon value mismatch"
+//     });
+//   }
+// }
+//     /* ---------------- CUSTOMER (AUTO CREATE) ---------------- */
+//     let Customer_Id;
+
+//     const [[existingCustomer]] = await connection.query(
+//       `SELECT Customer_Id FROM customers WHERE Customer_Phone = ? LIMIT 1`,
+//       [Customer_Phone]
+//     );
+
+//     if (existingCustomer) {
+//       Customer_Id = existingCustomer.Customer_Id;
+//     } else {
+    
+//       const [custRes] = await connection.execute(
+//           `INSERT INTO customers (Customer_Name, Customer_Phone)
+//            VALUES (?, ?)`,
+//           [Customer_Name?.trim() || null, Customer_Phone]
+//         );
+
+//         const id = custRes.insertId;
+//         Customer_Id = "CUST" + id.toString().padStart(5, "0");
+
+//         // ✅ UPDATE WITH FORMATTED ID
+//         await connection.execute(
+//           `UPDATE customers SET Customer_Id = ? WHERE id = ?`,
+//           [Customer_Id, id]
+//         );
+//     }
+
+//     // --------------------------------------------
+//     // 1️⃣ Generate Takeaway Order ID
+//     // --------------------------------------------
+//     // const Takeaway_Order_Id = await generateNextId(
+//     //   connection,
+//     //   "TKODR",
+//     //   "Takeaway_Order_Id",
+//     //   "orders_takeaway"
+//     // );
+
+//     // --------------------------------------------
+//     // 2️⃣ Insert Into orders_takeaway
+//     // --------------------------------------------
+//     const[oderTakeawayResult]=await connection.query(
+//       `INSERT INTO orders_takeaway 
+//        ( User_Id, Customer_Id, Status, Sub_Total, Amount, Payment_Status)
+//        VALUES ( ?, ?, 'completed', ?, ?, 'completed')`,
+//       [ userId, Customer_Id, subTotal, finalAmount]
+//     );
+//     const takeawayOrderId = oderTakeawayResult.insertId;
+//     const Takeaway_Order_Id = "TKODR" + takeawayOrderId.toString().padStart(5, "0");
+
+//     await connection.query(
+//       `UPDATE orders_takeaway SET Takeaway_Order_Id = ? WHERE id = ?`,
+//      [Takeaway_Order_Id, takeawayOrderId]
+//     );
+//     // --------------------------------------------
+//     // 3️⃣ Generate KOT ID & Create Kitchen Order
+//     // --------------------------------------------
+    
+
+//     const [kitchenResult]=await connection.query(
+//       `INSERT INTO kitchen_orders ( Order_Id, Status)
+//        VALUES ( ?, 'ready')`,
+//       [ Takeaway_Order_Id]
+//     );
+
+//     const KOT_Num = kitchenResult.insertId;
+//     const KOT_Id = "KOT" + KOT_Num.toString().padStart(5, "0");
+
+//     await connection.query(
+//       `UPDATE kitchen_orders SET KOT_Id = ? WHERE id = ?`,
+//       [KOT_Id, KOT_Num]
+//     );
+
+//     // --------------------------------------------
+//     // 4️⃣ Insert Items (Order + Kitchen)
+//     // --------------------------------------------
+   
+// // --------------------------------------------
+// // 🔥 STEP 1: FETCH ALL ITEMS IN ONE QUERY
+// // --------------------------------------------
+// const itemNames = items.map(i => i.Item_Name);
+
+// const [dbItems] = await connection.query(
+//   `SELECT Item_Id, Item_Name FROM add_food_item WHERE Item_Name IN (?)`,
+//   [itemNames]
+// );
+
+// // --------------------------------------------
+// // 🔥 STEP 2: CREATE MAP FOR O(1) LOOKUP
+// // --------------------------------------------
+// const itemMap = new Map();
+
+// dbItems.forEach(item => {
+//   itemMap.set(item.Item_Name, item.Item_Id);
+// });
+
+// // --------------------------------------------
+// // 🔥 STEP 3: LOOP (NO DB SELECT INSIDE)
+// // --------------------------------------------
+// for (let item of items) {
+//   // ✅ VALIDATION
+//   if (!item.Item_Quantity || item.Item_Quantity <= 0) {
+//     await connection.rollback();
+//     return res.status(400).json({
+//       success: false,
+//       message: `Invalid quantity for item: ${item.Item_Name}`,
+//     });
+//   }
+
+//   const Item_Id = itemMap.get(item.Item_Name);
+
+//   if (!Item_Id) {
+//     await connection.rollback();
+//     return res.status(404).json({
+//       success: false,
+//       message: `Item not found: ${item.Item_Name}`,
+//     });
+//   }
+
+//   // --------------------------------------------
+//   // 🧾 INSERT ORDER ITEM
+//   // --------------------------------------------
+//   const [orderTakeawayItemsResult] = await connection.query(
+//     `INSERT INTO order_takeaway_items 
+//      (Takeaway_Order_Id, Item_Id, Quantity, Price, Amount)
+//      VALUES (?, ?, ?, ?, ?)`,
+//     [
+//       Takeaway_Order_Id,
+//       Item_Id,
+//       item.Item_Quantity,
+//       item.Item_Price,
+//       item.Amount,
+//     ]
+//   );
+
+//   const OrderItemNum = orderTakeawayItemsResult.insertId;
+//   const Order_Item_Id = "TKODRITM" + OrderItemNum.toString().padStart(5, "0");
+
+//   await connection.query(
+//     `UPDATE order_takeaway_items 
+//      SET Takeaway_Order_Item_Id = ? 
+//      WHERE id = ?`,
+//     [Order_Item_Id, OrderItemNum]
+//   );
+
+//   // --------------------------------------------
+//   //  INSERT KITCHEN ITEM
+//   // --------------------------------------------
+//   const [kitchenOrderItemsResult] = await connection.query(
+//     `INSERT INTO kitchen_order_items 
+//      (KOT_Id, Item_Id, Item_Name, Quantity, Item_Status)
+//      VALUES (?, ?, ?, ?, 'ready')`,
+//     [
+//       KOT_Id,
+//       Item_Id,
+//       item.Item_Name,
+//       item.Item_Quantity,
+//     ]
+//   );
+
+//   const KOTItemNum = kitchenOrderItemsResult.insertId;
+//   const KOT_Item_Id = "KOTITM" + KOTItemNum.toString().padStart(5, "0");
+
+//   await connection.query(
+//     `UPDATE kitchen_order_items 
+//      SET KOT_Item_Id = ? 
+//      WHERE id = ?`,
+//     [KOT_Item_Id, KOTItemNum]
+//   );
+// }
+//     // --------------------------------------------
+//     // 5️⃣ Generate Invoice
+//     // --------------------------------------------
+//     // const Invoice_Id = await generateNextId(
+//     //   connection,
+//     //   "TKINV",
+//     //   "Invoice_Id",
+//     //   "takeaway_invoices"
+//     // );
+
+//     const [[fy]] = await connection.query(
+//       `SELECT Financial_Year FROM financial_year
+//        WHERE Current_Financial_Year = 1 LIMIT 1`
+//     );
+
+//     if (!fy) {
+//       await connection.rollback();
+//       return res.status(400).json({
+//         message: "No active financial year found.",
+//       });
+//     }
+
+//     const[takeawayInvoiceResult]=await connection.query(
+//       `INSERT INTO takeaway_invoices
+//        ( Takeaway_Order_Id, Invoice_Date, Financial_Year, Amount,
+//         Customer_Name, Customer_Phone, Customer_Id, Discount_Type, Discount, Payment_Type,
+//         Coupon_Id,
+//     Coupon_Code,
+//     Coupon_Discount_Type,
+//     Coupon_Discount_Value)
+//        VALUES ( ?, NOW(), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,?)`,
+//       [
+        
+//         Takeaway_Order_Id,
+//         fy.Financial_Year,
+//         finalAmount,
+//         normalizedCustomerName,
+//         Customer_Phone,
+//         Customer_Id,
+//         Discount_Type ?? "percentage",
+//         Discount || 0,
+//         Payment_Type ?? "cash",
+//         Coupon_Id ?? null,
+
+//     Coupon_Code ?? null,
+
+//     Coupon_Discount_Type ?? null,
+
+//     couponDiscountValue
+//       ]
+//     );
+
+//     const Invoice_Num = takeawayInvoiceResult.insertId;
+//     const Invoice_Id = "TKINV" + Invoice_Num.toString().padStart(5, "0");
+
+//     await connection.query(
+//       `UPDATE takeaway_invoices SET Invoice_Id = ? WHERE id = ?`,
+//       [Invoice_Id, Invoice_Num]
+//     );
+//     /* ---------------- PUBLIC LINK ---------------- */
+//     // const Invoice_Public_Link_Id = await generateNextId(
+//     //   connection,
+//     //   "IPLK",
+//     //   "Invoice_Public_Link_Id",
+//     //   "invoice_public_links"
+//     // );
+
+//     const Public_Token = crypto.randomBytes(24).toString("hex");
+
+//     const[invoicePublicLinksResult]=await connection.query(
+//       `INSERT INTO invoice_public_links
+//        ( Invoice_Id, Order_Id, Customer_Id, Public_Token)
+//        VALUES (?, ?, ?, ?)`,
+//       [
+        
+//         Invoice_Id,
+//         Takeaway_Order_Id,
+//         Customer_Id,
+//         Public_Token,
+//       ]
+//     );
+//       const Invoice_Public_Link_Num = invoicePublicLinksResult.insertId;
+//       const Invoice_Public_Link_Id = "IPLK" + Invoice_Public_Link_Num.toString().padStart(5, "0");
+
+//       await connection.query(
+//         `UPDATE invoice_public_links SET Invoice_Public_Link_Id = ? WHERE id = ?`,
+//         [Invoice_Public_Link_Id, Invoice_Public_Link_Num]
+//       );
+    
+//     await connection.commit();
 
 //     /* ---------------- SMS ---------------- */
- 
-// const totalAmount = Number(Final_Amount).toFixed(2);
-// const billNumber = Invoice_Id; // or invoice display number
-// // const invoiceLink = `https://ancoinnovation.com/b/${billNumber}`
-//   const invoiceLink = `http://localhost:5173/${billNumber}`
-// //  const invoiceLink = `${"http://localhost:5173"}/${billNumber}`
-// // const invoiceLink = `http://192.168.1.45:4000/api/staff/order/${billNumber}`;
-// // const invoiceLink = `${"http://localhost:5173"}/invoice/view/${billNumber}`;
-// // const invoiceLink = `https://ancoinnovation.com/restaurant-mangement-system/invoice/view/${Public_Token}`;
+//     const totalAmount = Number(Final_Amount).toFixed(2);
+//     const billNumber = Invoice_Id;
+//     const invoiceLink = `http://localhost:5173/${billNumber}`;
+//  // const invoiceLink = `https://ancoinnovation.com/b/${billNumber}`
+// //   const invoiceLink = `http://localhost:5173/${billNumber}`
+// // //  const invoiceLink = `${"http://localhost:5173"}/${billNumber}`
+// // // const invoiceLink = `http://192.168.1.45:4000/api/staff/order/${billNumber}`;
+// // // const invoiceLink = `${"http://localhost:5173"}/invoice/view/${billNumber}`;
+// // // const invoiceLink = `https://ancoinnovation.com/restaurant-mangement-system/invoice/view/${Public_Token}`
+// // // const smsMessage = `Hi, Your bill from Hello Guys Shakuntala Park : Total Rs.${totalAmount} (incl. Tax). Bill No. ${billNumber}. View full details: ${invoiceLink} CLPLSE.`;
+// // //const smsMessage = `Hi, Your bill from Hello Guys Shakuntala Park : Total Rs.${totalAmount} (incl. Tax). Bill No. ${billNumber} View full details: ${invoiceLink}. HloGuy`;
+//  const smsMessage =`Hi, Your bill from Hello Guys Shakuntala Park : Total Rs.${totalAmount} (incl. Tax). Bill No. ${billNumber} View full details: ${invoiceLink}. HloGuy`;
 
-// // Hi, Your bill from Hello Guys Shakuntala Park : Total Rs.{#var#} (incl. Tax). Bill No. {#var#}. View full details: {#var#} CLPLSE.
-
-// // const smsMessage = `Hi, Your bill from Hello Guys Shakuntala Park : Total Rs.${totalAmount} (incl. Tax). Bill No. ${billNumber}. View full details: ${invoiceLink} CLPLSE.`;
-// //const smsMessage = `Hi, Your bill from Hello Guys Shakuntala Park : Total Rs.${totalAmount} (incl. Tax). Bill No. ${billNumber} View full details: ${invoiceLink}. HloGuy`;
-// const smsMessage =`Hi, Your bill from Hello Guys Shakuntala Park : Total Rs.${totalAmount} (incl. Tax). Bill No. ${billNumber} View full details: ${invoiceLink}. HloGuy`;
 
 //     const smsSent = await sendSMS(Customer_Phone, smsMessage);
 
-// // ❌ If SMS rejected → rollback
-// // if (!smsSent) {
-// //   await connection.rollback();
-// //   return res.status(400).json({
-// //     success: false,
-// //     message: "SMS rejected by gateway. Please try again.",
-// //   });
-// // }
-// //  return res.status(200).json({
-// //       success: true,
-// //       message: smsSent
-// //         ? "Invoice generated & SMS sent successfully"
-// //         : "Invoice generated but SMS failed",
-// //       Invoice_Id,
-// //       smsSent,
-// //     });
-// // ✅ Commit only after SMS success
-
-
-// // return res.status(200).json({
-// //   success: true,
-// //   message: "Invoice generated & SMS sent successfully",
-// //   Invoice_Id,
-// //   Invoice_Public_Link_Id,
-// // });
-//   return res.status(200).json({
+//     return res.status(200).json({
 //       success: true,
 //       message: smsSent
 //         ? "Invoice generated & SMS sent successfully"
@@ -1700,13 +1938,16 @@ const couponDiscountInput = Number(invoiceDetails.Coupon_Discount_Value || 0);
 
 //   } catch (err) {
 //     if (connection) await connection.rollback();
-//     console.error("❌ Error generating SMS:", err);
+//     console.error("❌ Error generating SMS (takeaway):", err);
 //     next(err);
 //   } finally {
 //     if (connection) connection.release();
 //   }
-// }
- const generateSmsForTakeaway = async (req, res, next) => {
+// };
+
+
+
+const generateSmsForTakeaway = async (req, res, next) => {
   let connection;
 
   try {
@@ -1714,13 +1955,12 @@ const couponDiscountInput = Number(invoiceDetails.Coupon_Discount_Value || 0);
       userId,
       items,
       Sub_Total,
-      Amount,
       Customer_Name,
       Customer_Phone,
       Discount_Type,
       Discount,
+      Delivery_Charges,
       Payment_Type,
-      Final_Amount,
       Coupon_Id,
       Coupon_Code,
       Coupon_Discount_Type,
@@ -1735,398 +1975,623 @@ const couponDiscountInput = Number(invoiceDetails.Coupon_Discount_Value || 0);
     // --------------------------------------------
     // VALIDATION
     // --------------------------------------------
-    if (!userId)
-      return res.status(400).json({ success: false, message: "User ID is required." });
 
-    if (!Customer_Phone) {
+    if (!userId) {
       return res.status(400).json({
         success: false,
-        message: "Customer phone number is required.",
+        message: "User ID is required."
       });
     }
 
-    if (!items?.length)
+    if (!Customer_Phone || !Customer_Phone.trim()) {
       return res.status(400).json({
         success: false,
-        message: "At least one item is required.",
+        message: "Customer phone number is required."
       });
-      const subTotal = Number(Sub_Total);
-    const finalAmount = Number(Final_Amount);
+    }
+
+    if (!items?.length) {
+      return res.status(400).json({
+        success: false,
+        message: "At least one item is required."
+      });
+    }
+
+    const subTotal = Number(Sub_Total);
     const discountValue = Number(Discount || 0);
-    const couponDiscountValue= Number(Coupon_Discount_Value || 0);
+    const couponDiscountValue = Number(Coupon_Discount_Value || 0);
+    const deliveryCharges = Number(Delivery_Charges || 0);
 
-    if (Number.isNaN(subTotal) || Number.isNaN(finalAmount)) {
-      return res.status(400).json({ message: "Invalid amount values." });
-    }
-
-    if (finalAmount > subTotal) {
+    if (
+      !Number.isFinite(subTotal) ||
+      !Number.isFinite(discountValue) ||
+      !Number.isFinite(couponDiscountValue) ||
+      !Number.isFinite(deliveryCharges)
+    ) {
       return res.status(400).json({
-        message: "Final amount cannot be greater than subtotal.",
+        success: false,
+        message: "Invalid amount values."
       });
     }
 
-    if (finalAmount < 0) {
+    if (subTotal < 0 || deliveryCharges < 0) {
       return res.status(400).json({
-        message: "Final amount cannot be negative.",
+        success: false,
+        message: "Subtotal and delivery charges cannot be negative."
       });
     }
 
-    if (Discount_Type === "percentage" && discountValue > 100) {
+    if (
+      Discount_Type === "percentage" &&
+      (discountValue < 0 || discountValue > 100)
+    ) {
       return res.status(400).json({
-        message: "Discount percentage cannot exceed 100.",
+        success: false,
+        message: "Discount percentage must be between 0 and 100."
       });
     }
- 
-      
+
+    if (discountValue < 0 || couponDiscountValue < 0) {
+      return res.status(400).json({
+        success: false,
+        message: "Discount values cannot be negative."
+      });
+    }
+
+    // --------------------------------------------
+    // DB TRANSACTION
+    // --------------------------------------------
 
     connection = await db.getConnection();
     await connection.beginTransaction();
-            if (Coupon_Code || Coupon_Id) {
 
-  const [coupon] = await connection.query(
-    `
-    SELECT
-      id,
-      code,
-      discount_type,
-      discount_value,
-      is_active
-    FROM coupons
-    WHERE id = ?
-    `,
-    [Coupon_Id]
-  );
+    // --------------------------------------------
+    // GET ACTIVE TAX TYPE
+    // --------------------------------------------
 
-  // coupon exists?
-  if (coupon.length === 0) {
-     await connection.rollback()
-    return res.status(404).json({
-      success: false,
-      message: "Coupon not found"
-    });
-  }
+    const [activeTaxRows] = await connection.execute(
+      `SELECT tax_type
+       FROM tax_settings
+       WHERE is_active = 1
+       LIMIT 1`
+    );
 
-  const dbCoupon = coupon[0];
+    const invoiceTaxType = activeTaxRows.length
+      ? activeTaxRows[0].tax_type
+      : null;
 
-  // active check
-  if (!dbCoupon.is_active) {
-     await connection.rollback()
-    return res.status(400).json({
-      success: false,
-      message: "Coupon is inactive"
-    });
-  }
+    const taxMatch = String(invoiceTaxType || "")
+      .trim()
+      .match(/^GST\s*(\d+(?:\.\d+)?)\s*%?$/i);
 
-  // code validation
-  if (dbCoupon.code !== Coupon_Code) {
-     await connection.rollback()
-    return res.status(400).json({
-      success: false,
-      message: "Invalid coupon code"
-    });
-  }
+    const taxRate = taxMatch ? Number(taxMatch[1]) : 0;
 
-  // type validation
-  if (
-    dbCoupon.discount_type !==
-    Coupon_Discount_Type
-  ) {
-     await connection.rollback()
-    return res.status(400).json({
-      success: false,
-      message: "Coupon type mismatch"
-    });
-  }
+    // --------------------------------------------
+    // COUPON VALIDATION
+    // --------------------------------------------
 
-  // value validation
-  if (
-    Number(dbCoupon.discount_value) !==
-    Number(Coupon_Discount_Value)
-  ) {
-    await connection.rollback()
-    return res.status(400).json({
-      success: false,
-      message: "Coupon value mismatch"
-    });
-  }
-}
-    /* ---------------- CUSTOMER (AUTO CREATE) ---------------- */
+    const normalizedCouponDiscountType = String(
+      Coupon_Discount_Type || ""
+    ).toUpperCase();
+
+    if (Coupon_Code || Coupon_Id) {
+
+      if (!Coupon_Id || !Coupon_Code) {
+        await connection.rollback();
+
+        return res.status(400).json({
+          success: false,
+          message: "Both Coupon ID and Coupon Code are required."
+        });
+      }
+
+      const [coupon] = await connection.query(
+        `SELECT
+           id,
+           code,
+           discount_type,
+           discount_value,
+           is_active
+         FROM coupons
+         WHERE id = ?
+         LIMIT 1`,
+        [Coupon_Id]
+      );
+
+      if (coupon.length === 0) {
+        await connection.rollback();
+
+        return res.status(404).json({
+          success: false,
+          message: "Coupon not found."
+        });
+      }
+
+      const dbCoupon = coupon[0];
+
+      if (!dbCoupon.is_active) {
+        await connection.rollback();
+
+        return res.status(400).json({
+          success: false,
+          message: "Coupon is inactive."
+        });
+      }
+
+      if (dbCoupon.code !== Coupon_Code) {
+        await connection.rollback();
+
+        return res.status(400).json({
+          success: false,
+          message: "Invalid coupon code."
+        });
+      }
+
+      if (
+        String(dbCoupon.discount_type).toUpperCase() !==
+        normalizedCouponDiscountType
+      ) {
+        await connection.rollback();
+
+        return res.status(400).json({
+          success: false,
+          message: "Coupon type mismatch."
+        });
+      }
+
+      if (
+        Number(dbCoupon.discount_value) !== couponDiscountValue
+      ) {
+        await connection.rollback();
+
+        return res.status(400).json({
+          success: false,
+          message: "Coupon value mismatch."
+        });
+      }
+    }
+
+    if (
+      normalizedCouponDiscountType === "PERCENT" &&
+      couponDiscountValue > 100
+    ) {
+      await connection.rollback();
+
+      return res.status(400).json({
+        success: false,
+        message: "Coupon percentage cannot exceed 100."
+      });
+    }
+
+    // --------------------------------------------
+    // GST ON FULL SUBTOTAL
+    // --------------------------------------------
+
+    const taxAmount = Number(
+      ((subTotal * taxRate) / 100).toFixed(2)
+    );
+
+    const amountAfterGST = Number(
+      (subTotal + taxAmount).toFixed(2)
+    );
+
+    // --------------------------------------------
+    // MANUAL DISCOUNT
+    // --------------------------------------------
+
+    const actualDiscountAmount = Number(
+      Math.min(
+        amountAfterGST,
+        Math.max(
+          0,
+          Discount_Type === "percentage"
+            ? (amountAfterGST * discountValue) / 100
+            : discountValue
+        )
+      ).toFixed(2)
+    );
+
+    const amountAfterManualDiscount = Number(
+      (amountAfterGST - actualDiscountAmount).toFixed(2)
+    );
+
+    // --------------------------------------------
+    // COUPON DISCOUNT
+    // --------------------------------------------
+
+    let actualCouponDiscountAmount = 0;
+
+    if (Coupon_Id || Coupon_Code) {
+
+      if (normalizedCouponDiscountType === "PERCENT") {
+        actualCouponDiscountAmount =
+          (amountAfterManualDiscount * couponDiscountValue) / 100;
+
+      } else if (normalizedCouponDiscountType === "FLAT") {
+        actualCouponDiscountAmount = couponDiscountValue;
+
+      } else {
+        await connection.rollback();
+
+        return res.status(400).json({
+          success: false,
+          message: "Invalid coupon type. Use FLAT or PERCENT."
+        });
+      }
+    }
+
+    actualCouponDiscountAmount = Number(
+      Math.min(
+        amountAfterManualDiscount,
+        Math.max(0, actualCouponDiscountAmount)
+      ).toFixed(2)
+    );
+
+    // --------------------------------------------
+    // FINAL AMOUNT
+    // --------------------------------------------
+
+    const calculatedFinalAmount = Number(
+      (
+        amountAfterManualDiscount -
+        actualCouponDiscountAmount +
+        deliveryCharges
+      ).toFixed(2)
+    );
+
+    // --------------------------------------------
+    // CUSTOMER (AUTO CREATE)
+    // --------------------------------------------
+
     let Customer_Id;
 
     const [[existingCustomer]] = await connection.query(
-      `SELECT Customer_Id FROM customers WHERE Customer_Phone = ? LIMIT 1`,
+      `SELECT Customer_Id
+       FROM customers
+       WHERE Customer_Phone = ?
+       LIMIT 1`,
       [Customer_Phone]
     );
 
     if (existingCustomer) {
       Customer_Id = existingCustomer.Customer_Id;
+
     } else {
-    
       const [custRes] = await connection.execute(
-          `INSERT INTO customers (Customer_Name, Customer_Phone)
-           VALUES (?, ?)`,
-          [Customer_Name?.trim() || null, Customer_Phone]
-        );
+        `INSERT INTO customers
+         (Customer_Name, Customer_Phone)
+         VALUES (?, ?)`,
+        [normalizedCustomerName, Customer_Phone]
+      );
 
-        const id = custRes.insertId;
-        Customer_Id = "CUST" + id.toString().padStart(5, "0");
+      const id = custRes.insertId;
 
-        // ✅ UPDATE WITH FORMATTED ID
-        await connection.execute(
-          `UPDATE customers SET Customer_Id = ? WHERE id = ?`,
-          [Customer_Id, id]
-        );
+      Customer_Id = "CUST" + id.toString().padStart(5, "0");
+
+      await connection.execute(
+        `UPDATE customers
+         SET Customer_Id = ?
+         WHERE id = ?`,
+        [Customer_Id, id]
+      );
     }
 
     // --------------------------------------------
-    // 1️⃣ Generate Takeaway Order ID
+    // INSERT TAKEAWAY ORDER
     // --------------------------------------------
-    // const Takeaway_Order_Id = await generateNextId(
-    //   connection,
-    //   "TKODR",
-    //   "Takeaway_Order_Id",
-    //   "orders_takeaway"
-    // );
 
-    // --------------------------------------------
-    // 2️⃣ Insert Into orders_takeaway
-    // --------------------------------------------
-    const[oderTakeawayResult]=await connection.query(
-      `INSERT INTO orders_takeaway 
-       ( User_Id, Customer_Id, Status, Sub_Total, Amount, Payment_Status)
-       VALUES ( ?, ?, 'completed', ?, ?, 'completed')`,
-      [ userId, Customer_Id, subTotal, finalAmount]
+    const [orderTakeawayResult] = await connection.query(
+      `INSERT INTO orders_takeaway
+       (
+         User_Id,
+         Customer_Id,
+         Status,
+         Sub_Total,
+         Amount,
+         Payment_Status
+       )
+       VALUES (?, ?, 'completed', ?, ?, 'completed')`,
+      [
+        userId,
+        Customer_Id,
+        subTotal,
+        calculatedFinalAmount
+      ]
     );
-    const takeawayOrderId = oderTakeawayResult.insertId;
-    const Takeaway_Order_Id = "TKODR" + takeawayOrderId.toString().padStart(5, "0");
+
+    const takeawayOrderId = orderTakeawayResult.insertId;
+
+    const Takeaway_Order_Id =
+      "TKODR" + takeawayOrderId.toString().padStart(5, "0");
 
     await connection.query(
-      `UPDATE orders_takeaway SET Takeaway_Order_Id = ? WHERE id = ?`,
-     [Takeaway_Order_Id, takeawayOrderId]
+      `UPDATE orders_takeaway
+       SET Takeaway_Order_Id = ?
+       WHERE id = ?`,
+      [Takeaway_Order_Id, takeawayOrderId]
     );
-    // --------------------------------------------
-    // 3️⃣ Generate KOT ID & Create Kitchen Order
-    // --------------------------------------------
-    
 
-    const [kitchenResult]=await connection.query(
-      `INSERT INTO kitchen_orders ( Order_Id, Status)
-       VALUES ( ?, 'ready')`,
-      [ Takeaway_Order_Id]
+    // --------------------------------------------
+    // GENERATE KOT ID & CREATE KITCHEN ORDER
+    // --------------------------------------------
+
+    const [kitchenResult] = await connection.query(
+      `INSERT INTO kitchen_orders
+       (Order_Id, Status)
+       VALUES (?, 'ready')`,
+      [Takeaway_Order_Id]
     );
 
     const KOT_Num = kitchenResult.insertId;
+
     const KOT_Id = "KOT" + KOT_Num.toString().padStart(5, "0");
 
     await connection.query(
-      `UPDATE kitchen_orders SET KOT_Id = ? WHERE id = ?`,
+      `UPDATE kitchen_orders
+       SET KOT_Id = ?
+       WHERE id = ?`,
       [KOT_Id, KOT_Num]
     );
 
     // --------------------------------------------
-    // 4️⃣ Insert Items (Order + Kitchen)
+    // INSERT ITEMS (ORDER + KITCHEN)
     // --------------------------------------------
-   
-// --------------------------------------------
-// 🔥 STEP 1: FETCH ALL ITEMS IN ONE QUERY
-// --------------------------------------------
-const itemNames = items.map(i => i.Item_Name);
 
-const [dbItems] = await connection.query(
-  `SELECT Item_Id, Item_Name FROM add_food_item WHERE Item_Name IN (?)`,
-  [itemNames]
-);
+    const itemNames = items.map(i => i.Item_Name);
 
-// --------------------------------------------
-// 🔥 STEP 2: CREATE MAP FOR O(1) LOOKUP
-// --------------------------------------------
-const itemMap = new Map();
+    const [dbItems] = await connection.query(
+      `SELECT Item_Id, Item_Name
+       FROM add_food_item
+       WHERE Item_Name IN (?)`,
+      [itemNames]
+    );
 
-dbItems.forEach(item => {
-  itemMap.set(item.Item_Name, item.Item_Id);
-});
+    const itemMap = new Map();
 
-// --------------------------------------------
-// 🔥 STEP 3: LOOP (NO DB SELECT INSIDE)
-// --------------------------------------------
-for (let item of items) {
-  // ✅ VALIDATION
-  if (!item.Item_Quantity || item.Item_Quantity <= 0) {
-    await connection.rollback();
-    return res.status(400).json({
-      success: false,
-      message: `Invalid quantity for item: ${item.Item_Name}`,
+    dbItems.forEach(item => {
+      itemMap.set(item.Item_Name, item.Item_Id);
     });
-  }
 
-  const Item_Id = itemMap.get(item.Item_Name);
+    for (const item of items) {
 
-  if (!Item_Id) {
-    await connection.rollback();
-    return res.status(404).json({
-      success: false,
-      message: `Item not found: ${item.Item_Name}`,
-    });
-  }
+      const quantity = Number(item.Item_Quantity);
+      const itemPrice = Number(item.Item_Price);
+      const itemAmount = Number(item.Amount);
 
-  // --------------------------------------------
-  // 🧾 INSERT ORDER ITEM
-  // --------------------------------------------
-  const [orderTakeawayItemsResult] = await connection.query(
-    `INSERT INTO order_takeaway_items 
-     (Takeaway_Order_Id, Item_Id, Quantity, Price, Amount)
-     VALUES (?, ?, ?, ?, ?)`,
-    [
-      Takeaway_Order_Id,
-      Item_Id,
-      item.Item_Quantity,
-      item.Item_Price,
-      item.Amount,
-    ]
-  );
+      if (!Number.isFinite(quantity) || quantity <= 0) {
+        await connection.rollback();
 
-  const OrderItemNum = orderTakeawayItemsResult.insertId;
-  const Order_Item_Id = "TKODRITM" + OrderItemNum.toString().padStart(5, "0");
+        return res.status(400).json({
+          success: false,
+          message: `Invalid quantity for item: ${item.Item_Name}`
+        });
+      }
 
-  await connection.query(
-    `UPDATE order_takeaway_items 
-     SET Takeaway_Order_Item_Id = ? 
-     WHERE id = ?`,
-    [Order_Item_Id, OrderItemNum]
-  );
+      if (
+        !Number.isFinite(itemPrice) ||
+        !Number.isFinite(itemAmount) ||
+        itemPrice < 0 ||
+        itemAmount < 0
+      ) {
+        await connection.rollback();
 
-  // --------------------------------------------
-  //  INSERT KITCHEN ITEM
-  // --------------------------------------------
-  const [kitchenOrderItemsResult] = await connection.query(
-    `INSERT INTO kitchen_order_items 
-     (KOT_Id, Item_Id, Item_Name, Quantity, Item_Status)
-     VALUES (?, ?, ?, ?, 'ready')`,
-    [
-      KOT_Id,
-      Item_Id,
-      item.Item_Name,
-      item.Item_Quantity,
-    ]
-  );
+        return res.status(400).json({
+          success: false,
+          message: `Invalid price or amount for item: ${item.Item_Name}`
+        });
+      }
 
-  const KOTItemNum = kitchenOrderItemsResult.insertId;
-  const KOT_Item_Id = "KOTITM" + KOTItemNum.toString().padStart(5, "0");
+      const Item_Id = itemMap.get(item.Item_Name);
 
-  await connection.query(
-    `UPDATE kitchen_order_items 
-     SET KOT_Item_Id = ? 
-     WHERE id = ?`,
-    [KOT_Item_Id, KOTItemNum]
-  );
-}
+      if (!Item_Id) {
+        await connection.rollback();
+
+        return res.status(404).json({
+          success: false,
+          message: `Item not found: ${item.Item_Name}`
+        });
+      }
+
+      // INSERT ORDER ITEM
+
+      const [orderTakeawayItemsResult] = await connection.query(
+        `INSERT INTO order_takeaway_items
+         (
+           Takeaway_Order_Id,
+           Item_Id,
+           Quantity,
+           Price,
+           Amount
+         )
+         VALUES (?, ?, ?, ?, ?)`,
+        [
+          Takeaway_Order_Id,
+          Item_Id,
+          quantity,
+          itemPrice,
+          itemAmount
+        ]
+      );
+
+      const OrderItemNum = orderTakeawayItemsResult.insertId;
+
+      const Order_Item_Id =
+        "TKODRITM" + OrderItemNum.toString().padStart(5, "0");
+
+      await connection.query(
+        `UPDATE order_takeaway_items
+         SET Takeaway_Order_Item_Id = ?
+         WHERE id = ?`,
+        [Order_Item_Id, OrderItemNum]
+      );
+
+      // INSERT KITCHEN ITEM
+
+      const [kitchenOrderItemsResult] = await connection.query(
+        `INSERT INTO kitchen_order_items
+         (
+           KOT_Id,
+           Item_Id,
+           Item_Name,
+           Quantity,
+           Item_Status
+         )
+         VALUES (?, ?, ?, ?, 'ready')`,
+        [
+          KOT_Id,
+          Item_Id,
+          item.Item_Name,
+          quantity
+        ]
+      );
+
+      const KOTItemNum = kitchenOrderItemsResult.insertId;
+
+      const KOT_Item_Id =
+        "KOTITM" + KOTItemNum.toString().padStart(5, "0");
+
+      await connection.query(
+        `UPDATE kitchen_order_items
+         SET KOT_Item_Id = ?
+         WHERE id = ?`,
+        [KOT_Item_Id, KOTItemNum]
+      );
+    }
+
     // --------------------------------------------
-    // 5️⃣ Generate Invoice
+    // GENERATE INVOICE
     // --------------------------------------------
-    // const Invoice_Id = await generateNextId(
-    //   connection,
-    //   "TKINV",
-    //   "Invoice_Id",
-    //   "takeaway_invoices"
-    // );
 
     const [[fy]] = await connection.query(
-      `SELECT Financial_Year FROM financial_year
-       WHERE Current_Financial_Year = 1 LIMIT 1`
+      `SELECT Financial_Year
+       FROM financial_year
+       WHERE Current_Financial_Year = 1
+       LIMIT 1`
     );
 
     if (!fy) {
       await connection.rollback();
+
       return res.status(400).json({
-        message: "No active financial year found.",
+        success: false,
+        message: "No active financial year found."
       });
     }
 
-    const[takeawayInvoiceResult]=await connection.query(
+    const [takeawayInvoiceResult] = await connection.query(
       `INSERT INTO takeaway_invoices
-       ( Takeaway_Order_Id, Invoice_Date, Financial_Year, Amount,
-        Customer_Name, Customer_Phone, Customer_Id, Discount_Type, Discount, Payment_Type,
-        Coupon_Id,
-    Coupon_Code,
-    Coupon_Discount_Type,
-    Coupon_Discount_Value)
-       VALUES ( ?, NOW(), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,?)`,
+       (
+         Takeaway_Order_Id,
+         Invoice_Date,
+         Financial_Year,
+         Amount,
+         Customer_Name,
+         Customer_Phone,
+         Customer_Id,
+         Discount_Type,
+         Discount,
+         Delivery_Charges,
+         Payment_Type,
+         Coupon_Id,
+         Coupon_Code,
+         Coupon_Discount_Type,
+         Coupon_Discount_Value,
+         Tax_Type,
+         Tax_Amount
+       )
+       VALUES (?, NOW(), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
-        
         Takeaway_Order_Id,
         fy.Financial_Year,
-        finalAmount,
+        calculatedFinalAmount,
         normalizedCustomerName,
         Customer_Phone,
         Customer_Id,
         Discount_Type ?? "percentage",
-        Discount || 0,
+        discountValue,
+        deliveryCharges,
         Payment_Type ?? "cash",
         Coupon_Id ?? null,
-
-    Coupon_Code ?? null,
-
-    Coupon_Discount_Type ?? null,
-
-    couponDiscountValue
+        Coupon_Code ?? null,
+        Coupon_Discount_Type ?? null,
+        couponDiscountValue,
+        invoiceTaxType,
+        taxAmount
       ]
     );
 
     const Invoice_Num = takeawayInvoiceResult.insertId;
-    const Invoice_Id = "TKINV" + Invoice_Num.toString().padStart(5, "0");
+
+    const Invoice_Id =
+      "TKINV" + Invoice_Num.toString().padStart(5, "0");
 
     await connection.query(
-      `UPDATE takeaway_invoices SET Invoice_Id = ? WHERE id = ?`,
+      `UPDATE takeaway_invoices
+       SET Invoice_Id = ?
+       WHERE id = ?`,
       [Invoice_Id, Invoice_Num]
     );
-    /* ---------------- PUBLIC LINK ---------------- */
-    // const Invoice_Public_Link_Id = await generateNextId(
-    //   connection,
-    //   "IPLK",
-    //   "Invoice_Public_Link_Id",
-    //   "invoice_public_links"
-    // );
+
+    // --------------------------------------------
+    // PUBLIC LINK
+    // --------------------------------------------
 
     const Public_Token = crypto.randomBytes(24).toString("hex");
 
-    const[invoicePublicLinksResult]=await connection.query(
+    const [invoicePublicLinksResult] = await connection.query(
       `INSERT INTO invoice_public_links
-       ( Invoice_Id, Order_Id, Customer_Id, Public_Token)
+       (
+         Invoice_Id,
+         Order_Id,
+         Customer_Id,
+         Public_Token
+       )
        VALUES (?, ?, ?, ?)`,
       [
-        
         Invoice_Id,
         Takeaway_Order_Id,
         Customer_Id,
-        Public_Token,
+        Public_Token
       ]
     );
-      const Invoice_Public_Link_Num = invoicePublicLinksResult.insertId;
-      const Invoice_Public_Link_Id = "IPLK" + Invoice_Public_Link_Num.toString().padStart(5, "0");
 
-      await connection.query(
-        `UPDATE invoice_public_links SET Invoice_Public_Link_Id = ? WHERE id = ?`,
-        [Invoice_Public_Link_Id, Invoice_Public_Link_Num]
-      );
-    
+    const Invoice_Public_Link_Num =
+      invoicePublicLinksResult.insertId;
+
+    const Invoice_Public_Link_Id =
+      "IPLK" + Invoice_Public_Link_Num.toString().padStart(5, "0");
+
+    await connection.query(
+      `UPDATE invoice_public_links
+       SET Invoice_Public_Link_Id = ?
+       WHERE id = ?`,
+      [Invoice_Public_Link_Id, Invoice_Public_Link_Num]
+    );
+
+    // --------------------------------------------
+    // COMMIT TRANSACTION
+    // --------------------------------------------
+
     await connection.commit();
 
-    /* ---------------- SMS ---------------- */
-    const totalAmount = Number(Final_Amount).toFixed(2);
-    const billNumber = Invoice_Id;
-    const invoiceLink = `http://localhost:5173/${billNumber}`;
- // const invoiceLink = `https://ancoinnovation.com/b/${billNumber}`
-//   const invoiceLink = `http://localhost:5173/${billNumber}`
-// //  const invoiceLink = `${"http://localhost:5173"}/${billNumber}`
-// // const invoiceLink = `http://192.168.1.45:4000/api/staff/order/${billNumber}`;
-// // const invoiceLink = `${"http://localhost:5173"}/invoice/view/${billNumber}`;
-// // const invoiceLink = `https://ancoinnovation.com/restaurant-mangement-system/invoice/view/${Public_Token}`
-// // const smsMessage = `Hi, Your bill from Hello Guys Shakuntala Park : Total Rs.${totalAmount} (incl. Tax). Bill No. ${billNumber}. View full details: ${invoiceLink} CLPLSE.`;
-// //const smsMessage = `Hi, Your bill from Hello Guys Shakuntala Park : Total Rs.${totalAmount} (incl. Tax). Bill No. ${billNumber} View full details: ${invoiceLink}. HloGuy`;
- const smsMessage =`Hi, Your bill from Hello Guys Shakuntala Park : Total Rs.${totalAmount} (incl. Tax). Bill No. ${billNumber} View full details: ${invoiceLink}. HloGuy`;
+    // --------------------------------------------
+    // SMS
+    // --------------------------------------------
 
+    const totalAmount = calculatedFinalAmount.toFixed(2);
+
+    const billNumber = Invoice_Id;
+
+    // const invoiceLink = `http://localhost:5173/${billNumber}`;
+    const invoiceLink = `http://192.168.1.45:5173/${billNumber}`;
+    const smsMessage =
+      `Hi, Your bill from Hello Guys Shakuntala Park : Total Rs.${totalAmount} (incl. Tax). Bill No. ${billNumber} View full details: ${invoiceLink}. HloGuy`;
 
     const smsSent = await sendSMS(Customer_Phone, smsMessage);
+
+    // --------------------------------------------
+    // RESPONSE
+    // --------------------------------------------
 
     return res.status(200).json({
       success: true,
@@ -2134,36 +2599,254 @@ for (let item of items) {
         ? "Invoice generated & SMS sent successfully"
         : "Invoice generated but SMS failed",
       Invoice_Id,
-      smsSent,
+      smsSent
     });
 
   } catch (err) {
-    if (connection) await connection.rollback();
+    if (connection) {
+      await connection.rollback();
+    }
+
     console.error("❌ Error generating SMS (takeaway):", err);
+
     next(err);
+
   } finally {
-    if (connection) connection.release();
+    if (connection) {
+      connection.release();
+    }
   }
 };
+
+
+// const generateSmsForPreBooked = async (req, res, next) => {
+//   let connection;
+
+//   try {
+//     const { Pre_Book_Order_Id } = req.params;
+//     const {
+//       Customer_Name,
+//       Customer_Phone,
+//       Discount_Type,
+//       Discount,
+//       Service_Charge,
+//       Payment_Type,
+//       Final_Amount,
+//     } = req.body;
+
+//     if (!Pre_Book_Order_Id || !Customer_Phone || !Final_Amount) {
+//       return res.status(400).json({
+//         success: false,
+//         message: "Required details missing",
+//       });
+//     }
+
+//     const normalizedCustomerName =
+//       Customer_Name && Customer_Name.trim() !== ""
+//         ? Customer_Name.trim()
+//         : null;
+
+//     const finalAmount = Number(Final_Amount);
+//     if (finalAmount <= 0) {
+//       return res.status(400).json({
+//         success: false,
+//         message: "Invalid final amount",
+//       });
+//     }
+
+//     connection = await db.getConnection();
+//     await connection.beginTransaction();
+
+//     /* --------------------------------------------------
+//        1️⃣ CUSTOMER (AUTO CREATE / UPDATE)
+//     -------------------------------------------------- */
+//     let Customer_Id;
+
+//     const [[existingCustomer]] = await connection.query(
+//       `SELECT Customer_Id FROM customers WHERE Customer_Phone = ? LIMIT 1`,
+//       [Customer_Phone]
+//     );
+
+//     if (existingCustomer) {
+//       Customer_Id = existingCustomer.Customer_Id;
+
+//       if (normalizedCustomerName) {
+//         await connection.query(
+//           `UPDATE customers SET Customer_Name = ? WHERE Customer_Id = ?`,
+//           [normalizedCustomerName, Customer_Id]
+//         );
+//       }
+//     } else {
+//       Customer_Id = await generateNextId(
+//         connection,
+//         "CUST",
+//         "Customer_Id",
+//         "customers"
+//       );
+
+//       await connection.query(
+//         `INSERT INTO customers
+//          (Customer_Id, Customer_Name, Customer_Phone, created_at)
+//          VALUES (?, ?, ?, NOW())`,
+//         [Customer_Id, normalizedCustomerName, Customer_Phone]
+//       );
+//     }
+
+//     /* --------------------------------------------------
+//        2️⃣ FINANCIAL YEAR
+//     -------------------------------------------------- */
+//     const [[fy]] = await connection.query(
+//       `SELECT Financial_Year
+//        FROM financial_year
+//        WHERE Current_Financial_Year = 1
+//        LIMIT 1`
+//     );
+
+//     if (!fy) {
+//       await connection.rollback();
+//       return res.status(400).json({
+//         success: false,
+//         message: "No active financial year found",
+//       });
+//     }
+
+//     const activeFY = fy.Financial_Year;
+
+//     /* --------------------------------------------------
+//        3️⃣ GENERATE INVOICE
+//     -------------------------------------------------- */
+//     const Pre_Book_Invoice_Id = await generateNextId(
+//       connection,
+//       "PRBINV",
+//       "Pre_Book_Invoice_Id",
+//       "pre_book_orders_invoices"
+//     );
+
+//     await connection.query(
+//       `INSERT INTO pre_book_orders_invoices
+//        (Pre_Book_Invoice_Id, Pre_Book_Order_Id, Pre_Book_Invoice_Date,
+//         Financial_Year, Customer_Id, Discount_Type, Discount,
+//         Service_Charge, Amount, Payment_Type)
+//        VALUES (?, ?, NOW(), ?, ?, ?, ?, ?, ?, ?)`,
+//       [
+//         Pre_Book_Invoice_Id,
+//         Pre_Book_Order_Id,
+//         activeFY,
+//         Customer_Id,
+//         Discount_Type ?? "percentage",
+//         Number(Discount || 0),
+//         Number(Service_Charge || 0),
+//         finalAmount,
+//         Payment_Type ?? "cash",
+//       ]
+//     );
+
+//     /* --------------------------------------------------
+//        4️⃣ PUBLIC INVOICE LINK
+//     -------------------------------------------------- */
+//     const Invoice_Public_Link_Id = await generateNextId(
+//       connection,
+//       "IPLK",
+//       "Invoice_Public_Link_Id",
+//       "invoice_public_links"
+//     );
+
+//     const Public_Token = crypto.randomBytes(24).toString("hex");
+
+//     await connection.query(
+//       `INSERT INTO invoice_public_links
+//        (Invoice_Public_Link_Id, Invoice_Id, Order_Id, Customer_Id, Public_Token)
+//        VALUES (?, ?, ?, ?, ?)`,
+//       [
+//         Invoice_Public_Link_Id,
+//         Pre_Book_Invoice_Id,
+//         Pre_Book_Order_Id,
+//         Customer_Id,
+//         Public_Token,
+//       ]
+//     );
+
+//     /* --------------------------------------------------
+//        5️⃣ UPDATE PRE-BOOK ORDER STATUS ✅ (YOU WANTED THIS)
+//     -------------------------------------------------- */
+//     await connection.query(
+//       `UPDATE pre_booked_orders
+//        SET
+//          Customer_Id = ?,
+//          Payment_Left = 0,
+//          Payment_Status = 'paid',
+//          Status = 'completed'
+//        WHERE Pre_Booked_Order_Id = ?`,
+//       [Customer_Id, Pre_Book_Order_Id]
+//     );
+
+//     /* --------------------------------------------------
+//        6️⃣ COMMIT TRANSACTION
+//     -------------------------------------------------- */
+//     await connection.commit();
+
+//     /* --------------------------------------------------
+//        7️⃣ SEND SMS (POST-COMMIT)
+//     -------------------------------------------------- */
+//     const billNumber = Pre_Book_Invoice_Id;
+//     const totalAmount = finalAmount.toFixed(2);
+//     // const invoiceLink =
+//     //   `https://ancoinnovation.com/restaurant-mangement-system/invoice/view/${Public_Token}`;
+//  const invoiceLink = `http://localhost:5173/${billNumber}`;
+// //  const invoiceLink = `helloguys.co.in/billmeal/${billNumber}`
+//     const smsMessage =
+//       `Hi, Your bill from Hello Guys Shakuntala Park : ` +
+//       `Total Rs.${totalAmount} (incl. Tax). ` +
+//       `Bill No. ${billNumber} ` +
+//       `View full details: ${invoiceLink}. HloGuy`;
+
+//     const smsSent = await sendSMS(Customer_Phone, smsMessage);
+
+//     return res.status(200).json({
+//       success: true,
+//       message: smsSent
+//         ? "Invoice generated, order completed & SMS sent"
+//         : "Invoice generated & order completed, SMS failed",
+//       Pre_Book_Invoice_Id,
+//       smsSent,
+//     });
+
+//   } catch (err) {
+//     if (connection) await connection.rollback();
+//     console.error("❌ Error generating invoice & SMS:", err);
+//     next(err);
+//   } finally {
+//     if (connection) connection.release();
+//   }
+// };
+
 const generateSmsForPreBooked = async (req, res, next) => {
   let connection;
+  let transactionStarted = false;
+  let transactionCommitted = false;
 
   try {
     const { Pre_Book_Order_Id } = req.params;
+
     const {
       Customer_Name,
       Customer_Phone,
       Discount_Type,
       Discount,
       Service_Charge,
+      Service_Charge_Type,
       Payment_Type,
-      Final_Amount,
     } = req.body;
 
-    if (!Pre_Book_Order_Id || !Customer_Phone || !Final_Amount) {
+    const roundMoney = (value) =>
+      Number(Number(value || 0).toFixed(2));
+
+    /* ================= VALIDATION ================= */
+
+    if (!Pre_Book_Order_Id || !Customer_Phone) {
       return res.status(400).json({
         success: false,
-        message: "Required details missing",
+        message: "Pre-book order ID and customer phone are required",
       });
     }
 
@@ -2172,24 +2855,208 @@ const generateSmsForPreBooked = async (req, res, next) => {
         ? Customer_Name.trim()
         : null;
 
-    const finalAmount = Number(Final_Amount);
-    if (finalAmount <= 0) {
+    const discountType = String(
+      Discount_Type || "percentage"
+    ).trim().toLowerCase();
+
+    const discountInput = Number(Discount || 0);
+
+    const serviceChargeInput = Number(Service_Charge || 0);
+
+    const serviceChargeType = String(
+      Service_Charge_Type || "amount"
+    ).trim().toUpperCase();
+
+    if (!["percentage", "amount"].includes(discountType)) {
       return res.status(400).json({
         success: false,
-        message: "Invalid final amount",
+        message: "Invalid discount type",
+      });
+    }
+
+    if (
+      !Number.isFinite(discountInput) ||
+      discountInput < 0 ||
+      (discountType === "percentage" && discountInput > 100)
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid discount value",
+      });
+    }
+
+    if (
+      !Number.isFinite(serviceChargeInput) ||
+      serviceChargeInput < 0
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid service charge",
+      });
+    }
+
+    if (
+      !["PERCENTAGE", "PERCENT", "AMOUNT", ""].includes(
+        serviceChargeType
+      )
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid service charge type",
       });
     }
 
     connection = await db.getConnection();
     await connection.beginTransaction();
+    transactionStarted = true;
 
-    /* --------------------------------------------------
-       1️⃣ CUSTOMER (AUTO CREATE / UPDATE)
-    -------------------------------------------------- */
+    /* ================= 1. FETCH AND LOCK PRE-BOOK ORDER ================= */
+
+    const [[preBookOrder]] = await connection.query(
+      `
+      SELECT
+        Sub_Total,
+        Advance_Payment,
+        Payment_Left,
+        Tax_Type,
+        Tax_Amount
+      FROM pre_booked_orders
+      WHERE Pre_Booked_Order_Id = ?
+      FOR UPDATE
+      `,
+      [Pre_Book_Order_Id]
+    );
+
+    if (!preBookOrder) {
+      await connection.rollback();
+      transactionStarted = false;
+
+      return res.status(404).json({
+        success: false,
+        message: "Pre-book order not found",
+      });
+    }
+
+    const subTotal = roundMoney(preBookOrder.Sub_Total);
+
+    if (!Number.isFinite(subTotal) || subTotal < 0) {
+      await connection.rollback();
+      transactionStarted = false;
+
+      return res.status(400).json({
+        success: false,
+        message: "Invalid pre-book subtotal",
+      });
+    }
+
+    /* ================= 2. GST CALCULATION ================= */
+
+    const invoiceTaxType = String(
+      preBookOrder.Tax_Type || "NONE"
+    ).trim().toUpperCase();
+
+    // Use the GST amount already stored on the pre-book order.
+    const taxAmount = roundMoney(
+      preBookOrder.Tax_Amount || 0
+    );
+
+    let cgstAmount = 0;
+    let sgstAmount = 0;
+    let igstAmount = 0;
+
+    if (invoiceTaxType.startsWith("GST")) {
+      cgstAmount = roundMoney(taxAmount / 2);
+      sgstAmount = roundMoney(taxAmount - cgstAmount);
+    } else if (invoiceTaxType.startsWith("IGST")) {
+      igstAmount = taxAmount;
+    }
+
+    const amountAfterGST = roundMoney(
+      subTotal + taxAmount
+    );
+
+    /* ================= 3. MANUAL DISCOUNT ================= */
+
+    let actualDiscountAmount = 0;
+
+    if (discountType === "percentage") {
+      // Percentage discount AFTER GST
+      actualDiscountAmount = roundMoney(
+        Math.min(
+          amountAfterGST,
+          (amountAfterGST * discountInput) / 100
+        )
+      );
+    } else {
+      // Flat discount
+      actualDiscountAmount = roundMoney(
+        Math.min(amountAfterGST, discountInput)
+      );
+    }
+
+    const amountAfterManualDiscount = roundMoney(
+      amountAfterGST - actualDiscountAmount
+    );
+
+    /* ================= 4. SERVICE CHARGE ================= */
+
+    let actualServiceCharge = 0;
+
+    if (
+      serviceChargeType === "PERCENTAGE" ||
+      serviceChargeType === "PERCENT"
+    ) {
+      if (serviceChargeInput > 100) {
+        await connection.rollback();
+        transactionStarted = false;
+
+        return res.status(400).json({
+          success: false,
+          message: "Service charge percentage cannot exceed 100",
+        });
+      }
+
+      // Percentage service charge AFTER manual discount
+      actualServiceCharge = roundMoney(
+        (amountAfterManualDiscount * serviceChargeInput) / 100
+      );
+    } else {
+      // Flat service charge
+      actualServiceCharge = roundMoney(
+        serviceChargeInput
+      );
+    }
+
+    /* ================= 5. FINAL AMOUNT ================= */
+
+    const calculatedFinalAmount = roundMoney(
+      amountAfterManualDiscount + actualServiceCharge
+    );
+
+    if (
+      !Number.isFinite(calculatedFinalAmount) ||
+      calculatedFinalAmount <= 0
+    ) {
+      await connection.rollback();
+      transactionStarted = false;
+
+      return res.status(400).json({
+        success: false,
+        message: "Invalid calculated final amount",
+      });
+    }
+
+    /* ================= 6. CUSTOMER ================= */
+
     let Customer_Id;
 
     const [[existingCustomer]] = await connection.query(
-      `SELECT Customer_Id FROM customers WHERE Customer_Phone = ? LIMIT 1`,
+      `
+      SELECT Customer_Id
+      FROM customers
+      WHERE Customer_Phone = ?
+      LIMIT 1
+      `,
       [Customer_Phone]
     );
 
@@ -2198,7 +3065,11 @@ const generateSmsForPreBooked = async (req, res, next) => {
 
       if (normalizedCustomerName) {
         await connection.query(
-          `UPDATE customers SET Customer_Name = ? WHERE Customer_Id = ?`,
+          `
+          UPDATE customers
+          SET Customer_Name = ?
+          WHERE Customer_Id = ?
+          `,
           [normalizedCustomerName, Customer_Id]
         );
       }
@@ -2211,25 +3082,34 @@ const generateSmsForPreBooked = async (req, res, next) => {
       );
 
       await connection.query(
-        `INSERT INTO customers
-         (Customer_Id, Customer_Name, Customer_Phone, created_at)
-         VALUES (?, ?, ?, NOW())`,
-        [Customer_Id, normalizedCustomerName, Customer_Phone]
+        `
+        INSERT INTO customers
+          (Customer_Id, Customer_Name, Customer_Phone, created_at)
+        VALUES (?, ?, ?, NOW())
+        `,
+        [
+          Customer_Id,
+          normalizedCustomerName,
+          Customer_Phone,
+        ]
       );
     }
 
-    /* --------------------------------------------------
-       2️⃣ FINANCIAL YEAR
-    -------------------------------------------------- */
+    /* ================= 7. FINANCIAL YEAR ================= */
+
     const [[fy]] = await connection.query(
-      `SELECT Financial_Year
-       FROM financial_year
-       WHERE Current_Financial_Year = 1
-       LIMIT 1`
+      `
+      SELECT Financial_Year
+      FROM financial_year
+      WHERE Current_Financial_Year = 1
+      LIMIT 1
+      `
     );
 
     if (!fy) {
       await connection.rollback();
+      transactionStarted = false;
+
       return res.status(400).json({
         success: false,
         message: "No active financial year found",
@@ -2238,9 +3118,8 @@ const generateSmsForPreBooked = async (req, res, next) => {
 
     const activeFY = fy.Financial_Year;
 
-    /* --------------------------------------------------
-       3️⃣ GENERATE INVOICE
-    -------------------------------------------------- */
+    /* ================= 8. GENERATE INVOICE ID ================= */
+
     const Pre_Book_Invoice_Id = await generateNextId(
       connection,
       "PRBINV",
@@ -2248,28 +3127,44 @@ const generateSmsForPreBooked = async (req, res, next) => {
       "pre_book_orders_invoices"
     );
 
+    /* ================= 9. INSERT INVOICE ================= */
+
     await connection.query(
-      `INSERT INTO pre_book_orders_invoices
-       (Pre_Book_Invoice_Id, Pre_Book_Order_Id, Pre_Book_Invoice_Date,
-        Financial_Year, Customer_Id, Discount_Type, Discount,
-        Service_Charge, Amount, Payment_Type)
-       VALUES (?, ?, NOW(), ?, ?, ?, ?, ?, ?, ?)`,
+      `
+      INSERT INTO pre_book_orders_invoices
+      (
+        Pre_Book_Invoice_Id,
+        Pre_Book_Order_Id,
+        Pre_Book_Invoice_Date,
+        Financial_Year,
+        Customer_Id,
+        Tax_Type,
+        Tax_Amount,
+        Discount_Type,
+        Discount,
+        Service_Charge,
+        Amount,
+        Payment_Type
+      )
+      VALUES (?, ?, NOW(), ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `,
       [
         Pre_Book_Invoice_Id,
         Pre_Book_Order_Id,
         activeFY,
         Customer_Id,
-        Discount_Type ?? "percentage",
-        Number(Discount || 0),
-        Number(Service_Charge || 0),
-        finalAmount,
+        invoiceTaxType,
+        taxAmount,
+        discountType,
+        discountInput,
+        actualServiceCharge,
+        calculatedFinalAmount,
         Payment_Type ?? "cash",
       ]
     );
 
-    /* --------------------------------------------------
-       4️⃣ PUBLIC INVOICE LINK
-    -------------------------------------------------- */
+    /* ================= 10. CREATE PUBLIC INVOICE LINK ================= */
+
     const Invoice_Public_Link_Id = await generateNextId(
       connection,
       "IPLK",
@@ -2280,9 +3175,17 @@ const generateSmsForPreBooked = async (req, res, next) => {
     const Public_Token = crypto.randomBytes(24).toString("hex");
 
     await connection.query(
-      `INSERT INTO invoice_public_links
-       (Invoice_Public_Link_Id, Invoice_Id, Order_Id, Customer_Id, Public_Token)
-       VALUES (?, ?, ?, ?, ?)`,
+      `
+      INSERT INTO invoice_public_links
+      (
+        Invoice_Public_Link_Id,
+        Invoice_Id,
+        Order_Id,
+        Customer_Id,
+        Public_Token
+      )
+      VALUES (?, ?, ?, ?, ?)
+      `,
       [
         Invoice_Public_Link_Id,
         Pre_Book_Invoice_Id,
@@ -2292,59 +3195,122 @@ const generateSmsForPreBooked = async (req, res, next) => {
       ]
     );
 
-    /* --------------------------------------------------
-       5️⃣ UPDATE PRE-BOOK ORDER STATUS ✅ (YOU WANTED THIS)
-    -------------------------------------------------- */
+    /* ================= 11. UPDATE PRE-BOOK ORDER ================= */
+
     await connection.query(
-      `UPDATE pre_booked_orders
-       SET
-         Customer_Id = ?,
-         Payment_Left = 0,
-         Payment_Status = 'paid',
-         Status = 'completed'
-       WHERE Pre_Booked_Order_Id = ?`,
+      `
+      UPDATE pre_booked_orders
+      SET
+        Customer_Id = ?,
+        Payment_Left = 0,
+        Payment_Status = 'paid',
+        Status = 'completed'
+      WHERE Pre_Booked_Order_Id = ?
+      `,
       [Customer_Id, Pre_Book_Order_Id]
     );
 
-    /* --------------------------------------------------
-       6️⃣ COMMIT TRANSACTION
-    -------------------------------------------------- */
-    await connection.commit();
+    /* ================= 12. COMMIT ================= */
 
-    /* --------------------------------------------------
-       7️⃣ SEND SMS (POST-COMMIT)
-    -------------------------------------------------- */
+    await connection.commit();
+    transactionCommitted = true;
+    transactionStarted = false;
+
+    /* ================= 13. SEND SMS ================= */
+
     const billNumber = Pre_Book_Invoice_Id;
-    const totalAmount = finalAmount.toFixed(2);
-    // const invoiceLink =
-    //   `https://ancoinnovation.com/restaurant-mangement-system/invoice/view/${Public_Token}`;
- const invoiceLink = `http://localhost:5173/${billNumber}`;
-//  const invoiceLink = `helloguys.co.in/billmeal/${billNumber}`
+
+    const totalAmount = calculatedFinalAmount.toFixed(2);
+
+    // Replace with your actual deployed public invoice URL.
+    //const invoiceLink =`http://localhost:5173/${billNumber}`;
+     const invoiceLink = `http://192.168.1.45:5173/${billNumber}`;
     const smsMessage =
       `Hi, Your bill from Hello Guys Shakuntala Park : ` +
       `Total Rs.${totalAmount} (incl. Tax). ` +
       `Bill No. ${billNumber} ` +
       `View full details: ${invoiceLink}. HloGuy`;
 
-    const smsSent = await sendSMS(Customer_Phone, smsMessage);
+    let smsSent = false;
+
+    try {
+      smsSent = await sendSMS(
+        Customer_Phone,
+        smsMessage
+      );
+    } catch (smsError) {
+      console.error("❌ Pre-book invoice SMS failed:", smsError);
+    }
+
+    /* ================= 14. RESPONSE ================= */
 
     return res.status(200).json({
       success: true,
       message: smsSent
         ? "Invoice generated, order completed & SMS sent"
         : "Invoice generated & order completed, SMS failed",
-      Pre_Book_Invoice_Id,
+
       smsSent,
+
+      Pre_Book_Invoice_Id,
+      Public_Token,
+
+      invoice: {
+        Pre_Book_Invoice_Id,
+        Pre_Book_Order_Id,
+        Customer_Id,
+
+        Sub_Total: subTotal,
+
+        Tax_Type: invoiceTaxType,
+        Tax_Amount: taxAmount,
+
+        CGST_Amount: cgstAmount,
+        SGST_Amount: sgstAmount,
+        IGST_Amount: igstAmount,
+
+        Amount_After_GST: amountAfterGST,
+
+        Discount_Type: discountType,
+        Discount: discountInput,
+        Actual_Discount_Amount: actualDiscountAmount,
+
+        Amount_After_Manual_Discount:
+          amountAfterManualDiscount,
+
+        Service_Charge: actualServiceCharge,
+
+        Service_Charge_Type:
+          serviceChargeType === "PERCENTAGE" ||
+          serviceChargeType === "PERCENT"
+            ? "percentage"
+            : "amount",
+
+        Final_Amount: calculatedFinalAmount,
+
+        Payment_Type: Payment_Type ?? "cash",
+        Financial_Year: activeFY,
+      },
     });
 
   } catch (err) {
-    if (connection) await connection.rollback();
-    console.error("❌ Error generating invoice & SMS:", err);
+    if (connection && transactionStarted && !transactionCommitted) {
+      await connection.rollback();
+    }
+
+    console.error(
+      "❌ Error generating pre-book invoice & SMS:",
+      err
+    );
+
     next(err);
   } finally {
-    if (connection) connection.release();
+    if (connection) {
+      connection.release();
+    }
   }
 };
+
 export { generateSms,getPublicInvoiceHtml ,generateSmsForTakeaway,generateSmsForPreBooked};
 
 
