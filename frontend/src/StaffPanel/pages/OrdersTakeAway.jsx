@@ -2295,12 +2295,12 @@ ${actualDiscountAmount > 0
                                   <div className="flex justify-between items-center mb-2">
                                     <div>
                                       <div className="text-base font-semibold text-gray-800">₹{Number(item?.Item_Price || 0).toFixed(2)}</div>
-                                      <div className="text-[10px] text-gray-500">Tax: {TAX_RATES[item?.Tax_Type]}%</div>
+                                      {/* <div className="text-[10px] text-gray-500">Tax: {TAX_RATES[item?.Tax_Type]}%</div> */}
                                     </div>
-                                    <div className="text-right">
+                                    {/* <div className="text-right">
                                       <div className="text-sm font-bold text-[#ff0000]">₹{Number(item?.Amount || 0).toFixed(2)}</div>
                                       <div className="text-[10px] text-gray-500">Total</div>
-                                    </div>
+                                    </div> */}
                                   </div>
                                   {/* <div className="flex items-center justify-between bg-[#4CA1AF10] rounded-md p-1.5">
                         <button
@@ -2743,12 +2743,12 @@ ${actualDiscountAmount > 0
                                 <div className="flex justify-between items-center mb-1.5">
                                   <div>
                                     <div className="text-sm font-semibold text-gray-800">₹{Number(item?.Item_Price || 0).toFixed(2)}</div>
-                                    <div className="text-[9px] text-gray-500">Tax: {TAX_RATES[item?.Tax_Type]}%</div>
+                                    {/* <div className="text-[9px] text-gray-500">Tax: {TAX_RATES[item?.Tax_Type]}%</div> */}
                                   </div>
-                                  <div className="text-right">
+                                  {/* <div className="text-right">
                                     <div className="text-xs font-bold text-[#ff0000]">₹{Number(item?.Amount || 0).toFixed(2)}</div>
                                     <div className="text-[9px] text-gray-500">Total</div>
-                                  </div>
+                                  </div> */}
                                 </div>
                                 {/* <div className="flex items-center justify-between bg-[#4CA1AF10] rounded-md p-1">
                       <button

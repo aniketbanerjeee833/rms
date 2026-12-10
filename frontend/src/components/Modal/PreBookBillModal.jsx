@@ -117,31 +117,31 @@ export default function PreBookBillModal({ onClose, orderDetails, Pre_Book_Order
   const roundMoney = (value) =>
     Number(Number(value || 0).toFixed(2));
 
- const getTaxBreakdown = (subtotal, taxType) => {
-  const amount = Number(subtotal || 0);
-  const type = String(taxType || "NONE").trim().toUpperCase();
+  const getTaxBreakdown = (subtotal, taxType) => {
+    const amount = Number(subtotal || 0);
+    const type = String(taxType || "NONE").trim().toUpperCase();
 
-  if (type === "NONE" || amount <= 0) return [];
+    if (type === "NONE" || amount <= 0) return [];
 
-  const match = type.match(/^GST\s*(\d+(?:\.\d+)?)\s*%?$/);
+    const match = type.match(/^GST\s*(\d+(?:\.\d+)?)\s*%?$/);
 
-  if (!match) return [];
+    if (!match) return [];
 
-  const taxRate = Number(match[1]);
-  const halfRate = taxRate / 2;
+    const taxRate = Number(match[1]);
+    const halfRate = taxRate / 2;
 
-  // Calculate and round total GST first
-  const taxAmount = roundMoney((amount * taxRate) / 100);
+    // Calculate and round total GST first
+    const taxAmount = roundMoney((amount * taxRate) / 100);
 
-  // Split the rounded GST
-  const cgst = roundMoney(taxAmount / 2);
-  const sgst = roundMoney(taxAmount - cgst);
+    // Split the rounded GST
+    const cgst = roundMoney(taxAmount / 2);
+    const sgst = roundMoney(taxAmount - cgst);
 
-  return [
-    { label: `CGST (${halfRate}%)`, amount: cgst },
-    { label: `SGST (${halfRate}%)`, amount: sgst },
-  ];
-};
+    return [
+      { label: `CGST (${halfRate}%)`, amount: cgst },
+      { label: `SGST (${halfRate}%)`, amount: sgst },
+    ];
+  };
 
   const getInvoiceCalculation = () => {
     const subtotal = Number(invoiceDetails?.Sub_Total || 0);
@@ -196,7 +196,15 @@ export default function PreBookBillModal({ onClose, orderDetails, Pre_Book_Order
       finalAmount,
     };
   };
+  const currentCalculation = getInvoiceCalculation();
 
+  const currentAdvance = Number(
+    invoiceDetails?.Advance_Payment || 0
+  );
+
+  const currentPaymentLeft = roundMoney(
+    currentCalculation.finalAmount - currentAdvance
+  );
   const calculateGrandTotal = () => {
     return getInvoiceCalculation().finalAmount.toFixed(2);
   };
@@ -329,7 +337,11 @@ export default function PreBookBillModal({ onClose, orderDetails, Pre_Book_Order
       console.log(response, "response");
 
       // 🔥 BACKEND RETURNS Pre_Book_Invoice_Id (NOT Invoice_Id)
-      const preBookInvoiceId = response.Pre_Book_Invoice_Id;
+      // CORRECT
+     const preBookInvoiceId = response?.invoice?.Pre_Book_Invoice_Id;
+
+
+
 
       setInvoiceNumber(preBookInvoiceId);
       printInvoiceWindow(preBookInvoiceId);
@@ -352,23 +364,23 @@ export default function PreBookBillModal({ onClose, orderDetails, Pre_Book_Order
 
       const calculation = getInvoiceCalculation();
 
-const advance = Number(invoiceDetails?.Advance_Payment || 0);
+      const advance = Number(invoiceDetails?.Advance_Payment || 0);
 
-const paymentLeft = roundMoney(
-  calculation.finalAmount - advance
-);
+      const paymentLeft = roundMoney(
+        calculation.finalAmount - advance
+      );
 
-const payload = {
-  Customer_Name: watchedCustomerName,
-  Customer_Phone: watchedCustomerPhone,
-  Discount_Type: invoiceDetails?.Discount_Type,
-  Discount: invoiceDetails?.Discount,
-  Service_Charge: invoiceDetails?.Service_Charge,
-  Payment_Type: invoiceDetails?.Payment_Type,
-  Final_Amount: calculation.finalAmount.toFixed(2),
-  Payment_Left: paymentLeft.toFixed(2),
-};
-     
+      const payload = {
+        Customer_Name: watchedCustomerName,
+        Customer_Phone: watchedCustomerPhone,
+        Discount_Type: invoiceDetails?.Discount_Type,
+        Discount: invoiceDetails?.Discount,
+        Service_Charge: invoiceDetails?.Service_Charge,
+        Payment_Type: invoiceDetails?.Payment_Type,
+        Final_Amount: calculation.finalAmount.toFixed(2),
+        Payment_Left: paymentLeft.toFixed(2),
+      };
+
       console.log(payload, "payload");
 
       const response = await generateSmsForPreBooked({
@@ -396,28 +408,28 @@ const payload = {
   console.log(invoiceDetails, "invoiceDetails");
 
 
-const printInvoiceWindow = (preBookInvoiceId) => {
-  const getCurrentDate = () =>
-    new Date().toLocaleDateString("en-GB");
+  const printInvoiceWindow = (preBookInvoiceId) => {
+    const getCurrentDate = () =>
+      new Date().toLocaleDateString("en-GB");
 
-  const getCurrentTime = () =>
-    new Date().toLocaleTimeString("en-US", {
-      hour: "2-digit",
-      minute: "2-digit",
-      hour12: true,
-    });
+    const getCurrentTime = () =>
+      new Date().toLocaleTimeString("en-US", {
+        hour: "2-digit",
+        minute: "2-digit",
+        hour12: true,
+      });
 
-  // Calculate everything from the latest invoice details.
-  const calculation = getInvoiceCalculation();
+    // Calculate everything from the latest invoice details.
+    const calculation = getInvoiceCalculation();
 
-  const subtotal = calculation.subtotal;
-  const taxBreakdown = calculation.taxBreakdown;
-  const total = calculation.finalAmount;
+    const subtotal = calculation.subtotal;
+    const taxBreakdown = calculation.taxBreakdown;
+    const total = calculation.finalAmount;
 
-  const advance = Number(invoiceDetails?.Advance_Payment || 0);
-  const paymentLeft = roundMoney(total - advance);
+    const advance = Number(invoiceDetails?.Advance_Payment || 0);
+    const paymentLeft = roundMoney(total - advance);
 
-  const html = `<!DOCTYPE html>
+    const html = `<!DOCTYPE html>
 <html>
 <head>
   <title>Invoice - ${preBookInvoiceId || ""}</title>
@@ -631,10 +643,9 @@ const printInvoiceWindow = (preBookInvoiceId) => {
     <!-- TABLE DETAILS -->
     ${selectedTables?.length > 0 ? `
       <div class="header-middle">
-        <b>TABLE: ${
-          Array.isArray(selectedTables)
-            ? selectedTables.join(", ")
-            : ""
+        <b>TABLE: ${Array.isArray(selectedTables)
+          ? selectedTables.join(", ")
+          : ""
         }</b>
       </div>
     ` : ""}
@@ -646,7 +657,7 @@ const printInvoiceWindow = (preBookInvoiceId) => {
     </div>
 
     <!-- INVOICE NUMBER -->
-    <div class="info-row">
+      <div class="info-row">
       <span><b>Invoice:</b> ${preBookInvoiceId || "-"}</span>
     </div>
 
@@ -696,11 +707,10 @@ const printInvoiceWindow = (preBookInvoiceId) => {
         <div class="summary-row">
           <span>
             Discount
-            ${
-              invoiceDetails?.Discount_Type === "percentage"
-                ? `(${invoiceDetails.Discount}%)`
-                : ""
-            }
+            ${invoiceDetails?.Discount_Type === "percentage"
+          ? `(${invoiceDetails.Discount}%)`
+          : ""
+        }
           </span>
           <span>₹${calculation.actualDiscount.toFixed(2)}</span>
         </div>
@@ -750,43 +760,44 @@ const printInvoiceWindow = (preBookInvoiceId) => {
 </body>
 </html>`;
 
-  // CREATE HIDDEN IFRAME
-  const iframe = document.createElement("iframe");
+    // CREATE HIDDEN IFRAME
+    const iframe = document.createElement("iframe");
 
-  iframe.style.position = "fixed";
-  iframe.style.right = "0";
-  iframe.style.bottom = "0";
-  iframe.style.width = "0";
-  iframe.style.height = "0";
-  iframe.style.border = "0";
+    iframe.style.position = "fixed";
+    iframe.style.right = "0";
+    iframe.style.bottom = "0";
+    iframe.style.width = "0";
+    iframe.style.height = "0";
+    iframe.style.border = "0";
 
-  document.body.appendChild(iframe);
+    document.body.appendChild(iframe);
 
-  const doc = iframe.contentWindow.document;
+    const doc = iframe.contentWindow.document;
 
-  iframe.onload = () => {
-    iframe.contentWindow.focus();
-    iframe.contentWindow.print();
+    iframe.onload = () => {
+      iframe.contentWindow.focus();
+      iframe.contentWindow.print();
+    };
+
+    doc.open();
+    doc.write(html);
+    doc.close();
+
+    // CLEANUP AFTER PRINT
+    iframe.contentWindow.onafterprint = () => {
+      if (document.body.contains(iframe)) {
+        document.body.removeChild(iframe);
+      }
+    };
+
+    // Fallback cleanup
+    setTimeout(() => {
+      if (document.body.contains(iframe)) {
+        document.body.removeChild(iframe);
+      }
+    }, 10000);
   };
 
-  doc.open();
-  doc.write(html);
-  doc.close();
-
-  // CLEANUP AFTER PRINT
-  iframe.contentWindow.onafterprint = () => {
-    if (document.body.contains(iframe)) {
-      document.body.removeChild(iframe);
-    }
-  };
-
-  // Fallback cleanup
-  setTimeout(() => {
-    if (document.body.contains(iframe)) {
-      document.body.removeChild(iframe);
-    }
-  }, 10000);
-};
   useEffect(() => {
     if (orderDetails?.Customer_Phone) {
       setCustomerSearch(orderDetails.Customer_Phone);
@@ -1015,17 +1026,19 @@ const printInvoiceWindow = (preBookInvoiceId) => {
       className="border-b-2 outline-none pb-1 text-gray-500 bg-gray-50 cursor-not-allowed"
     />
   </div> */}
-
+                  {/* {Number(invoiceDetails?.Payment_Left) < 0 */}
                   <div className="flex flex-col gap-1 w-1/2">
                     <span className="active">
-                      {Number(invoiceDetails?.Payment_Left) < 0
+                      {currentPaymentLeft < 0
+
                         ? "Extra Paid"
                         : "Payment Left"}
                     </span>
 
                     <input
                       type="text"
-                      value={Math.abs(Number(invoiceDetails?.Payment_Left || 0)).toFixed(2)}
+                      value={Math.abs(currentPaymentLeft).toFixed(2)}
+                      //value={Math.abs(Number(invoiceDetails?.Payment_Left || 0)).toFixed(2)}
                       readOnly
                       className="
       border-b-2 outline-none pb-1 text-gray-500  bg-gray-50 cursor-not-allowed"
@@ -1373,19 +1386,26 @@ const printInvoiceWindow = (preBookInvoiceId) => {
                     )}
 
                     {/* PAYMENT LEFT / EXTRA PAID */}
-                    {Number(invoiceDetails?.Payment_Left) !== 0 && (
-                      <tr>
-                        <td style={{ padding: "2px 4px" }}>
-                          {Number(invoiceDetails.Payment_Left) < 0
-                            ? "Extra Paid"
-                            : "Payment Left"}
-                        </td>
+                    {/* {Number(invoiceDetails?.Payment_Left) !== 0 */}
+                    {currentPaymentLeft !== 0 &&
 
-                        <td style={{ padding: "2px 4px", textAlign: "right" }}>
-                          ₹{Math.abs(Number(invoiceDetails.Payment_Left)).toFixed(2)}
-                        </td>
-                      </tr>
-                    )}
+                      (
+                        <tr>
+                          <td style={{ padding: "2px 4px" }}>
+                            {currentPaymentLeft < 0
+                              ? "Extra Paid"
+                              : "Payment Left"}
+                            {/* {Number(invoiceDetails.Payment_Left) < 0
+                            ? "Extra Paid"
+                            : "Payment Left"} */}
+                          </td>
+
+                          <td style={{ padding: "2px 4px", textAlign: "right" }}>
+                            ₹{Math.abs(currentPaymentLeft).toFixed(2)}
+                            {/* ₹{Math.abs(Number(invoiceDetails.Payment_Left)).toFixed(2)} */}
+                          </td>
+                        </tr>
+                      )}
                   </tbody>
                 </table>
 

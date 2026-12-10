@@ -1839,7 +1839,7 @@ const getTableOrderDetails = async (req, res, next) => {
       [Order_Id]
     );
 
-    /* ---------------- 4️⃣ ORDER ITEMS ---------------- */
+    /* ---------------- 4️⃣ ORDER ITEMS ----------------   fi.Tax_Type,*/
     const [orderItems] = await connection.query(
       `
       SELECT 
@@ -1848,7 +1848,7 @@ const getTableOrderDetails = async (req, res, next) => {
         fi.Item_Name,
         fi.Item_Image,
         fi.Item_Category,
-        fi.Tax_Type,
+       
         oi.Quantity,
         oi.Price,
         oi.Amount
@@ -3936,14 +3936,14 @@ const calculatedFinalAmount = Number(
       }
       // const [itemRow] = await connection.execute(
       //   `SELECT Item_Id FROM add_food_item WHERE Item_Name = ? LIMIT 1`,
-      //   [item.Item_Name]
+      //   [item.Item_Name]  afi.Tax_Type AS Item_Tax_Type,
+    //fp.Tax_Type AS Price_Tax_Type
       // );
       const [itemRow] = await connection.execute(
   `
   SELECT
-    afi.Item_Id,
-    afi.Tax_Type AS Item_Tax_Type,
-    fp.Tax_Type AS Price_Tax_Type
+    afi.Item_Id
+   
   FROM add_food_item afi
   LEFT JOIN food_item_price fp
     ON fp.Item_Id = afi.Item_Id
@@ -7243,7 +7243,7 @@ if(customerRows.length === 0){
     //   [Order_Id]
     // );
 
-    // 3️⃣ ORDER ITEMS (menu structure)
+    // 3️⃣ ORDER ITEMS (menu structure)  fi.Tax_Type,
     const [orderItems] = await connection.query(
       `
       SELECT 
@@ -7253,7 +7253,7 @@ if(customerRows.length === 0){
         fi.Item_Name,
         fi.Item_Image,
         fi.Item_Category,
-        fi.Tax_Type,
+       
         oi.Quantity,
         oi.Price,
         oi.Amount

@@ -535,8 +535,11 @@ const printPreBookReceipt = (invoiceDetails, bookingTimeForReceipt) => {
 
   // Prefer the exact tax amount saved by backend.
   const taxAmount = Number(
-    Number(invoiceDetails?.Tax_Amount ?? 0).toFixed(2)
-  );
+  Number(
+    invoiceDetails?.Tax_Amount ??
+    ((subtotal * rate) / 100)
+  ).toFixed(2)
+);
 
   let taxRows = "";
 
@@ -941,6 +944,8 @@ const printPreBookReceipt = (invoiceDetails, bookingTimeForReceipt) => {
       // Amount: data.Amount || "0.00",
       // Advance_Payment: data.Advance_Payment || "0.00",
       // Payment_Left: data.Payment_Left || "0.00",
+      Tax_Type: activeTaxType,
+      Tax_Amount: finalBill.taxAmount.toFixed(2),
       Sub_Total: finalBill.subtotal.toFixed(2),
       Amount: finalBill.total.toFixed(2),
       Advance_Payment: finalBill.advance.toFixed(2),
@@ -1075,17 +1080,17 @@ const printPreBookReceipt = (invoiceDetails, bookingTimeForReceipt) => {
               <div className={`${compact ? "text-sm" : "text-base"} font-semibold text-gray-800`}>
                 ₹{Number(item?.Item_Price || 0).toFixed(2)}
               </div>
-              <div className="text-[10px] text-gray-500">
+              {/* <div className="text-[10px] text-gray-500">
                 Tax: {TAX_RATES[item?.Tax_Type] ?? 0}%
-              </div>
+              </div> */}
             </div>
 
-            <div className="text-right">
+            {/* <div className="text-right">
               <div className={`${compact ? "text-xs" : "text-sm"} font-bold text-[#ff0000]`}>
                 ₹{Number(item?.Amount || 0).toFixed(2)}
               </div>
               <div className="text-[10px] text-gray-500">Total</div>
-            </div>
+            </div> */}
           </div>
         </div>
       </div>

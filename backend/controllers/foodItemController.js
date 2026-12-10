@@ -1,7 +1,8 @@
 //import axios from "axios";
 import { io } from "../app.js";
 import db from "../config/db.js";
-import fs from "fs";
+import fs from "fs/promises";
+import path from "path";
 // import { ensureDailyStockForDate } from "../utils/ensureDailyStock.js";
 //import { GoogleGenerativeAI } from "@google/generative-ai";
 
@@ -163,11 +164,37 @@ import fs from "fs";
 //   }
 // };
 
+
+
+
+
 const addFoodItem = async (req, res, next) => {
   let connection;
 
+  // Delete all images uploaded for this request.
+  const deleteUploadedImages = async () => {
+    const images = req.files || [];
+
+    await Promise.all(
+      images.map(async (file) => {
+        try {
+          await fs.unlink(file.path);
+        } catch (error) {
+          if (error.code !== "ENOENT") {
+            console.error(
+              `Failed to delete uploaded image: ${file.path}`,
+              error
+            );
+          }
+        }
+      })
+    );
+  };
+
   try {
-    if (!req.body || !req.body.items) {
+    if (!req.body?.items) {
+      await deleteUploadedImages();
+
       return res.status(400).json({
         success: false,
         message: "Food items are required.",
@@ -178,7 +205,9 @@ const addFoodItem = async (req, res, next) => {
 
     try {
       parsed = JSON.parse(req.body.items);
-    } catch (error) {
+    } catch {
+      await deleteUploadedImages();
+
       return res.status(400).json({
         success: false,
         message: "Invalid items JSON format.",
@@ -188,19 +217,63 @@ const addFoodItem = async (req, res, next) => {
     const items = parsed.items;
 
     if (!Array.isArray(items) || items.length === 0) {
+      await deleteUploadedImages();
+
       return res.status(400).json({
         success: false,
         message: "At least one food item is required.",
       });
     }
 
+    // Map uploaded images to their original row indexes.
     const images = req.files || [];
+    let imageIndexes = [];
 
-    // Validate items before starting transaction
+    try {
+      imageIndexes = JSON.parse(req.body.imageIndexes || "[]");
+    } catch {
+      await deleteUploadedImages();
+
+      return res.status(400).json({
+        success: false,
+        message: "Invalid image indexes.",
+      });
+    }
+
+    if (
+      !Array.isArray(imageIndexes) ||
+      imageIndexes.length !== images.length ||
+      imageIndexes.some(
+        (index) =>
+          !Number.isInteger(index) ||
+          index < 0 ||
+          index >= items.length
+      )
+    ) {
+      await deleteUploadedImages();
+
+      return res.status(400).json({
+        success: false,
+        message: "Invalid image mapping.",
+      });
+    }
+
+    const imageMap = new Map();
+
+    images.forEach((file, index) => {
+      imageMap.set(imageIndexes[index], file.filename);
+    });
+
+    // Validate items before transaction.
     for (let i = 0; i < items.length; i++) {
       const item = items[i];
 
-      if (!item.Item_Name || !item.Item_Category) {
+      if (
+        !item.Item_Name?.trim() ||
+        !item.Item_Category?.trim()
+      ) {
+        await deleteUploadedImages();
+
         return res.status(400).json({
           success: false,
           message: `Item name and category are required for row ${i + 1}.`,
@@ -213,10 +286,15 @@ const addFoodItem = async (req, res, next) => {
       ];
 
       const hasPrice = prices.some(
-        (price) => price !== undefined && price !== null && price !== ""
+        (price) =>
+          price !== undefined &&
+          price !== null &&
+          price !== ""
       );
 
       if (!hasPrice) {
+        await deleteUploadedImages();
+
         return res.status(400).json({
           success: false,
           message: `At least one price is required for ${item.Item_Name}.`,
@@ -228,8 +306,11 @@ const addFoodItem = async (req, res, next) => {
           price !== undefined &&
           price !== null &&
           price !== "" &&
-          (!Number.isFinite(Number(price)) || Number(price) < 0)
+          (!Number.isFinite(Number(price)) ||
+            Number(price) < 0)
         ) {
+          await deleteUploadedImages();
+
           return res.status(400).json({
             success: false,
             message: `Invalid price for ${item.Item_Name}.`,
@@ -241,7 +322,7 @@ const addFoodItem = async (req, res, next) => {
     connection = await db.getConnection();
     await connection.beginTransaction();
 
-    // Generate next Item_Id
+    // Generate next Item_Id.
     const [lastItem] = await connection.query(
       `SELECT Item_Id
        FROM add_food_item
@@ -269,21 +350,16 @@ const addFoodItem = async (req, res, next) => {
       const {
         Item_Name,
         Item_Category,
-        Tax_Type = "None",
         DineIn_Item_Price,
         Takeaway_Item_Price,
-        DineIn_Tax_Amount = 0,
-        DineIn_Amount,
-        Takeaway_Tax_Amount = 0,
-        Takeaway_Amount,
       } = item;
 
       const Item_Id = `FDITM${String(nextItemNo).padStart(5, "0")}`;
       nextItemNo++;
 
-      const Item_Image = images[i]?.filename || null;
+      const Item_Image = imageMap.get(i) || null;
 
-      // Insert general food item details only
+      // Insert general food item details.
       await connection.query(
         `INSERT INTO add_food_item
           (
@@ -291,96 +367,65 @@ const addFoodItem = async (req, res, next) => {
             Item_Name,
             Item_Image,
             Item_Category,
-            Tax_Type,
+            Item_Price,
             created_at,
             updated_at
           )
-         VALUES (?, ?, ?, ?, ?, NOW(), NOW())`,
+         VALUES (?, ?, ?, ?,?, NOW(), NOW())`,
         [
           Item_Id,
-          Item_Name,
+          Item_Name.trim(),
           Item_Image,
-          Item_Category,
-          Tax_Type,
+          Item_Category.trim(),
+          Takeaway_Item_Price
+
         ]
       );
 
-      // Insert DINE_IN pricing
+      // Insert DINE_IN price.
       if (
         DineIn_Item_Price !== undefined &&
         DineIn_Item_Price !== null &&
         DineIn_Item_Price !== ""
       ) {
-        const dinePrice = Number(DineIn_Item_Price);
-        const dineTax = Number(DineIn_Tax_Amount || 0);
-
-        const dineAmount =
-          DineIn_Amount !== undefined &&
-          DineIn_Amount !== null &&
-          DineIn_Amount !== ""
-            ? Number(DineIn_Amount)
-            : dinePrice + dineTax;
-
         await connection.query(
           `INSERT INTO food_item_price
             (
               Item_Id,
               Order_Type,
               Item_Price,
-              Tax_Type,
-              Tax_Amount,
-              Amount,
               created_at,
               updated_at
             )
-           VALUES (?, ?, ?, ?, ?, ?, NOW(), NOW())`,
+           VALUES (?, ?, ?, NOW(), NOW())`,
           [
             Item_Id,
             "DINE_IN",
-            dinePrice,
-            Tax_Type,
-            dineTax,
-            dineAmount,
+           DineIn_Item_Price,
           ]
         );
       }
 
-      // Insert TAKEAWAY pricing
+      // Insert TAKEAWAY price.
       if (
         Takeaway_Item_Price !== undefined &&
         Takeaway_Item_Price !== null &&
         Takeaway_Item_Price !== ""
       ) {
-        const takeawayPrice = Number(Takeaway_Item_Price);
-        const takeawayTax = Number(Takeaway_Tax_Amount || 0);
-
-        const takeawayAmount =
-          Takeaway_Amount !== undefined &&
-          Takeaway_Amount !== null &&
-          Takeaway_Amount !== ""
-            ? Number(Takeaway_Amount)
-            : takeawayPrice + takeawayTax;
-
         await connection.query(
           `INSERT INTO food_item_price
             (
               Item_Id,
               Order_Type,
               Item_Price,
-              Tax_Type,
-              Tax_Amount,
-              Amount,
               created_at,
               updated_at
             )
-           VALUES (?, ?, ?, ?, ?, ?, NOW(), NOW())`,
+           VALUES (?, ?, ?, NOW(), NOW())`,
           [
             Item_Id,
             "TAKEAWAY",
-            takeawayPrice,
-            Tax_Type,
-            takeawayTax,
-            takeawayAmount,
+           Takeaway_Item_Price,
           ]
         );
       }
@@ -395,12 +440,21 @@ const addFoodItem = async (req, res, next) => {
       message: "Food items added successfully.",
       data: createdItems,
     });
+
   } catch (error) {
     if (connection) {
-      await connection.rollback();
+      try {
+        await connection.rollback();
+      } catch (rollbackError) {
+        console.error("Transaction rollback failed:", rollbackError);
+      }
     }
 
+    // Delete uploaded images if database insertion fails.
+    await deleteUploadedImages();
+
     next(error);
+
   } finally {
     if (connection) {
       connection.release();
@@ -408,51 +462,300 @@ const addFoodItem = async (req, res, next) => {
   }
 };
 
-const getAllFoodItems = async (req, res, next) => {
-  let connection;
 
-  try {
-    connection = await db.getConnection();
+// const addFoodItem = async (req, res, next) => {
+//   let connection;
 
-    const stockDate = new Date().toLocaleDateString("en-CA", {
-      timeZone: "Asia/Kolkata",
-    });
+//   try {
+//     if (!req.body || !req.body.items) {
+//       return res.status(400).json({
+//         success: false,
+//         message: "Food items are required.",
+//       });
+//     }
 
-    const orderType = req.query.orderType || null;
+//     let parsed;
 
-    const page = req.query.page ? parseInt(req.query.page, 10) : null;
-    const limit = 10;
-    const offset = page ? (page - 1) * limit : 0;
+//     try {
+//       parsed = JSON.parse(req.body.items);
+//     } catch (error) {
+//       return res.status(400).json({
+//         success: false,
+//         message: "Invalid items JSON format.",
+//       });
+//     }
 
-    const search = req.query.search
-      ? req.query.search.trim().toLowerCase()
-      : "";
+//     const items = parsed.items;
 
-    let whereClauses = [`afi.is_deleted = 0`];
-    let params = [];
+//     if (!Array.isArray(items) || items.length === 0) {
+//       return res.status(400).json({
+//         success: false,
+//         message: "At least one food item is required.",
+//       });
+//     }
 
-    if (search) {
-      whereClauses.push(`
-        (
-          LOWER(afi.Item_Name) LIKE ?
-          OR LOWER(afi.Item_Category) LIKE ?
-        )
-      `);
+//     const images = req.files || [];
 
-      const like = `%${search}%`;
-      params.push(like, like);
-    }
+//     // Validate items before starting transaction
+//     for (let i = 0; i < items.length; i++) {
+//       const item = items[i];
 
-    const whereSQL = `WHERE ${whereClauses.join(" AND ")}`;
+//       if (!item.Item_Name || !item.Item_Category) {
+//         return res.status(400).json({
+//           success: false,
+//           message: `Item name and category are required for row ${i + 1}.`,
+//         });
+//       }
 
-    // /* ==========================================================
-    //    👤 USER / STAFF FLOW
-    //    - orderType present
-    //    - NO pagination
-    //    - A → Z order
-    //    - Single price
-    // ========================================================== */
+//       const prices = [
+//         item.DineIn_Item_Price,
+//         item.Takeaway_Item_Price,
+//       ];
+
+//       const hasPrice = prices.some(
+//         (price) => price !== undefined && price !== null && price !== ""
+//       );
+
+//       if (!hasPrice) {
+//         return res.status(400).json({
+//           success: false,
+//           message: `At least one price is required for ${item.Item_Name}.`,
+//         });
+//       }
+
+//       for (const price of prices) {
+//         if (
+//           price !== undefined &&
+//           price !== null &&
+//           price !== "" &&
+//           (!Number.isFinite(Number(price)) || Number(price) < 0)
+//         ) {
+//           return res.status(400).json({
+//             success: false,
+//             message: `Invalid price for ${item.Item_Name}.`,
+//           });
+//         }
+//       }
+//     }
+
+//     connection = await db.getConnection();
+//     await connection.beginTransaction();
+
+//     // Generate next Item_Id
+//     const [lastItem] = await connection.query(
+//       `SELECT Item_Id
+//        FROM add_food_item
+//        ORDER BY id DESC
+//        LIMIT 1
+//        FOR UPDATE`
+//     );
+
+//     let nextItemNo = 1;
+
+//     if (lastItem.length > 0) {
+//       const lastNumber = parseInt(
+//         lastItem[0].Item_Id.replace("FDITM", ""),
+//         10
+//       );
+
+//       nextItemNo = lastNumber + 1;
+//     }
+
+//     const createdItems = [];
+
+//     for (let i = 0; i < items.length; i++) {
+//       const item = items[i];
+
+//       const {
+//         Item_Name,
+//         Item_Category,
+//         Tax_Type = "None",
+//         DineIn_Item_Price,
+//         Takeaway_Item_Price,
+//         DineIn_Tax_Amount = 0,
+//         DineIn_Amount,
+//         Takeaway_Tax_Amount = 0,
+//         Takeaway_Amount,
+//       } = item;
+
+//       const Item_Id = `FDITM${String(nextItemNo).padStart(5, "0")}`;
+//       nextItemNo++;
+
+//       const Item_Image = images[i]?.filename || null;
+
+//       // Insert general food item details only
+//       await connection.query(
+//         `INSERT INTO add_food_item
+//           (
+//             Item_Id,
+//             Item_Name,
+//             Item_Image,
+//             Item_Category,
+//             Tax_Type,
+//             created_at,
+//             updated_at
+//           )
+//          VALUES (?, ?, ?, ?, ?, NOW(), NOW())`,
+//         [
+//           Item_Id,
+//           Item_Name,
+//           Item_Image,
+//           Item_Category,
+//           Tax_Type,
+//         ]
+//       );
+
+//       // Insert DINE_IN pricing
+//       if (
+//         DineIn_Item_Price !== undefined &&
+//         DineIn_Item_Price !== null &&
+//         DineIn_Item_Price !== ""
+//       ) {
+//         const dinePrice = Number(DineIn_Item_Price);
+//         const dineTax = Number(DineIn_Tax_Amount || 0);
+
+//         const dineAmount =
+//           DineIn_Amount !== undefined &&
+//           DineIn_Amount !== null &&
+//           DineIn_Amount !== ""
+//             ? Number(DineIn_Amount)
+//             : dinePrice + dineTax;
+
+//         await connection.query(
+//           `INSERT INTO food_item_price
+//             (
+//               Item_Id,
+//               Order_Type,
+//               Item_Price,
+//               Tax_Type,
+//               Tax_Amount,
+//               Amount,
+//               created_at,
+//               updated_at
+//             )
+//            VALUES (?, ?, ?, ?, ?, ?, NOW(), NOW())`,
+//           [
+//             Item_Id,
+//             "DINE_IN",
+//             dinePrice,
+//             Tax_Type,
+//             dineTax,
+//             dineAmount,
+//           ]
+//         );
+//       }
+
+//       // Insert TAKEAWAY pricing
+//       if (
+//         Takeaway_Item_Price !== undefined &&
+//         Takeaway_Item_Price !== null &&
+//         Takeaway_Item_Price !== ""
+//       ) {
+//         const takeawayPrice = Number(Takeaway_Item_Price);
+//         const takeawayTax = Number(Takeaway_Tax_Amount || 0);
+
+//         const takeawayAmount =
+//           Takeaway_Amount !== undefined &&
+//           Takeaway_Amount !== null &&
+//           Takeaway_Amount !== ""
+//             ? Number(Takeaway_Amount)
+//             : takeawayPrice + takeawayTax;
+
+//         await connection.query(
+//           `INSERT INTO food_item_price
+//             (
+//               Item_Id,
+//               Order_Type,
+//               Item_Price,
+//               Tax_Type,
+//               Tax_Amount,
+//               Amount,
+//               created_at,
+//               updated_at
+//             )
+//            VALUES (?, ?, ?, ?, ?, ?, NOW(), NOW())`,
+//           [
+//             Item_Id,
+//             "TAKEAWAY",
+//             takeawayPrice,
+//             Tax_Type,
+//             takeawayTax,
+//             takeawayAmount,
+//           ]
+//         );
+//       }
+
+//       createdItems.push(Item_Id);
+//     }
+
+//     await connection.commit();
+
+//     return res.status(201).json({
+//       success: true,
+//       message: "Food items added successfully.",
+//       data: createdItems,
+//     });
+//   } catch (error) {
+//     if (connection) {
+//       await connection.rollback();
+//     }
+
+//     next(error);
+//   } finally {
+//     if (connection) {
+//       connection.release();
+//     }
+//   }
+// };
+
+// const getAllFoodItems = async (req, res, next) => {
+//   let connection;
+
+//   try {
+//     connection = await db.getConnection();
+
+//     const stockDate = new Date().toLocaleDateString("en-CA", {
+//       timeZone: "Asia/Kolkata",
+//     });
+
+//     const orderType = req.query.orderType || null;
+
+//     const page = req.query.page ? parseInt(req.query.page, 10) : null;
+//     const limit = 10;
+//     const offset = page ? (page - 1) * limit : 0;
+
+//     const search = req.query.search
+//       ? req.query.search.trim().toLowerCase()
+//       : "";
+
+//     let whereClauses = [`afi.is_deleted = 0`];
+//     let params = [];
+
+//     if (search) {
+//       whereClauses.push(`
+//         (
+//           LOWER(afi.Item_Name) LIKE ?
+//           OR LOWER(afi.Item_Category) LIKE ?
+//         )
+//       `);
+
+//       const like = `%${search}%`;
+//       params.push(like, like);
+//     }
+
+//     const whereSQL = `WHERE ${whereClauses.join(" AND ")}`;
+
+//     // /* ==========================================================
+//     //    👤 USER / STAFF FLOW
+//     //    - orderType present
+//     //    - NO pagination
+//     //    - A → Z order
+//     //    - Single price fp.Tax_Type,
+//       // fp.Tax_Amount,
+//       // fp.Amount,
+//     // ========================================================== */
   
+
 // if (orderType) {
 //   const orderTypeWhereClauses = [`afi.is_deleted = 0`];
 //   const orderTypeParams = [orderType, stockDate];
@@ -467,27 +770,22 @@ const getAllFoodItems = async (req, res, next) => {
 //     `);
 
 //     const like = `%${search}%`;
-
-//     orderTypeParams.push(
-//       like, // Item_Name
-//       like, // Item_Category
-//       like  // Item_Price
-//     );
+//     orderTypeParams.push(like, like, like);
 //   }
 
 //   const whereSQLForOrderType = `
 //     WHERE ${orderTypeWhereClauses.join(" AND ")}
 //   `;
-// //  fp.Tax_Amount,
-// //       fp.Amount,
+
 //   const [rows] = await connection.query(
 //     `
 //     SELECT
 //       afi.*,
+
 //       fp.Order_Type AS Price_Type,
 //       fp.Item_Price,
-//       fp.Tax_Type,
-     
+      
+
 //       COALESCE(dfs.Closing_Quantity, 0) AS Current_Quantity
 
 //     FROM add_food_item afi
@@ -514,69 +812,204 @@ const getAllFoodItems = async (req, res, next) => {
 //     foodItems: rows,
 //   });
 // }
-if (orderType) {
-  const orderTypeWhereClauses = [`afi.is_deleted = 0`];
-  const orderTypeParams = [orderType, stockDate];
+//     /* ==========================================================
+//        👨‍💼 ADMIN FLOW
+//        - NO orderType
+//        - Pagination + search
+//        - BOTH prices
+//        - created_at DESC
+//     ========================================================== */
 
-  if (search) {
-    orderTypeWhereClauses.push(`
-      (
-        LOWER(afi.Item_Name) LIKE ?
-        OR LOWER(afi.Item_Category) LIKE ?
-        OR CAST(fp.Item_Price AS CHAR) LIKE ?
-      )
-    `);
+//     const [rows] = await connection.query(
+//       `
+//       SELECT
+//         afi.*,
 
-    const like = `%${search}%`;
-    orderTypeParams.push(like, like, like);
-  }
+//         /* ===== DINE IN PRICE ===== */
+//         MAX(CASE WHEN fp.Order_Type = 'DINE_IN'
+//             THEN fp.Item_Price END) AS DineIn_Item_Price,
+//         MAX(CASE WHEN fp.Order_Type = 'DINE_IN'
+//             THEN fp.Tax_Type END) AS DineIn_Tax_Type,
+//         MAX(CASE WHEN fp.Order_Type = 'DINE_IN'
+//             THEN fp.Tax_Amount END) AS DineIn_Tax_Amount,
+//         MAX(CASE WHEN fp.Order_Type = 'DINE_IN'
+//             THEN fp.Amount END) AS DineIn_Amount,
 
-  const whereSQLForOrderType = `
-    WHERE ${orderTypeWhereClauses.join(" AND ")}
-  `;
+//         /* ===== TAKEAWAY PRICE ===== */
+//         MAX(CASE WHEN fp.Order_Type = 'TAKEAWAY'
+//             THEN fp.Item_Price END) AS Takeaway_Item_Price,
+//         MAX(CASE WHEN fp.Order_Type = 'TAKEAWAY'
+//             THEN fp.Tax_Type END) AS Takeaway_Tax_Type,
+//         MAX(CASE WHEN fp.Order_Type = 'TAKEAWAY'
+//             THEN fp.Tax_Amount END) AS Takeaway_Tax_Amount,
+//         MAX(CASE WHEN fp.Order_Type = 'TAKEAWAY'
+//             THEN fp.Amount END) AS Takeaway_Amount,
 
-  const [rows] = await connection.query(
-    `
-    SELECT
-      afi.*,
+//         COALESCE(dfs.Closing_Quantity, 0) AS Current_Quantity
 
-      fp.Order_Type AS Price_Type,
-      fp.Item_Price,
-      fp.Tax_Type,
-      fp.Tax_Amount,
-      fp.Amount,
+//       FROM add_food_item afi
 
-      COALESCE(dfs.Closing_Quantity, 0) AS Current_Quantity
+//       LEFT JOIN food_item_price fp
+//         ON fp.Item_Id = afi.Item_Id
 
-    FROM add_food_item afi
+//       LEFT JOIN daily_food_stock dfs
+//         ON dfs.Item_Id = afi.Item_Id
+//        AND dfs.Stock_Date = ?
 
-    LEFT JOIN food_item_price fp
-      ON fp.Item_Id = afi.Item_Id
-     AND fp.Order_Type = ?
+//       ${whereSQL}
 
-    LEFT JOIN daily_food_stock dfs
-      ON dfs.Item_Id = afi.Item_Id
-     AND dfs.Stock_Date = ?
+//       GROUP BY afi.Item_Id
+//    ORDER BY afi.created_at DESC
+//       LIMIT ? OFFSET ?
+//       `,
+//       [stockDate, ...params, limit, offset]
+//     );
+//  //ORDER BY LOWER(afi.Item_Name) ASC
+//     // ✅ COUNT for pagination
+//     const [countResult] = await connection.query(
+//       `
+//       SELECT COUNT(DISTINCT afi.Item_Id) AS total
+//       FROM add_food_item afi
+//       LEFT JOIN food_item_price fp
+//         ON fp.Item_Id = afi.Item_Id
+//       ${whereSQL}
+//       `,
+//       params
+//     );
 
-    ${whereSQLForOrderType}
+//     const totalItems = countResult[0].total;
+//     const totalPages = Math.ceil(totalItems / limit);
 
-    ORDER BY LOWER(afi.Item_Name) ASC
-    `,
-    orderTypeParams
-  );
+//     return res.status(200).json({
+//       success: true,
+//       priceType: "ALL",
+//       currentPage: page,
+//       totalItems,
+//       totalPages,
+//       pageSize: limit,
+//       foodItems: rows,
+//     });
 
-  return res.status(200).json({
-    success: true,
-    priceType: orderType,
-    totalItems: rows.length,
-    foodItems: rows,
-  });
-}
+//   } catch (err) {
+//     console.error("❌ Error getting all food items:", err);
+//     next(err);
+//   } finally {
+//     if (connection) connection.release();
+//   }
+// };
+
+const getAllFoodItems = async (req, res, next) => {
+  let connection;
+
+  try {
+    connection = await db.getConnection();
+
+    const stockDate = new Date().toLocaleDateString("en-CA", {
+      timeZone: "Asia/Kolkata",
+    });
+
+    const orderType = req.query.orderType || null;
+
+    const page = req.query.page
+      ? parseInt(req.query.page, 10)
+      : null;
+
+    const limit = 10;
+    const offset = page ? (page - 1) * limit : 0;
+
+    const search = req.query.search
+      ? req.query.search.trim().toLowerCase()
+      : "";
+
+    let whereClauses = [`afi.is_deleted = 0`];
+    let params = [];
+
+    if (search) {
+      whereClauses.push(`
+        (
+          LOWER(afi.Item_Name) LIKE ?
+          OR LOWER(afi.Item_Category) LIKE ?
+        )
+      `);
+
+      const like = `%${search}%`;
+      params.push(like, like);
+    }
+
+    const whereSQL = `WHERE ${whereClauses.join(" AND ")}`;
+
     /* ==========================================================
-       👨‍💼 ADMIN FLOW
-       - NO orderType
+       USER / STAFF FLOW
+       - orderType present
+       - No pagination
+       - A to Z order
+       - Single price
+    ========================================================== */
+
+    if (orderType) {
+      const orderTypeWhereClauses = [
+        `afi.is_deleted = 0`
+      ];
+
+      const orderTypeParams = [orderType, stockDate];
+
+      if (search) {
+        orderTypeWhereClauses.push(`
+          (
+            LOWER(afi.Item_Name) LIKE ?
+            OR LOWER(afi.Item_Category) LIKE ?
+            OR CAST(fp.Item_Price AS CHAR) LIKE ?
+          )
+        `);
+
+        const like = `%${search}%`;
+        orderTypeParams.push(like, like, like);
+      }
+
+      const whereSQLForOrderType = `
+        WHERE ${orderTypeWhereClauses.join(" AND ")}
+      `;
+
+      const [rows] = await connection.query(
+        `
+        SELECT
+          afi.*,
+
+          fp.Order_Type AS Price_Type,
+          fp.Item_Price,
+
+          COALESCE(dfs.Closing_Quantity, 0) AS Current_Quantity
+
+        FROM add_food_item afi
+
+        LEFT JOIN food_item_price fp
+          ON fp.Item_Id = afi.Item_Id
+         AND fp.Order_Type = ?
+
+        LEFT JOIN daily_food_stock dfs
+          ON dfs.Item_Id = afi.Item_Id
+         AND dfs.Stock_Date = ?
+
+        ${whereSQLForOrderType}
+
+        ORDER BY LOWER(afi.Item_Name) ASC
+        `,
+        orderTypeParams
+      );
+
+      return res.status(200).json({
+        success: true,
+        priceType: orderType,
+        totalItems: rows.length,
+        foodItems: rows,
+      });
+    }
+
+    /* ==========================================================
+       ADMIN FLOW
+       - No orderType
        - Pagination + search
-       - BOTH prices
+       - Both prices
        - created_at DESC
     ========================================================== */
 
@@ -586,24 +1019,20 @@ if (orderType) {
         afi.*,
 
         /* ===== DINE IN PRICE ===== */
-        MAX(CASE WHEN fp.Order_Type = 'DINE_IN'
-            THEN fp.Item_Price END) AS DineIn_Item_Price,
-        MAX(CASE WHEN fp.Order_Type = 'DINE_IN'
-            THEN fp.Tax_Type END) AS DineIn_Tax_Type,
-        MAX(CASE WHEN fp.Order_Type = 'DINE_IN'
-            THEN fp.Tax_Amount END) AS DineIn_Tax_Amount,
-        MAX(CASE WHEN fp.Order_Type = 'DINE_IN'
-            THEN fp.Amount END) AS DineIn_Amount,
+        MAX(
+          CASE
+            WHEN fp.Order_Type = 'DINE_IN'
+            THEN fp.Item_Price
+          END
+        ) AS DineIn_Item_Price,
 
         /* ===== TAKEAWAY PRICE ===== */
-        MAX(CASE WHEN fp.Order_Type = 'TAKEAWAY'
-            THEN fp.Item_Price END) AS Takeaway_Item_Price,
-        MAX(CASE WHEN fp.Order_Type = 'TAKEAWAY'
-            THEN fp.Tax_Type END) AS Takeaway_Tax_Type,
-        MAX(CASE WHEN fp.Order_Type = 'TAKEAWAY'
-            THEN fp.Tax_Amount END) AS Takeaway_Tax_Amount,
-        MAX(CASE WHEN fp.Order_Type = 'TAKEAWAY'
-            THEN fp.Amount END) AS Takeaway_Amount,
+        MAX(
+          CASE
+            WHEN fp.Order_Type = 'TAKEAWAY'
+            THEN fp.Item_Price
+          END
+        ) AS Takeaway_Item_Price,
 
         COALESCE(dfs.Closing_Quantity, 0) AS Current_Quantity
 
@@ -619,19 +1048,24 @@ if (orderType) {
       ${whereSQL}
 
       GROUP BY afi.Item_Id
-   ORDER BY afi.created_at DESC
+
+      ORDER BY afi.created_at DESC
+
       LIMIT ? OFFSET ?
       `,
       [stockDate, ...params, limit, offset]
     );
- //ORDER BY LOWER(afi.Item_Name) ASC
-    // ✅ COUNT for pagination
+
+    // COUNT for pagination
     const [countResult] = await connection.query(
       `
       SELECT COUNT(DISTINCT afi.Item_Id) AS total
+
       FROM add_food_item afi
+
       LEFT JOIN food_item_price fp
         ON fp.Item_Id = afi.Item_Id
+
       ${whereSQL}
       `,
       params
@@ -651,914 +1085,15 @@ if (orderType) {
     });
 
   } catch (err) {
-    console.error("❌ Error getting all food items:", err);
+    console.error("Error getting all food items:", err);
     next(err);
+
   } finally {
     if (connection) connection.release();
   }
 };
-// const addFoodItem = async (req, res, next) => {
-//     let connection;
 
-//     try {
-//         connection = await db.getConnection();
-//         await connection.beginTransaction();
-     
-//         // Validation for items
-//         if (!req.body || !req.body.items) {
-//             return res.status(400).json({
-//                 success: false,
-//                 message: "Missing items in request.",
-//             });
-//         }
 
-//         // Parse JSON
-//         let parsed;
-//         try {
-//             parsed = JSON.parse(req.body.items); // { items: [...] }
-//         } catch (err) {
-//             return res.status(400).json({
-//                 success: false,
-//                 message: "Invalid JSON format for items.",
-//             });
-//         }
-
-//         const items = parsed.items;
-
-//         if (!Array.isArray(items) || items.length === 0) {
-//             return res.status(400).json({
-//                 success: false,
-//                 message: "No food items provided.",
-//             });
-//         }
-
-//         const images = req.files; // multer uploaded files
-
-//         // Generate next Item_Id
-//         const [lastItem] = await connection.query(
-//             `SELECT Item_Id FROM add_food_item ORDER BY id DESC LIMIT 1`
-//         );
-
-//         let nextItemNo = lastItem.length
-//             ? parseInt(lastItem[0].Item_Id.replace("FDITM", "")) + 1
-//             : 1;
-
-//         // Insert each item
-//         for (let i = 0; i < items.length; i++) {
-//             const item = items[i];
-//             const uploadedFile = images?.[i];
-//             const imageFileName = uploadedFile ? uploadedFile.filename : null;
-
-//             const {
-//                 Item_Name,
-//                 Item_Category,
-//                 Item_Price,
-//                 // Item_Quantity,
-              
-//                 Tax_Type,
-//                 Tax_Amount,
-//                 Amount
-//             } = item;
-
-//             const newItemId = "FDITM" + nextItemNo.toString().padStart(5, "0");
-//             nextItemNo++;
-
-//             await connection.query(
-//   `INSERT INTO add_food_item 
-//   (Item_Id, Item_Name, Item_Image, Item_Category,
-//    Item_Price,   Tax_Type, Tax_Amount, Amount,
-//    created_at, updated_at)
-//    VALUES (?, ?, ?, ?, ?, ?,  ?, ?, NOW(), NOW())`,
-//   [
-//     newItemId,
-//     Item_Name,
-//     imageFileName,
-//     Item_Category,
-//     Item_Price,
-    
-        
-//     Tax_Type,         // correct
-//     Tax_Amount,       // FIXED — was wrong earlier
-//     Amount,           // correct
-//   ]
-// );
-
-//         }
-
-//         await connection.commit();
-
-//         return res.status(201).json({
-//             success: true,
-//             message: "Food items added successfully",
-//         });
-
-//     } catch (err) {
-//         if (connection) await connection.rollback();
-//         console.error("❌ Food Add Error:", err);
-
-//      next(err);
-//     } finally {
-//         if (connection) connection.release();
-//     }
-// };
-// const getAllFoodItems = async (req, res, next) => {
-//     let connection;
-
-//     try {
-//         connection = await db.getConnection();
-
-//         // Page is optional
-//         const page = req.query.page ? parseInt(req.query.page, 10) : null;
-//         const limit = 10;
-//         const offset = page ? (page - 1) * limit : 0;
-
-//         // Search is optional
-//         const search = req.query.search ? req.query.search.trim().toLowerCase() : "";
-
-//         let whereClauses = [];
-//         let params = [];
-
-//         if (search) {
-//             whereClauses.push(`
-//                 (LOWER(Item_Name) LIKE ?
-//                 OR LOWER(Item_Category) LIKE ?
-//                 OR Item_Price LIKE ?) 
-//             `);
-
-//             const like = `%${search}%`;
-//             params.push(like, like, like);
-//         }
-
-//         const whereSQL = whereClauses.length ? `WHERE ${whereClauses.join(" AND ")}` : "";
-
-
-//         // ==========================================================
-//         // CASE 1: ❌ no page AND ❌ no search  → Fetch ALL
-//         // ==========================================================
-//         if (!page && !search) {
-//             const [rows] = await connection.query(
-//                 `SELECT * FROM add_food_item ORDER BY LOWER(Item_Name) ASC`
-//             );
-
-//             return res.status(200).json({
-//                 success: true,
-//                 totalItems: rows.length,
-//                 foodItems: rows,
-             
-//             });
-//         }
-
-
-//         // ==========================================================
-//         // CASE 2: ❌ no page BUT ✔ search → All Filtered
-//         // ==========================================================
-//         if (!page && search) {
-//             const [filtered] = await connection.query(
-//                 `SELECT * FROM add_food_item ${whereSQL} ORDER BY created_at DESC`,
-//                 params
-//             );
-
-//             return res.status(200).json({
-//                 success: true,
-//                 totalItems: filtered.length,
-//                 foodItems: filtered,
-                
-//             });
-//         }
-
-
-//         // ==========================================================
-//         // CASE 3: ✔ page (with or without search) → Paginated
-//         // ==========================================================
-//         const [rows] = await connection.query(
-//             `
-//             SELECT * FROM add_food_item
-//             ${whereSQL}
-//             ORDER BY created_at DESC
-//             LIMIT ? OFFSET ?
-//             `,
-//             [...params, limit, offset]
-//         );
-
-//         const [count] = await connection.query(
-//             `SELECT COUNT(*) AS count FROM add_food_item ${whereSQL}`,
-//             params
-//         );
-
-//         const totalItems = count[0].count;
-//         const totalPages = Math.ceil(totalItems / limit);
-
-//         return res.status(200).json({
-//             success: true,
-//             currentPage: page,
-//             totalItems,
-//             totalPages,
-//             foodItems: rows,
-//             pageSize: limit,
-          
-//         });
-
-//     } catch (err) {
-//         console.error("❌ Error getting all food items:", err);
-//         next(err);
-//     } finally {
-//         if (connection) connection.release();
-//     }
-// };
-
-// const getAllFoodItems = async (req, res, next) => {
-//     let connection;
-//     try {
-//         connection = await db.getConnection();
-
-//         const page = parseInt(req.query.page, 10) || 1;
-//         const limit = 10;
-//         const offset = (page - 1) * limit;
-
-//         const search = req.query.search ? req.query.search.trim().toLowerCase() : "";
-
-//         let whereClauses = [];
-//         let params = [];
-
-//         // 🔍 Search support
-//         if (search) {
-//             whereClauses.push(`
-//                 (LOWER(Item_Name) LIKE ?
-//                  OR LOWER(Item_Category) LIKE ?
-//                  OR Item_Price LIKE ?) 
-//             `);
-
-//             const like = `%${search}%`;
-//             params.push(like, like, like);
-//         }
-
-//         const whereSQL = whereClauses.length > 0 ? `WHERE ${whereClauses.join(" AND ")}` : "";
-
-//         // 🔹 Fetch paginated data
-//         const [rows] = await connection.query(
-//             `SELECT * FROM add_food_item 
-//              ${whereSQL}
-//              ORDER BY created_at DESC
-//              LIMIT ? OFFSET ?`,
-//             [...params, limit, offset]
-//         );
-
-//         // 🔹 Count total items
-//         const [count] = await connection.query(
-//             `SELECT COUNT(*) AS count FROM add_food_item ${whereSQL}`,
-//             params // only search params
-//         );
-
-//         const totalItems = count[0].count;
-//         const totalPages = Math.ceil(totalItems / limit);
-
-//         return res.status(200).json({
-//             success: true,
-//             currentPage: page,
-//             totalItems,
-//             totalPages,
-//             foodItems: rows,
-//         });
-
-//     } catch (err) {
-//         console.error("❌ Error getting all food items:", err);
-//         next(err);
-//     } finally {
-//         if (connection) connection.release();
-//     }
-// };
-
-// const editSingleFoodItem = async (req, res, next) => {
-//     let connection;
-//     try {
-//         connection = await db.getConnection();
-//         await connection.beginTransaction();
-
-//         const { Item_Id } = req.params;
-//         const cleanData = sanitizeObject(req.body);
-//         const validation = foodItemSchema.safeParse(cleanData);
-//         if (!validation.success) {
-//             return res.status(400).json({ errors: validation.error.errors });
-//         }
-//         const {
-//             Item_Name,
-//             Item_Category,
-//             Item_Price,
-//             Item_Image,
-//             Item_Quantity,
-//             Tax_Type,
-//             Tax_Amount,
-//             Amount
-//         } = validation.data;
-
-//         const [result] = await connection.query(
-//             `UPDATE add_food_item SET Item_Name = ?, Item_Category = ?, Item_Price = ?, Item_Quantity = ?, Tax_Type = ?, Tax_Amount = ?, Amount = ?, updated_at = NOW() WHERE Item_Id = ?`,
-//             [
-//                 Item_Name,
-//                 Item_Category,
-//                 Item_Price,
-//                 Item_Quantity,
-//                 Tax_Type,
-//                 Tax_Amount,
-//                 Amount,
-//                 Item_Id
-//             ]
-//         );
-
-//         await connection.commit();
-//         return res.status(200).json({
-//             success: true,
-//             message: "Food item edited successfully",
-//             editedItem: result,
-//         });
-//         }catch (err) {
-//         if (connection) await connection.rollback();
-//         console.error("❌ Error editing food item:", err);
-//         next(err);
-//     } finally {
-//         if (connection) connection.release();
-//     }
-// };
-
-// const editSingleFoodItem = async (req, res, next) => {
-//     let connection;
-
-//     try {
-//         connection = await db.getConnection();
-//         await connection.beginTransaction();
-
-//         const { Item_Id } = req.params;
-
-//         // 1️⃣ Fetch existing item to get old image
-//         const [existing] = await connection.query(
-//             "SELECT Item_Image FROM add_food_item WHERE Item_Id = ?",
-//             [Item_Id]
-//         );
-
-//         if (existing.length === 0) {
-//             return res.status(404).json({ message: "Food item not found" });
-//         }
-
-//         let oldImage = existing[0].Item_Image; // filename
-
-//         // 2️⃣ Sanitize and validate request body
-//         const cleanData = sanitizeObject(req.body);
-//         const validation = foodItemSchema.safeParse(cleanData);
-
-//         if (!validation.success) {
-//             return res.status(400).json({ errors: validation.error.errors });
-//         }
-
-//         const {
-//             Item_Name,
-//             Item_Category,
-//             Item_Price,
-//             Item_Quantity,
-//             Tax_Type,
-//             Tax_Amount,
-            
-//             Amount
-//         } = validation.data;
-
-//         // 3️⃣ Handle new uploaded image
-//         let newImage = oldImage; // default (if no new upload)
-
-//         if (req.file) {
-//             newImage = req.file.filename; // saved by multer
-
-//             // 4️⃣ Delete old image from server
-//             if (oldImage) {
-//                 const oldPath = `.http://192.168.1.45:4000/uploads/food-item/${oldImage}`;
-//                 if (fs.existsSync(oldPath)) {
-//                     fs.unlinkSync(oldPath);
-//                 }
-//             }
-//         }
-
-//         // 5️⃣ Update DB record
-//         await connection.query(
-//             `UPDATE add_food_item 
-//              SET Item_Name=?, Item_Category=?, Item_Price=?, 
-//                  Item_Quantity=?, Tax_Type=?, Tax_Amount=?, Amount=?, 
-//                  Item_Image=?, updated_at=NOW()
-//              WHERE Item_Id=?`,
-//             [
-//                 Item_Name,
-//                 Item_Category,
-//                 Item_Price,
-//                 Item_Quantity,
-//                 Tax_Type,
-//                 Tax_Amount,
-//                 Amount,
-//                 newImage,   // 👉 updated or existing image
-//                 Item_Id
-//             ]
-//         );
-
-//         await connection.commit();
-
-//         return res.status(200).json({
-//             success: true,
-//             message: "Food item updated successfully",
-//             image: newImage
-//         });
-
-//     } catch (err) {
-//         if (connection) await connection.rollback();
-//         console.error("❌ Error editing food item:", err);
-//         next(err);
-//     } finally {
-//         if (connection) connection.release();
-//     }
-// };
-// const editSingleFoodItem = async (req, res, next) => {
-//     let connection;
-
-//     try {
-//         connection = await db.getConnection();
-//         await connection.beginTransaction();
-
-//         const { Item_Id } = req.params;
-
-//         if (!Item_Id) {
-//             return res.status(400).json({ message: "Item_Id is required" });
-//         }
-
-//         // 1) Get existing item (to delete old image later)
-//         const [existing] = await connection.query(
-//             "SELECT Item_Image FROM add_food_item WHERE Item_Id = ?",
-//             [Item_Id]
-//         );
-
-//         if (existing.length === 0) {
-//             return res.status(404).json({ message: "Food item not found" });
-//         }
-
-//         const oldImage = existing[0].Item_Image;
-
-//         // 2) Sanitize input
-//         // const cleanData = sanitizeObject(req.body);
-
-//         // 3) Extract fields manually
-//         const {
-//             Item_Name,
-//             Item_Category,
-//             Item_Price,
-            
-//             Tax_Type,
-//             Tax_Amount,
-//             Amount
-//         } = req.body;
-
-//         // 4) Simple validation (manual)
-//         if (!Item_Name ) {
-//             return res.status(400).json({
-//                 message: "Item_Name are required."
-//             });
-//         }
-
-//         // 5) Handle new image (optional)
-//         let newImage = oldImage;
-
-//         if (req.file) {
-//             newImage = req.file.filename;
-
-//             // Delete old image
-//             if (oldImage) {
-//                 const oldPath = `.http://192.168.1.45:4000/uploads/food-item/${oldImage}`;
-//                 if (fs.existsSync(oldPath)) {
-//                     fs.unlinkSync(oldPath);
-//                 }
-//             }
-//         }
-
-//         // 6) Update DB
-//         await connection.query(
-//             `UPDATE add_food_item 
-//              SET Item_Name=?, Item_Category=?, Item_Price=?, 
-//                   Tax_Type=?, Tax_Amount=?, Amount=?, 
-//                  Item_Image=?, updated_at=NOW()
-//              WHERE Item_Id=?`,
-//             [
-//                 Item_Name,
-//                 Item_Category,
-//                 Number(Item_Price),
-                
-//                 Tax_Type || "None",
-//                 Number(Tax_Amount) || 0,
-//                 Number(Amount) || 0,
-//                 newImage,
-//                 Item_Id
-//             ]
-//         );
-
-//         await connection.commit();
-
-//         return res.status(200).json({
-//             success: true,
-//             message: "Food item updated successfully",
-//             Item_Id,
-//             image: newImage
-//         });
-
-//     } catch (err) {
-//         if (connection) await connection.rollback();
-//         console.error("❌ Error editing food item:", err);
-//         next(err);
-//     } finally {
-//         if (connection) connection.release();
-//     }
-// };
-
-// const getAllFoodItems = async (req, res, next) => {
-//   let connection;
-
-//   try {
-//     connection = await db.getConnection();
-
-//     // Page is optional
-//     const page = req.query.page ? parseInt(req.query.page, 10) : null;
-//     const limit = 10;
-//     const offset = page ? (page - 1) * limit : 0;
-
-//     // Search is optional
-//     const search = req.query.search ? req.query.search.trim().toLowerCase() : "";
-
-//     let whereClauses = [`is_deleted = 0`]; // ✅ BASE CONDITION
-//     let params = [];
-
-//     if (search) {
-//       whereClauses.push(`
-//         (LOWER(Item_Name) LIKE ?
-//          OR LOWER(Item_Category) LIKE ?
-//          OR Item_Price LIKE ?)
-//       `);
-
-//       const like = `%${search}%`;
-//       params.push(like, like, like);
-//     }
-
-//     const whereSQL = `WHERE ${whereClauses.join(" AND ")}`;
-
-//     // ==========================================================
-//     // CASE 1: ❌ no page AND ❌ no search → Fetch ALL (not deleted)
-//     // ==========================================================
-//     if (!page && !search) {
-//       const [rows] = await connection.query(
-//         `SELECT * FROM add_food_item ${whereSQL} ORDER BY LOWER(Item_Name) ASC`
-//       );
-
-//       return res.status(200).json({
-//         success: true,
-//         totalItems: rows.length,
-//         foodItems: rows,
-//       });
-//     }
-
-//     // ==========================================================
-//     // CASE 2: ❌ no page BUT ✔ search → All Filtered (not deleted)
-//     // ==========================================================
-//     if (!page && search) {
-//       const [filtered] = await connection.query(
-//         `SELECT * FROM add_food_item ${whereSQL} ORDER BY created_at DESC`,
-//         params
-//       );
-
-//       return res.status(200).json({
-//         success: true,
-//         totalItems: filtered.length,
-//         foodItems: filtered,
-//       });
-//     }
-
-//     // ==========================================================
-//     // CASE 3: ✔ page (with or without search) → Paginated
-//     // ==========================================================
-//     const [rows] = await connection.query(
-//       `
-//       SELECT * FROM add_food_item
-//       ${whereSQL}
-//       ORDER BY created_at DESC
-//       LIMIT ? OFFSET ?
-//       `,
-//       [...params, limit, offset]
-//     );
-
-//     const [count] = await connection.query(
-//       `SELECT COUNT(*) AS count FROM add_food_item ${whereSQL}`,
-//       params
-//     );
-
-//     const totalItems = count[0].count;
-//     const totalPages = Math.ceil(totalItems / limit);
-
-//     return res.status(200).json({
-//       success: true,
-//       currentPage: page,
-//       totalItems,
-//       totalPages,
-//       foodItems: rows,
-//       pageSize: limit,
-//     });
-
-//   } catch (err) {
-//     console.error("❌ Error getting all food items:", err);
-//     next(err);
-//   } finally {
-//     if (connection) connection.release();
-//   }
-// };
-
-
-// const getAllFoodItems = async (req, res, next) => {
-//   let connection;
-
-//   try {
-//     connection = await db.getConnection();
-
-//     const stockDate = new Date().toLocaleDateString("en-CA", {
-//       timeZone: "Asia/Kolkata",
-//     });
-
-//     // ✅ NEW: Get orderType from query
-//     const orderType = req.query.orderType || "TAKEAWAY";
-
-//     // Page is optional
-//     const page = req.query.page ? parseInt(req.query.page, 10) : null;
-//     const limit = 10;
-//     const offset = page ? (page - 1) * limit : 0;
-
-//     // Search is optional
-//     const search = req.query.search
-//       ? req.query.search.trim().toLowerCase()
-//       : "";
-
-//     let whereClauses = [`afi.is_deleted = 0`];
-//     let params = [];
-
-//     if (search) {
-//       whereClauses.push(`
-//         (
-//           LOWER(afi.Item_Name) LIKE ?
-//           OR LOWER(afi.Item_Category) LIKE ?
-//           OR CAST(fip.Item_Price AS CHAR) LIKE ?
-//         )
-//       `);
-
-//       const like = `%${search}%`;
-//       params.push(like, like, like);
-//     }
-
-//     const whereSQL = `WHERE ${whereClauses.join(" AND ")}`;
-
-//     /* ==========================================================
-//        CASE 1: ❌ no page AND ❌ no search → ALL
-//     ========================================================== */
-//     if (!page && !search) {
-//       const [rows] = await connection.query(
-//         `
-//         SELECT
-//           afi.*,
-//           fip.Item_Price,
-//           fip.Tax_Type,
-//           fip.Tax_Amount,
-//           fip.Amount,
-//           COALESCE(dfs.Closing_Quantity, 0) AS Current_Quantity
-//         FROM add_food_item afi
-//         LEFT JOIN food_item_price fip
-//           ON fip.Item_Id = afi.Item_Id
-//          AND fip.Order_Type = ?
-//         LEFT JOIN daily_food_stock dfs
-//           ON dfs.Item_Id = afi.Item_Id
-//          AND dfs.Stock_Date = ?
-//         ${whereSQL}
-//         ORDER BY LOWER(afi.Item_Name) ASC
-//         `,
-//         [orderType, stockDate, ...params]
-//       );
-
-//       return res.status(200).json({
-//         success: true,
-//         totalItems: rows.length,
-//         foodItems: rows,
-//       });
-//     }
-
-//     /* ==========================================================
-//        CASE 2: ❌ no page BUT ✔ search → ALL FILTERED
-//     ========================================================== */
-//     if (!page && search) {
-//       const [filtered] = await connection.query(
-//         `
-//         SELECT
-//           afi.*,
-//           fip.Item_Price,
-//           fip.Tax_Type,
-//           fip.Tax_Amount,
-//           fip.Amount,
-//           COALESCE(dfs.Closing_Quantity, 0) AS Current_Quantity
-//         FROM add_food_item afi
-//         LEFT JOIN food_item_price fip
-//           ON fip.Item_Id = afi.Item_Id
-//          AND fip.Order_Type = ?
-//         LEFT JOIN daily_food_stock dfs
-//           ON dfs.Item_Id = afi.Item_Id
-//          AND dfs.Stock_Date = ?
-//         ${whereSQL}
-//         ORDER BY afi.created_at DESC
-//         `,
-//         [orderType, stockDate, ...params]
-//       );
-
-//       return res.status(200).json({
-//         success: true,
-//         totalItems: filtered.length,
-//         foodItems: filtered,
-//       });
-//     }
-
-//     /* ==========================================================
-//        CASE 3: ✔ page (with / without search)
-//     ========================================================== */
-//     const [rows] = await connection.query(
-//       `
-//       SELECT
-//         afi.*,
-//         fip.Item_Price,
-//         fip.Tax_Type,
-//         fip.Tax_Amount,
-//         fip.Amount,
-//         COALESCE(dfs.Closing_Quantity, 0) AS Current_Quantity
-//       FROM add_food_item afi
-//       LEFT JOIN food_item_price fip
-//         ON fip.Item_Id = afi.Item_Id
-//        AND fip.Order_Type = ?
-//       LEFT JOIN daily_food_stock dfs
-//         ON dfs.Item_Id = afi.Item_Id
-//        AND dfs.Stock_Date = ?
-//       ${whereSQL}
-//       ORDER BY afi.created_at DESC
-//       LIMIT ? OFFSET ?
-//       `,
-//       [orderType, stockDate, ...params, limit, offset]
-//     );
-
-//     // ✅ COUNT (No change needed except base table)
-//     const [count] = await connection.query(
-//       `SELECT COUNT(*) AS count FROM add_food_item afi ${whereSQL}`,
-//       params
-//     );
-
-//     const totalItems = count[0].count;
-//     const totalPages = Math.ceil(totalItems / limit);
-
-//     return res.status(200).json({
-//       success: true,
-//       currentPage: page,
-//       totalItems,
-//       totalPages,
-//       pageSize: limit,
-//       foodItems: rows,
-//     });
-
-//   } catch (err) {
-//     console.error("❌ Error getting all food items:", err);
-//     next(err);
-//   } finally {
-//     if (connection) connection.release();
-//   }
-// };
-//OLD
-// const getAllFoodItems = async (req, res, next) => {
-//   let connection;
-
-//   try {
-//     connection = await db.getConnection();
-
-//     const stockDate = new Date().toLocaleDateString("en-CA", {
-//       timeZone: "Asia/Kolkata",
-//     });
-
-//     // Page is optional
-//     const page = req.query.page ? parseInt(req.query.page, 10) : null;
-//     const limit = 10;
-//     const offset = page ? (page - 1) * limit : 0;
-
-//     // Search is optional
-//     const search = req.query.search ? req.query.search.trim().toLowerCase() : "";
-
-//     let whereClauses = [`afi.is_deleted = 0`];
-//     let params = [];
-
-//     if (search) {
-//       whereClauses.push(`
-//         (
-//           LOWER(afi.Item_Name) LIKE ?
-//           OR LOWER(afi.Item_Category) LIKE ?
-//           OR CAST(afi.Item_Price AS CHAR) LIKE ?
-//         )
-//       `);
-//       const like = `%${search}%`;
-//       params.push(like, like, like);
-//     }
-
-//     const whereSQL = `WHERE ${whereClauses.join(" AND ")}`;
-
-//     /* ==========================================================
-//        CASE 1: ❌ no page AND ❌ no search → ALL
-//     ========================================================== */
-//     if (!page && !search) {
-//       const [rows] = await connection.query(
-//         `
-//         SELECT
-//           afi.*,
-//           COALESCE(dfs.Closing_Quantity, 0) AS Current_Quantity
-//         FROM add_food_item afi
-//         LEFT JOIN daily_food_stock dfs
-//           ON dfs.Item_Id = afi.Item_Id
-//          AND dfs.Stock_Date = ?
-//         ${whereSQL}
-//         ORDER BY LOWER(afi.Item_Name) ASC
-//         `,
-//         [stockDate]
-//       );
-
-//       return res.status(200).json({
-//         success: true,
-//         totalItems: rows.length,
-//         foodItems: rows,
-//       });
-//     }
-
-//     /* ==========================================================
-//        CASE 2: ❌ no page BUT ✔ search → ALL FILTERED
-//     ========================================================== */
-//     if (!page && search) {
-//       const [filtered] = await connection.query(
-//         `
-//         SELECT
-//           afi.*,
-//           COALESCE(dfs.Closing_Quantity, 0) AS Current_Quantity
-//         FROM add_food_item afi
-//         LEFT JOIN daily_food_stock dfs
-//           ON dfs.Item_Id = afi.Item_Id
-//          AND dfs.Stock_Date = ?
-//         ${whereSQL}
-//         ORDER BY afi.created_at DESC
-//         `,
-//         [stockDate, ...params]
-//       );
-
-//       return res.status(200).json({
-//         success: true,
-//         totalItems: filtered.length,
-//         foodItems: filtered,
-//       });
-//     }
-
-//     /* ==========================================================
-//        CASE 3: ✔ page (with / without search)
-//     ========================================================== */
-//     const [rows] = await connection.query(
-//       `
-//       SELECT
-//         afi.*,
-//         COALESCE(dfs.Closing_Quantity, 0) AS Current_Quantity
-//       FROM add_food_item afi
-//       LEFT JOIN daily_food_stock dfs
-//         ON dfs.Item_Id = afi.Item_Id
-//        AND dfs.Stock_Date = ?
-//       ${whereSQL}
-//       ORDER BY afi.created_at DESC
-//       LIMIT ? OFFSET ?
-//       `,
-//       [stockDate, ...params, limit, offset]
-//     );
-
-//     const [count] = await connection.query(
-//       `SELECT COUNT(*) AS count FROM add_food_item afi ${whereSQL}`,
-//       params
-//     );
-
-//     const totalItems = count[0].count;
-//     const totalPages = Math.ceil(totalItems / limit);
-
-//     return res.status(200).json({
-//       success: true,
-//       currentPage: page,
-//       totalItems,
-//       totalPages,
-//       pageSize: limit,
-//       foodItems: rows,
-//     });
-
-//   } catch (err) {
-//     console.error("❌ Error getting all food items:", err);
-//     next(err);
-//   } finally {
-//     if (connection) connection.release();
-//   }
-// };
 
 const toggleFoodItemAvailability = async (req, res,next) => {
 
@@ -1744,167 +1279,172 @@ io.emit("food_item_availability_changed", {
 // };
 const editSingleFoodItem = async (req, res, next) => {
   let connection;
+  let transactionStarted = false;
+
+  // Delete only the newly uploaded image on failure.
+  const deleteNewImage = async () => {
+    if (!req.file?.path) return;
+
+    try {
+      await fs.unlink(req.file.path);
+    } catch (error) {
+      if (error.code !== "ENOENT") {
+        console.error("Failed to delete new image:", error);
+      }
+    }
+  };
 
   try {
     const { Item_Id } = req.params;
 
     if (!Item_Id) {
-      return res.status(400).json({ message: "Item_Id is required" });
+      await deleteNewImage();
+      return res.status(400).json({
+        success: false,
+        message: "Item_Id is required",
+      });
     }
 
     const {
       Item_Category,
-      Tax_Type = "None",
       DineIn_Item_Price,
       Takeaway_Item_Price,
     } = req.body;
 
     const Item_Name = req.body.Item_Name?.trim();
 
-    if (!Item_Name) {
+    if (!Item_Name || !Item_Category?.trim()) {
+      await deleteNewImage();
+
       return res.status(400).json({
-        message: "Item_Name is required",
+        success: false,
+        message: "Item name and category are required",
       });
     }
 
-    // Calculate tax percentage
-    const getTaxRate = (taxType) => {
-      if (!taxType || taxType === "None") return 0;
-
-      const match = String(taxType).match(
-        /^(?:GST|IGST)(\d+(?:\.\d+)?)$/
-      );
-
-      return match ? Number(match[1]) : 0;
-    };
-
-    // Calculate price, tax and final amount
-    const calculateAmounts = (price) => {
-      if (price === undefined || price === null || price === "") {
+    // Validate prices without calculating tax.
+    const validatePrice = (price) => {
+      if (
+        price === undefined ||
+        price === null ||
+        price === ""
+      ) {
         return null;
       }
 
       const parsedPrice = Number(price);
 
-      if (!Number.isFinite(parsedPrice) || parsedPrice < 0) {
+      if (
+        !Number.isFinite(parsedPrice) ||
+        parsedPrice < 0
+      ) {
         throw new Error("Invalid item price");
       }
 
-      const taxRate = getTaxRate(Tax_Type);
-
-      const taxAmount = Number(
-        ((parsedPrice * taxRate) / 100).toFixed(2)
-      );
-
-      const amount = Number(
-        (parsedPrice + taxAmount).toFixed(2)
-      );
-
-      return {
-        price: parsedPrice,
-        taxAmount,
-        amount,
-      };
+      return parsedPrice;
     };
 
-    const dineIn = calculateAmounts(DineIn_Item_Price);
-    const takeaway = calculateAmounts(Takeaway_Item_Price);
+    const dineInPrice = validatePrice(DineIn_Item_Price);
+    const takeawayPrice = validatePrice(Takeaway_Item_Price);
 
     connection = await db.getConnection();
     await connection.beginTransaction();
+    transactionStarted = true;
 
-    // 1. Check existing item
+    // 1. Check existing food item.
     const [existing] = await connection.execute(
-      `SELECT Item_Image FROM add_food_item WHERE Item_Id = ?`,
+      `SELECT Item_Image
+       FROM add_food_item
+       WHERE Item_Id = ?
+       FOR UPDATE`,
       [Item_Id]
     );
 
     if (existing.length === 0) {
       await connection.rollback();
+      transactionStarted = false;
+
+      await deleteNewImage();
 
       return res.status(404).json({
+        success: false,
         message: "Food item not found",
       });
     }
 
     const oldImage = existing[0].Item_Image;
 
-    // 2. Handle image
-    const newImage = req.file ? req.file.filename : oldImage;
+    // 2. Use new image if uploaded; otherwise retain old image.
+    const newImage = req.file?.filename || oldImage;
 
-    // 3. Update main food item table
-    await connection.execute(
-      `
-      UPDATE add_food_item
-      SET Item_Name = ?,
-          Item_Category = ?,
-          Tax_Type = ?,
-          Item_Image = ?,
-          updated_at = NOW()
-      WHERE Item_Id = ?
-      `,
-      [
-        Item_Name,
-        Item_Category,
-        Tax_Type,
-        newImage,
-        Item_Id,
-      ]
-    );
+    // 3. Update general food item details.
+   // 3. Update general food item details.
+// Item_Price in add_food_item stores the Takeaway Price.
+await connection.execute(
+  `UPDATE add_food_item
+   SET Item_Name = ?,
+       Item_Category = ?,
+       Item_Image = ?,
+       Item_Price = ?,
+       updated_at = NOW()
+   WHERE Item_Id = ?`,
+  [
+    Item_Name,
+    Item_Category.trim(),
+    newImage,
+    takeawayPrice,
+    Item_Id,
+  ]
+);
 
-    // 4. Insert/update Dine-In and Takeaway prices
-    const upsertPrice = async (orderType, priceData) => {
-      if (!priceData) return;
+    // 4. Insert/update prices without tax fields.
+    const upsertPrice = async (orderType, price) => {
+      if (price === null) return;
 
       await connection.execute(
-        `
-        INSERT INTO food_item_price
+        `INSERT INTO food_item_price
           (
             Item_Id,
             Order_Type,
             Item_Price,
-            Tax_Type,
-            Tax_Amount,
-            Amount,
             created_at,
             updated_at
           )
-        VALUES (?, ?, ?, ?, ?, ?, NOW(), NOW())
+         VALUES (?, ?, ?, NOW(), NOW())
 
-        ON DUPLICATE KEY UPDATE
-          Item_Price = VALUES(Item_Price),
-          Tax_Type = VALUES(Tax_Type),
-          Tax_Amount = VALUES(Tax_Amount),
-          Amount = VALUES(Amount),
-          updated_at = NOW()
-        `,
+         ON DUPLICATE KEY UPDATE
+           Item_Price = VALUES(Item_Price),
+           updated_at = NOW()`,
         [
           Item_Id,
           orderType,
-          priceData.price,
-          Tax_Type,
-          priceData.taxAmount,
-          priceData.amount,
+          price,
         ]
       );
     };
 
-    await upsertPrice("DINE_IN", dineIn);
-    await upsertPrice("TAKEAWAY", takeaway);
+    await upsertPrice("DINE_IN", dineInPrice);
+    await upsertPrice("TAKEAWAY", takeawayPrice);
 
+    // 5. Commit database changes.
     await connection.commit();
+    transactionStarted = false;
 
-    // 5. Delete old image after successful database update
-    if (req.file && oldImage) {
+    // 6. Delete old image ONLY after successful commit.
+    if (req.file && oldImage && oldImage !== newImage) {
       const oldPath = path.join(
         process.cwd(),
         "uploads",
         "food-item",
-        oldImage
+        path.basename(oldImage)
       );
 
-      if (fs.existsSync(oldPath)) {
-        fs.unlinkSync(oldPath);
+      try {
+        await fs.unlink(oldPath);
+      } catch (error) {
+        if (error.code !== "ENOENT") {
+          console.error("Failed to delete old image:", error);
+        }
       }
     }
 
@@ -1914,13 +1454,22 @@ const editSingleFoodItem = async (req, res, next) => {
       Item_Id,
       image: newImage,
       data: {
-        DineIn: dineIn,
-        Takeaway: takeaway,
+        DineIn: dineInPrice,
+        Takeaway: takeawayPrice,
       },
     });
 
   } catch (err) {
-    if (connection) await connection.rollback();
+    if (connection && transactionStarted) {
+      try {
+        await connection.rollback();
+      } catch (rollbackError) {
+        console.error("Rollback failed:", rollbackError);
+      }
+    }
+
+    // Remove new uploaded image; preserve old image.
+    await deleteNewImage();
 
     console.error("Error editing food item:", err);
 
@@ -1932,106 +1481,15 @@ const editSingleFoodItem = async (req, res, next) => {
     }
 
     next(err);
+
   } finally {
-    if (connection) connection.release();
+    if (connection) {
+      connection.release();
+    }
   }
 };
 //OLD
-// const editSingleFoodItem = async (req, res, next) => {
-//   let connection;
-
-//   try {
-//     connection = await db.getConnection();
-//     await connection.beginTransaction();
-
-//     const { Item_Id } = req.params;
-
-//     if (!Item_Id) {
-//       return res.status(400).json({ message: "Item_Id is required" });
-//     }
-
-//     // 1️⃣ Get existing item
-//     const [existing] = await connection.query(
-//       "SELECT Item_Image FROM add_food_item WHERE Item_Id = ?",
-//       [Item_Id]
-//     );
-
-//     if (existing.length === 0) {
-//       return res.status(404).json({ message: "Food item not found" });
-//     }
-
-//     const oldImage = existing[0].Item_Image;
-
-//     // 2️⃣ Extract & TRIM
-//     const {
-//       Item_Category,
-//       Item_Price,
-//       Tax_Type,
-//       Tax_Amount,
-//       Amount,
-//     } = req.body;
-
-//     const Item_Name = req.body.Item_Name?.trim();
-
-//     // 3️⃣ Validate AFTER trim
-//     if (!Item_Name) {
-//       return res.status(400).json({
-//         message: "Item_Name is required.",
-//       });
-//     }
-
-//     // 4️⃣ Handle image
-//     let newImage = oldImage;
-
-//     if (req.file) {
-//       newImage = req.file.filename;
-
-//       if (oldImage) {
-//         const oldPath = `.http://192.168.1.45:4000/uploads/food-item/${oldImage}`;
-//         if (fs.existsSync(oldPath)) {
-//           fs.unlinkSync(oldPath);
-//         }
-//       }
-//     }
-
-//     // 5️⃣ Update DB
-//     await connection.query(
-//       `
-//       UPDATE add_food_item
-//       SET Item_Name=?, Item_Category=?, Item_Price=?,
-//           Tax_Type=?, Tax_Amount=?, Amount=?,
-//           Item_Image=?, updated_at=NOW()
-//       WHERE Item_Id=?
-//       `,
-//       [
-//         Item_Name,                       // ✅ trimmed
-//         Item_Category,
-//         Number(Item_Price),
-//         Tax_Type || "None",
-//         Number(Tax_Amount) || 0,
-//         Number(Amount) || 0,
-//         newImage,
-//         Item_Id,
-//       ]
-//     );
-
-//     await connection.commit();
-
-//     return res.status(200).json({
-//       success: true,
-//       message: "Food item updated successfully",
-//       Item_Id,
-//       image: newImage,
-//     });
-
-//   } catch (err) {
-//     if (connection) await connection.rollback();
-//     console.error("❌ Error editing food item:", err);
-//     next(err);
-//   } finally {
-//     if (connection) connection.release();
-//   }
-// };
+;
 const softDeleteFoodItem = async (req, res, next) => {
   let connection;
 
@@ -2098,68 +1556,10 @@ const softDeleteFoodItem = async (req, res, next) => {
   }
 };
 
+//  fp.Tax_Type,
+//         fp.Tax_Amount,
+//         fp.Amount
 
-// const getAllCategoriesAndFoodItemsToBeShownOnMenu = async (req, res, next) => {
-//   let connection;
-
-//   try {
-//     connection = await db.getConnection();
-
-//     // 1️⃣ Get categories shown on menu
-//     const [categoryRows] = await connection.query(
-//       `
-//       SELECT id, Item_Category
-//       FROM add_category
-//       WHERE is_shown_on_menu = 1
-//       ORDER BY created_at ASC
-//       `
-//     );
-
-//     if (!categoryRows.length) {
-//       return res.status(200).json({
-//         success: true,
-//         categories: [],
-//       });
-//     }
-
-//     const categoryNames = categoryRows.map(c => c.Item_Category);
-
-//     // 2️⃣ Get food items for those categories
-//     const [foodRows] = await connection.query(
-//       `
-//       SELECT id, Item_Name, Item_Price, Item_Category
-//       FROM add_food_item
-//       WHERE Item_Category IN (?)
-//       AND is_deleted = 0
-//       ORDER BY Item_Category, Item_Name
-//       `,
-//       [categoryNames]
-//     );
-
-//     // 3️⃣ Group food items by category
-//     const grouped = {};
-//     categoryRows.forEach(cat => {
-//       grouped[cat.Item_Category] = [];
-//     });
-
-//     foodRows.forEach(item => {
-//       if (grouped[item.Item_Category]) {
-//         grouped[item.Item_Category].push(item);
-//       }
-//     });
-
-//     return res.status(200).json({
-//       success: true,
-//       categories: grouped,
-//     });
-
-//   } catch (err) {
-//     console.error("❌ Error getting menu:", err);
-//     next(err);
-//   } finally {
-//     if (connection) connection.release();
-//   }
-// };
 const getAllCategoriesAndFoodItemsToBeShownOnMenu = async (req, res, next) => {
   let connection;
 
@@ -2193,10 +1593,8 @@ const getAllCategoriesAndFoodItemsToBeShownOnMenu = async (req, res, next) => {
         afi.Item_Id,
         afi.Item_Name,
         afi.Item_Category,
-        fp.Item_Price,
-        fp.Tax_Type,
-        fp.Tax_Amount,
-        fp.Amount
+        fp.Item_Price
+       
       FROM add_food_item afi
       LEFT JOIN food_item_price fp
         ON fp.Item_Id = afi.Item_Id

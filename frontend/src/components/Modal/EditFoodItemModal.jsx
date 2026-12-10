@@ -26,17 +26,17 @@ const cleanMoney = (value) => {
   return val;
 };
 
-const TAX_OPTIONS = [
-  ["None", "None"],
-  ["GST0", "GST @0%"], ["IGST0", "IGST @0%"],
-  ["GST0.25", "GST @0.25%"], ["IGST0.25", "IGST @0.25%"],
-  ["GST3", "GST @3%"], ["IGST3", "IGST @3%"],
-  ["GST5", "GST @5%"], ["IGST5", "IGST @5%"],
-  ["GST12", "GST @12%"], ["IGST12", "IGST @12%"],
-  ["GST18", "GST @18%"], ["IGST18", "IGST @18%"],
-  ["GST28", "GST @28%"], ["IGST28", "IGST @28%"],
-  ["GST40", "GST @40%"], ["IGST40", "IGST @40%"],
-];
+// const TAX_OPTIONS = [
+//   ["None", "None"],
+//   ["GST0", "GST @0%"], ["IGST0", "IGST @0%"],
+//   ["GST0.25", "GST @0.25%"], ["IGST0.25", "IGST @0.25%"],
+//   ["GST3", "GST @3%"], ["IGST3", "IGST @3%"],
+//   ["GST5", "GST @5%"], ["IGST5", "IGST @5%"],
+//   ["GST12", "GST @12%"], ["IGST12", "IGST @12%"],
+//   ["GST18", "GST @18%"], ["IGST18", "IGST @18%"],
+//   ["GST28", "GST @28%"], ["IGST28", "IGST @28%"],
+//   ["GST40", "GST @40%"], ["IGST40", "IGST @40%"],
+// ];
 
 export default function EditFoodItemModal({ onClose, foodItem, editingFoodItem }) {
   const dispatch = useDispatch();
@@ -59,47 +59,42 @@ export default function EditFoodItemModal({ onClose, foodItem, editingFoodItem }
     formState: { errors },
   } = useForm({
     resolver: zodResolver(foodFormSchema),
-    defaultValues: {
-      Item_Name: "",
-      Item_Category: "",
-      Tax_Type: "None",
-      DineIn_Item_Price: "",
-      DineIn_Tax_Amount: "0.00",
-      DineIn_Amount: "0.00",
-      Takeaway_Item_Price: "",
-      Takeaway_Tax_Amount: "0.00",
-      Takeaway_Amount: "0.00",
-      Item_Image: undefined,
-    },
+   defaultValues: {
+  Item_Name: "",
+  Item_Category: "",
+  DineIn_Item_Price: "",
+  Takeaway_Item_Price: "",
+  Item_Image: undefined,
+},
   });
 
   // Tax is calculated from the selected GST/IGST rate and added to the base price.
-  const getTaxRate = (taxType) => {
-    if (!taxType || taxType === "None") return 0;
-    const match = String(taxType).match(/^(?:GST|IGST)(\d+(?:\.\d+)?)$/);
-    return match ? Number(match[1]) : 0;
-  };
+  // const getTaxRate = (taxType) => {
+  //   if (!taxType || taxType === "None") return 0;
+  //   const match = String(taxType).match(/^(?:GST|IGST)(\d+(?:\.\d+)?)$/);
+  //   return match ? Number(match[1]) : 0;
+  // };
 
-  const calculateAmounts = (price, taxType) => {
-    const basePrice = Number(price) || 0;
-    const taxRate = getTaxRate(taxType);
-    const taxAmount = Number(((basePrice * taxRate) / 100).toFixed(2));
-    const finalAmount = Number((basePrice + taxAmount).toFixed(2));
-    return {
-      taxAmount: taxAmount.toFixed(2),
-      finalAmount: finalAmount.toFixed(2),
-    };
-  };
+  // const calculateAmounts = (price, taxType) => {
+  //   const basePrice = Number(price) || 0;
+  //   const taxRate = getTaxRate(taxType);
+  //   const taxAmount = Number(((basePrice * taxRate) / 100).toFixed(2));
+  //   const finalAmount = Number((basePrice + taxAmount).toFixed(2));
+  //   return {
+  //     taxAmount: taxAmount.toFixed(2),
+  //     finalAmount: finalAmount.toFixed(2),
+  //   };
+  // };
 
-  const recalculateBothOrderTypes = (taxType, dineInPrice, takeawayPrice) => {
-    const dineIn = calculateAmounts(dineInPrice, taxType);
-    const takeaway = calculateAmounts(takeawayPrice, taxType);
+  // const recalculateBothOrderTypes = (taxType, dineInPrice, takeawayPrice) => {
+  //   const dineIn = calculateAmounts(dineInPrice, taxType);
+  //   const takeaway = calculateAmounts(takeawayPrice, taxType);
 
-    setValue("DineIn_Tax_Amount", dineIn.taxAmount, { shouldValidate: true });
-    setValue("DineIn_Amount", dineIn.finalAmount, { shouldValidate: true });
-    setValue("Takeaway_Tax_Amount", takeaway.taxAmount, { shouldValidate: true });
-    setValue("Takeaway_Amount", takeaway.finalAmount, { shouldValidate: true });
-  };
+  //   setValue("DineIn_Tax_Amount", dineIn.taxAmount, { shouldValidate: true });
+  //   setValue("DineIn_Amount", dineIn.finalAmount, { shouldValidate: true });
+  //   setValue("Takeaway_Tax_Amount", takeaway.taxAmount, { shouldValidate: true });
+  //   setValue("Takeaway_Amount", takeaway.finalAmount, { shouldValidate: true });
+  // };
 
   const handlePriceChange = (fieldName, value) => {
     const cleanValue = cleanMoney(value);
@@ -108,15 +103,15 @@ export default function EditFoodItemModal({ onClose, foodItem, editingFoodItem }
       shouldDirty: true,
     });
 
-    const current = watch();
-    const dineInPrice = fieldName === "DineIn_Item_Price"
-      ? cleanValue
-      : current.DineIn_Item_Price;
-    const takeawayPrice = fieldName === "Takeaway_Item_Price"
-      ? cleanValue
-      : current.Takeaway_Item_Price;
+    //const current = watch();
+    // const dineInPrice = fieldName === "DineIn_Item_Price"
+    //   ? cleanValue
+    //   : current.DineIn_Item_Price;
+    // const takeawayPrice = fieldName === "Takeaway_Item_Price"
+    //   ? cleanValue
+    //   : current.Takeaway_Item_Price;
 
-    recalculateBothOrderTypes(current.Tax_Type, dineInPrice, takeawayPrice);
+    // recalculateBothOrderTypes(current.Tax_Type, dineInPrice, takeawayPrice);
   };
 
   useEffect(() => {
@@ -124,19 +119,19 @@ export default function EditFoodItemModal({ onClose, foodItem, editingFoodItem }
     const initialTaxType = foodItem.Tax_Type ?? "None";
     const initialDineInPrice = foodItem.DineIn_Item_Price ?? "";
     const initialTakeawayPrice = foodItem.Takeaway_Item_Price ?? "";
-    const initialDineInAmounts = calculateAmounts(initialDineInPrice, initialTaxType);
-    const initialTakeawayAmounts = calculateAmounts(initialTakeawayPrice, initialTaxType);
+    // const initialDineInAmounts = calculateAmounts(initialDineInPrice, initialTaxType);
+    // const initialTakeawayAmounts = calculateAmounts(initialTakeawayPrice, initialTaxType);
 
     reset({
       Item_Name: foodItem.Item_Name ?? "",
       Item_Category: foodItem.Item_Category ?? "",
       Tax_Type: initialTaxType,
       DineIn_Item_Price: initialDineInPrice,
-      DineIn_Tax_Amount: initialDineInAmounts.taxAmount,
-      DineIn_Amount: initialDineInAmounts.finalAmount,
+      // DineIn_Tax_Amount: initialDineInAmounts.taxAmount,
+      // DineIn_Amount: initialDineInAmounts.finalAmount,
       Takeaway_Item_Price: initialTakeawayPrice,
-      Takeaway_Tax_Amount: initialTakeawayAmounts.taxAmount,
-      Takeaway_Amount: initialTakeawayAmounts.finalAmount,
+      // Takeaway_Tax_Amount: initialTakeawayAmounts.taxAmount,
+      // Takeaway_Amount: initialTakeawayAmounts.finalAmount,
       Item_Image: undefined,
     });
     setPreview(
@@ -178,49 +173,65 @@ export default function EditFoodItemModal({ onClose, foodItem, editingFoodItem }
     }
   };
 
-  const handleEdit = async () => {
-    const data = watch();
-    if (!data.Item_Name?.trim()) {
-      toast.error("Item Name is required");
-      return;
-    }
-    if (!data.Item_Category?.trim()) {
-      toast.error("Category is required");
-      return;
+const handleEdit = async () => {
+  const data = watch();
+
+  if (!data.Item_Name?.trim()) {
+    toast.error("Item Name is required");
+    return;
+  }
+
+  if (!data.Item_Category?.trim()) {
+    toast.error("Category is required");
+    return;
+  }
+
+  const formData = new FormData();
+
+  formData.append("Item_Name", data.Item_Name.trim());
+  formData.append("Item_Category", data.Item_Category.trim());
+
+  formData.append(
+    "DineIn_Item_Price",
+    data.DineIn_Item_Price ?? ""
+  );
+
+  formData.append(
+    "Takeaway_Item_Price",
+    data.Takeaway_Item_Price ?? ""
+  );
+
+  if (
+    typeof File !== "undefined" &&
+    data.Item_Image instanceof File
+  ) {
+    formData.append("Item_Image", data.Item_Image);
+  }
+
+  try {
+    const response = await editFoodItem({
+      Item_Id: foodItem.Item_Id,
+      formData,
+    }).unwrap();
+
+    if (response?.success) {
+      toast.success("Food Item updated successfully");
+
+      dispatch(foodItemApi.util.invalidateTags(["Food-Item"]));
+
+      onClose();
+    } else {
+      toast.error(response?.message || "Food Item update failed");
     }
 
-    const formData = new FormData();
-    formData.append("Item_Name", data.Item_Name.trim());
-    formData.append("Item_Category", data.Item_Category.trim());
-    formData.append("Tax_Type", data.Tax_Type || "None");
-    formData.append("DineIn_Item_Price", data.DineIn_Item_Price ?? "");
-    formData.append("DineIn_Tax_Amount", data.DineIn_Tax_Amount ?? "0.00");
-    formData.append("DineIn_Amount", data.DineIn_Amount ?? "0.00");
-    formData.append("Takeaway_Item_Price", data.Takeaway_Item_Price ?? "");
-    formData.append("Takeaway_Tax_Amount", data.Takeaway_Tax_Amount ?? "0.00");
-    formData.append("Takeaway_Amount", data.Takeaway_Amount ?? "0.00");
+  } catch (error) {
+    console.error("Edit Error:", error);
 
-    if (typeof File !== "undefined" && data.Item_Image instanceof File) {
-      formData.append("Item_Image", data.Item_Image);
-    }
-
-    try {
-      const response = await editFoodItem({
-        Item_Id: foodItem.Item_Id,
-        formData,
-      }).unwrap();
-      if (response?.success) {
-        toast.success("Food Item updated successfully");
-        dispatch(foodItemApi.util.invalidateTags(["Food-Item"]));
-        onClose();
-      } else {
-        toast.error(response?.message || "Food Item update failed");
-      }
-    } catch (error) {
-      console.error("Edit Error:", error);
-      toast.error(error?.data?.message || "Failed to update food item");
-    }
-  };
+    toast.error(
+      error?.data?.message || "Failed to update food item"
+    );
+  }
+};
 
   const renderPriceInput = (name, placeholder, editable = false) => (
     <input
@@ -260,7 +271,7 @@ export default function EditFoodItemModal({ onClose, foodItem, editingFoodItem }
 
       >
       <div
-  className="bg-white w-full max-w-2xl rounded-lg shadow-lg p-8"
+  className="bg-white w-full max-w-3xl rounded-lg shadow-lg p-8"
   style={{
     maxHeight: "calc(100vh - 6rem)",
     overflowY: "auto",
@@ -403,7 +414,7 @@ export default function EditFoodItemModal({ onClose, foodItem, editingFoodItem }
             )}
 
             {/* Shared tax type */}
-            <div className="row" style={{ marginBottom: "6px" }}>
+            {/* <div className="row" style={{ marginBottom: "6px" }}>
               <div className="input-field col s12 m4">
                 <span className="active">Tax Type</span>
                 <Controller
@@ -431,7 +442,7 @@ export default function EditFoodItemModal({ onClose, foodItem, editingFoodItem }
                   )}
                 />
               </div>
-            </div>
+            </div> */}
 
             {/* Responsive order-type pricing: stacked on mobile, two columns on desktop */}
             <div className="row" style={{ marginTop: "4px", marginBottom: "4px" }}>
@@ -444,14 +455,14 @@ export default function EditFoodItemModal({ onClose, foodItem, editingFoodItem }
                       <label>Dine-In Price</label>
                       {renderPriceInput("DineIn_Item_Price", "Dine-In Price", true)}
                     </div>
-                    <div className="mb-2 last:mb-0">
+                    {/* <div className="mb-2 last:mb-0">
                       <label>Tax Amount</label>
                       {renderPriceInput("DineIn_Tax_Amount", "Tax Amount")}
-                    </div>
-                    <div className="mb-2 last:mb-0">
+                    </div> */}
+                    {/* <div className="mb-2 last:mb-0">
                       <label>Final Amount</label>
                       {renderPriceInput("DineIn_Amount", "Final Amount")}
-                    </div>
+                    </div> */}
                   </section>
 
                   <section className="min-w-0 rounded-lg border border-gray-200 bg-white p-3">
@@ -460,14 +471,14 @@ export default function EditFoodItemModal({ onClose, foodItem, editingFoodItem }
                       <label>Takeaway Price</label>
                       {renderPriceInput("Takeaway_Item_Price", "Takeaway Price", true)}
                     </div>
-                    <div className="mb-2 last:mb-0">
+                    {/* <div className="mb-2 last:mb-0">
                       <label>Tax Amount</label>
                       {renderPriceInput("Takeaway_Tax_Amount", "Tax Amount")}
                     </div>
                     <div className="mb-2 last:mb-0">
                       <label>Final Amount</label>
                       {renderPriceInput("Takeaway_Amount", "Final Amount")}
-                    </div>
+                    </div> */}
                   </section>
                 </div>
                 

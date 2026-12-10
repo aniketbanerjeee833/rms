@@ -1,285 +1,199 @@
 
-
-
-
-
-export default function FoodItemModal({ onClose, foodItem, editingFoodItem }) {
-
-  const TAX_RATES = {
-    "None": 0,
-    "GST0": 0,
-    "GST0.25": 0.25,
-    "GST3": 3,
-    "GST5": 5,
-    "GST12": 12,
-    "GST18": 18,
-    "GST28": 28,
-    "GST40": 40,
-
-    "IGST0": 0,
-    "IGST0.25": 0.25,
-    "IGST3": 3,
-    "IGST5": 5,
-    "IGST12": 12,
-    "IGST18": 18,
-    "IGST28": 28,
-    "IGST40": 40,
-  };
-
-
-  //const[addParty, { isLoading }] = useAddPartyMutation();
-  console.log("foodItem", foodItem, editingFoodItem);
-  //   console.log(dailyExpense, editingDailyExpense,"editingDailyExpense");
-
-
-
-  //const[editSingleDailyExpense, { isLoading }] = useEditSingleDailyExpenseMutation();
-
-  //       const handleSave = async () => {
-  //     try {
-  //       const res = await editSingleDailyExpense({
-  //       expenseId: dailyExpense?.Expense_Id,
-  //       body: dailyExpense,
-  //     }).unwrap();
-  //     console.log(" successfully:", res);
-  //       const resData = res?.data || res;
-  //       console.log(resData);
-  //       if(!resData?.success) {
-  //         toast.error("Update Failed!");
-  //         return;
-  //       }else{
-  //         toast.success("Daily Expense Updated Successfully!");
-  //           onClose();  // close modal
-  //       }
-
-  //     } catch (err) {
-  //       toast.error(err?.data?.message || "Daily Expense Update Failed!");
-  //       console.error("Daily Expense Update error:", err);
-  //     }
-  //   };
-
+export default function FoodItemModal({
+  onClose,
+  foodItem,
+  editingFoodItem,
+}) {
+  const imageUrl = foodItem?.Item_Image
+    ? `http://192.168.1.45:4000/uploads/food-item/${foodItem.Item_Image}`
+    : null;
 
   return (
     <div
       style={{
         position: "fixed",
-        marginTop: "4rem",
-        inset: 0,
+        inset: "4rem 0 0 0",
         display: "flex",
         alignItems: "center",
         justifyContent: "center",
-        backgroundColor: "rgba(0,0,0,0.3)", // dim background
-        backdropFilter: "blur(4px)", // blur effect
+        backgroundColor: "rgba(0,0,0,0.3)",
+        backdropFilter: "blur(4px)",
         zIndex: 50,
-        padding: "1rem", // ensures spacing on small screens
+        padding: "1rem",
+        overflowY: "auto",
+        boxSizing: "border-box",
       }}
     >
       <div
-        className="bg-white 
-      w-full
-       max-w-4xl rounded-lg 
-      shadow-lg p-6 
-    overflow-hidden max-h-[90vh]
-      "
+        className="bg-white w-full max-w-3xl rounded-lg shadow-lg p-6 sm:p-8"
+        style={{
+          maxHeight: "calc(100vh - 6rem)",
+          overflowY: "auto",
+          overscrollBehavior: "contain",
+        }}
       >
-
-        <div className="flex justify-between items-center mb-6"
-          style={{ marginBottom: "20px", paddingBottom: "10px" }}>
-          <h4 className="text-xl font-semibold text-gray-900">
+        {/* Header */}
+        <div className="flex justify-between items-center mb-4">
+          <h4 className="text-lg font-semibold text-gray-900">
             {editingFoodItem ? "Edit Food Item" : "View Food Item"}
           </h4>
+
           <button
             type="button"
-            style={{
-              backgroundColor: "transparent", height: "30px", width: "30px",
-              fontSize: "20px"
-            }}
             onClick={onClose}
-            className="text-gray-500 hover:text-gray-700 "
+            className="text-gray-500 hover:text-gray-700"
+            style={{
+              backgroundColor: "transparent",
+              height: "30px",
+              width: "30px",
+              fontSize: "20px",
+            }}
           >
             ✕
           </button>
         </div>
 
+        {/* First row: Category, Name, Image */}
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-5">
+          {/* Category */}
+          <div className="min-w-0">
+            <label className="block text-sm font-medium text-gray-700 mb-1">
+              Category
+            </label>
 
-        <div >
-          <div className="row flex gap-2">
-
-
-            <div className="input-field col s6 ">
-              <span className="active">
-                Category
-
-
-                {/* <span className="text-red-500 font-bold text-lg">&nbsp;*</span> */}
-              </span>
-              <input
-                type="text"
-
-                id="ItemCategory"
-                value={foodItem?.Item_Category}
-
-                readOnly={!editingFoodItem}
-                className="w-full outline-none border-b-1  py-2 px-1 text-gray-900"
-              />
-
-            </div>
-
-
-
-
-            <div className="input-field col s6 ">
-              <span className="active">
-                Name
-
-
-              </span>
-              <input
-                type="text"
-
-                id="ItemName"
-                value={foodItem?.Item_Name}
-
-                readOnly={!editingFoodItem}
-
-                className="w-full outline-none border-b-1  py-2 px-1 text-gray-900"
-              />
-
-            </div>
-            <div className="input-field col s6 ">
-              <span className="active">
-                Image
-
-
-              </span>
-              <img src={foodItem?.Item_Image &&
-                // `https://ancoinnovation.com/b/backendhttp://192.168.1.45:4000/uploads/food-item/${foodItem?.Item_Image}`
-                 `http://192.168.1.45:4000/uploads/food-item/${foodItem?.Item_Image}`
-              }
-                alt={foodItem?.Item_Name}
-                style={{ width: "100px", height: "60px" }}
-              />
-
-
-
-            </div>
-
+            <input
+              type="text"
+              value={foodItem?.Item_Category ?? ""}
+              readOnly
+              className="form-control"
+              style={{
+                width: "100%",
+                marginBottom: 0,
+                backgroundColor: "#f9fafb",
+              }}
+            />
           </div>
 
-          <div className="row">
-            {/* <div className="input-field col s6 ">
-                      <span className="active">Quantity</span>
-                      
-                      
-                      <input
-          type="text"
-          id="Item_Quantity"
-  className="w-full outline-none border-b-2 text-gray-900"
-          value={foodItem?.Item_Quantity}
-    
-          readOnly={!editingFoodItem}
+          {/* Item Name */}
+          <div className="min-w-0">
+            <label className="block text-sm font-medium text-gray-700 mb-1">
+              Item Name
+            </label>
 
-      />
-                    </div> */}
-
-
-            <div className="input-field col s6 ">
-              <span className="active">Dine-In Price</span>
-
-
-              <input
-                type="text"
-                id="Item_Price"
-                className="w-full outline-none border-b-2 text-gray-900"
-                //value={dailyExpense?.Payment_Method}
-                value={foodItem?.DineIn_Item_Price}
-                readOnly={!editingFoodItem}
-
-              />
-            </div>
-
-            <div className="input-field col s6 ">
-              <span className="active">Takeaway Price</span>
-
-
-              <input
-                type="text"
-                id="Item_Price"
-                className="w-full outline-none border-b-2 text-gray-900"
-                //value={dailyExpense?.Payment_Method}
-                value={foodItem?.Takeaway_Item_Price}
-                readOnly={!editingFoodItem}
-
-              />
-            </div>
-
-
-            <div className="input-field col s6 ">
-              <span className="active">Tax Type</span>
-
-              <input type="text"
-                className="w-full outline-none border-b-2 text-gray-900"
-                readOnly={!editingFoodItem}
-                value={`${TAX_RATES[foodItem?.Tax_Type]}%`}
-              />
-
-
-
-
-
-            </div>
-
+            <input
+              type="text"
+              value={foodItem?.Item_Name ?? ""}
+              readOnly
+              className="form-control"
+              style={{
+                width: "100%",
+                marginBottom: 0,
+                backgroundColor: "#f9fafb",
+              }}
+            />
           </div>
-          {/* Paid via*/}
-          <div className="row  w-1/2 ">
-            <div className="input-field col s6 ">
-              <span className="active">Amount</span>
 
+          {/* Item Image */}
+          <div className="min-w-0">
+            <label className="block text-sm font-medium text-gray-700 mb-1">
+              Item Image
+            </label>
 
-              <input
-                type="text"
-                id="Amount"
+            <div className="h-10 w-full flex items-center gap-2">
+              <div className="w-16 h-10 shrink-0 border border-gray-200 rounded overflow-hidden bg-gray-50 flex items-center justify-center">
+                {imageUrl ? (
+                  <img
+                    src={imageUrl}
+                    alt={foodItem?.Item_Name || "Food item"}
+                    className="w-full h-full object-contain"
+                  />
+                ) : (
+                  <span className="text-gray-400 text-xs">
+                    No Image
+                  </span>
+                )}
+              </div>
 
-
-                placeholder="Amount"
-                className="w-full outline-none border-b-2 text-gray-900"
-                readOnly={!editingFoodItem}
-                value={foodItem?.Amount}
-
-              />
-
+              <span className="text-xs text-gray-500 truncate">
+                {foodItem?.Item_Image || "No image uploaded"}
+              </span>
             </div>
-
           </div>
         </div>
 
+        {/* Order Type Pricing */}
+        <div className="mt-3 mb-2">
+          <h6 className="font-semibold text-gray-800 mb-3">
+            Order Type Pricing
+          </h6>
 
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {/* Dine-In */}
+            <section className="min-w-0 rounded-lg border border-gray-200 bg-white p-3">
+              <h6 className="font-semibold text-gray-800 mb-3">
+                Dine-In
+              </h6>
 
+              <div>
+                <label className="block text-sm font-medium text-gray-600 mb-1">
+                  Dine-In Price
+                </label>
 
+                <input
+                  type="text"
+                  value={foodItem?.DineIn_Item_Price ?? ""}
+                  readOnly
+                  className="form-control"
+                  style={{
+                    width: "100%",
+                    marginBottom: 0,
+                    backgroundColor: "#f3f4f6",
+                    cursor: "not-allowed",
+                  }}
+                />
+              </div>
+            </section>
 
-        <div className="flex justify-end mt-4 gap-4">
+            {/* Takeaway */}
+            <section className="min-w-0 rounded-lg border border-gray-200 bg-white p-3">
+              <h6 className="font-semibold text-gray-800 mb-3">
+                Takeaway
+              </h6>
+
+              <div>
+                <label className="block text-sm font-medium text-gray-600 mb-1">
+                  Takeaway Price
+                </label>
+
+                <input
+                  type="text"
+                  value={foodItem?.Takeaway_Item_Price ?? ""}
+                  readOnly
+                  className="form-control"
+                  style={{
+                    width: "100%",
+                    marginBottom: 0,
+                    backgroundColor: "#f3f4f6",
+                    cursor: "not-allowed",
+                  }}
+                />
+              </div>
+            </section>
+          </div>
+        </div>
+
+        {/* Footer */}
+        <div className="flex justify-end gap-4 mt-5">
           <button
             type="button"
             onClick={onClose}
-            //               onClick={handleSave}
-            //   disabled={isLoading}
-            className=" text-white font-bold py-2 px-4 rounded"
-            style={{ backgroundColor: "#ff0000" }}
+            className="text-white font-bold py-2 px-4 rounded"
+            style={{ backgroundColor: "black" }}
           >
-            Cancel
-            {/* {isLoading ? "Saving..." : "Save"} */}
+            Close
           </button>
-          {/* {editingDailyExpense===false && <button
-                      type="button"
-                      
-                      className=" text-white font-bold py-2 px-4 rounded"
-                      style={{ backgroundColor: "#ff0000" }}
-                    >
-                      Print
-                    </button>} */}
         </div>
       </div>
     </div>
   );
-
 }

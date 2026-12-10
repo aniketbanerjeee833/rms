@@ -1041,50 +1041,7 @@ const calculateBill = (advanceValue = watch("Advance_Payment")) => {
 
     /* ---------------- API CALL ---------------- */
     try {
-      //       const res = await updatePreBookOrder({
-      //         Pre_Booked_Order_Id,
-      //         ...payload,
-      //       }).unwrap();
-
-      //       if (!res?.success) {
-      //         toast.error(res.message || "Failed to update order.");
-      //         return;
-      //       }
-
-      // if (!res?.success) {
-      //   toast.error(res.message || "Failed to update order.");
-      //   return;
-      // }
-
-      // // If the order has already started, send and print KOT
-      // if (
-      //   String(preBookedOrderDetails?.order?.Status || "").toLowerCase() ===
-      //   "hold"
-      // ) {
-      //   const kotRes = await updateAndPrintPreBookKOT({
-      //     Pre_Booked_Order_Id,
-      //     ...payload,
-      //   }).unwrap();
-
-      //   const kitchenMap = kotRes?.preBookedOrderItems;
-
-      //   if (kitchenMap && Object.keys(kitchenMap).length > 0) {
-      //     printPreBookKOT(kitchenMap);
-      //     toast.success("Order saved and KOT sent to kitchen");
-      //   } else {
-      //     toast.success("Order saved. No new KOT items to print.");
-      //   }
-      // } else {
-      //   toast.success("Order updated successfully!");
-      // }
-
-      // printPreBookReceipt(payload, bookingTimeForReceipt);
-      // setShowSummary(false);
-
-      // setTimeout(() => {
-      //   navigate("/staff/pre-book-order/all-pre-booked-orders");
-      // }, 100);
-
+   
 
       const res = await updatePreBookOrder({
         Pre_Booked_Order_Id,
@@ -1497,17 +1454,17 @@ const calculateBill = (advanceValue = watch("Advance_Payment")) => {
               <div className={`${compact ? "text-sm" : "text-base"} font-semibold text-gray-800`}>
                 ₹{Number(item?.Item_Price || 0).toFixed(2)}
               </div>
-              <div className="text-[10px] text-gray-500">
+              {/* <div className="text-[10px] text-gray-500">
                 Tax: {TAX_RATES[item?.Tax_Type] ?? 0}%
-              </div>
+              </div> */}
             </div>
 
-            <div className="text-right">
+            {/* <div className="text-right">
               <div className={`${compact ? "text-xs" : "text-sm"} font-bold text-[#ff0000]`}>
                 ₹{Number(item?.Amount || 0).toFixed(2)}
               </div>
               <div className="text-[10px] text-gray-500">Total</div>
-            </div>
+            </div> */}
           </div>
         </div>
       </div>

@@ -22,47 +22,47 @@ import { useAddFoodItemMutation } from "../../redux/api/foodItemApi";
 export default function AddFoodItem() {
 
     const dispatch = useDispatch();
-    const TAX_RATES = {
-        "GST0": 0,
-        "GST0.25": 0.25,
-        "GST3": 3,
-        "GST5": 5,
-        "GST12": 12,
-        "GST18": 18,
-        "GST28": 28,
-        "GST40": 40,
+    // const TAX_RATES = {
+    //     "GST0": 0,
+    //     "GST0.25": 0.25,
+    //     "GST3": 3,
+    //     "GST5": 5,
+    //     "GST12": 12,
+    //     "GST18": 18,
+    //     "GST28": 28,
+    //     "GST40": 40,
 
-        "IGST0": 0,
-        "IGST0.25": 0.25,
-        "IGST3": 3,
-        "IGST5": 5,
-        "IGST12": 12,
-        "IGST18": 18,
-        "IGST28": 28,
-        "IGST40": 40,
-    };
+    //     "IGST0": 0,
+    //     "IGST0.25": 0.25,
+    //     "IGST3": 3,
+    //     "IGST5": 5,
+    //     "IGST12": 12,
+    //     "IGST18": 18,
+    //     "IGST28": 28,
+    //     "IGST40": 40,
+    // };
 
     // Calculate GST independently for Dine In and Takeaway prices.
-    const calculatePriceDetails = (price, taxType) => {
-        const basePrice = Number(price) || 0;
-        const taxPercent = TAX_RATES[taxType] ?? 0;
-        const taxAmount = (basePrice * taxPercent) / 100;
+    // const calculatePriceDetails = (price, taxType) => {
+    //     const basePrice = Number(price) || 0;
+    //     const taxPercent = TAX_RATES[taxType] ?? 0;
+    //     const taxAmount = (basePrice * taxPercent) / 100;
 
-        return {
-            taxAmount: taxAmount.toFixed(2),
-            amount: (basePrice + taxAmount).toFixed(2),
-        };
-    };
+    //     return {
+    //         taxAmount: taxAmount.toFixed(2),
+    //         amount: (basePrice + taxAmount).toFixed(2),
+    //     };
+    // };
 
-    const updateTaxCalculations = (index, taxType, dineInPrice, takeawayPrice) => {
-        const dineIn = calculatePriceDetails(dineInPrice, taxType);
-        const takeaway = calculatePriceDetails(takeawayPrice, taxType);
+    // const updateTaxCalculations = (index, taxType, dineInPrice, takeawayPrice) => {
+    //     const dineIn = calculatePriceDetails(dineInPrice, taxType);
+    //     const takeaway = calculatePriceDetails(takeawayPrice, taxType);
 
-        setValue(`items.${index}.DineIn_Tax_Amount`, dineIn.taxAmount, { shouldDirty: true });
-        setValue(`items.${index}.DineIn_Amount`, dineIn.amount, { shouldDirty: true });
-        setValue(`items.${index}.Takeaway_Tax_Amount`, takeaway.taxAmount, { shouldDirty: true });
-        setValue(`items.${index}.Takeaway_Amount`, takeaway.amount, { shouldDirty: true });
-    };
+    //     setValue(`items.${index}.DineIn_Tax_Amount`, dineIn.taxAmount, { shouldDirty: true });
+    //     setValue(`items.${index}.DineIn_Amount`, dineIn.amount, { shouldDirty: true });
+    //     setValue(`items.${index}.Takeaway_Tax_Amount`, takeaway.taxAmount, { shouldDirty: true });
+    //     setValue(`items.${index}.Takeaway_Amount`, takeaway.amount, { shouldDirty: true });
+    // };
 
     const categoryRefs = useRef([]); // store refs for category dropdowns
     const itemRefs = useRef([]);     // store refs for item dropdowns
@@ -1175,12 +1175,12 @@ export default function AddFoodItem() {
                                                             shouldValidate: true,
                                                             shouldDirty: true,
                                                         });
-                                                        updateTaxCalculations(
-                                                            i,
-                                                            watch(`items.${i}.Tax_Type`),
-                                                            val,
-                                                            watch(`items.${i}.Takeaway_Item_Price`)
-                                                        );
+                                                        // updateTaxCalculations(
+                                                        //     i,
+                                                        //     watch(`items.${i}.Tax_Type`),
+                                                        //     val,
+                                                        //     watch(`items.${i}.Takeaway_Item_Price`)
+                                                        // );
                                                     }}
                                                     placeholder="Dine In Price"
                                                 />
@@ -1211,12 +1211,12 @@ export default function AddFoodItem() {
                                                             shouldValidate: true,
                                                             shouldDirty: true,
                                                         });
-                                                        updateTaxCalculations(
-                                                            i,
-                                                            watch(`items.${i}.Tax_Type`),
-                                                            watch(`items.${i}.DineIn_Item_Price`),
-                                                            val
-                                                        );
+                                                        // updateTaxCalculations(
+                                                        //     i,
+                                                        //     watch(`items.${i}.Tax_Type`),
+                                                        //     watch(`items.${i}.DineIn_Item_Price`),
+                                                        //     val
+                                                        // );
                                                     }}
                                                     placeholder="Takeaway Price"
                                                 />

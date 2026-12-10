@@ -1306,18 +1306,18 @@ const socket = io("http://192.168.1.45:4000", {
                                           2,
                                         )}
                                       </div>
-                                      <div className="text-[10px] text-gray-500">
+                                      {/* <div className="text-[10px] text-gray-500">
                                         Tax: {TAX_RATES[item?.Tax_Type]}%
-                                      </div>
+                                      </div> */}
                                     </div>
-                                    <div className="text-right">
+                                    {/* <div className="text-right">
                                       <div className="text-sm font-bold text-[#ff0000]">
                                         ₹{Number(item?.Amount || 0).toFixed(2)}
                                       </div>
                                       <div className="text-[10px] text-gray-500">
                                         Total
                                       </div>
-                                    </div>
+                                    </div> */}
                                   </div>
                                   <div className="flex mt-2 items-center gap-2">
                                     <span
@@ -1564,18 +1564,18 @@ const socket = io("http://192.168.1.45:4000", {
                                       ₹
                                       {Number(item?.Item_Price || 0).toFixed(2)}
                                     </div>
-                                    <div className="text-[9px] text-gray-500">
+                                    {/* <div className="text-[9px] text-gray-500">
                                       Tax: {TAX_RATES[item?.Tax_Type]}%
-                                    </div>
+                                    </div> */}
                                   </div>
-                                  <div className="text-right">
+                                  {/* <div className="text-right">
                                     <div className="text-xs font-bold text-[#ff0000]">
                                       ₹{Number(item?.Amount || 0).toFixed(2)}
                                     </div>
                                     <div className="text-[9px] text-gray-500">
                                       Total
                                     </div>
-                                  </div>
+                                  </div> */}
                                 </div>
                                 <div className="flex mt-1.5 items-center gap-1">
                                   <span
