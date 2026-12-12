@@ -275,100 +275,99 @@ export default function OrdersTakeAway() {
 
     return { cgst, sgst };
   };
+  const calculateTakeawayTotals = ({
+    subTotal,
+    discountType,
+    discountValue,
+    selectedCoupon,
+    deliveryCharges,
+  }) => {
+    // Manual discount before GST
+    let manualDiscount =
+      discountType === "percentage"
+        ? (subTotal * discountValue) / 100
+        : discountValue;
+
+    manualDiscount = roundMoney(
+      Math.min(subTotal, Math.max(0, manualDiscount))
+    );
+
+    // Coupon discount after manual discount, before GST
+    const remainingAfterManual = roundMoney(
+      subTotal - manualDiscount
+    );
+
+    let couponDiscount = 0;
+
+    if (selectedCoupon) {
+      couponDiscount =
+        selectedCoupon.discount_type === "PERCENT"
+          ? (remainingAfterManual *
+            Number(selectedCoupon.discount_value)) / 100
+          : Number(selectedCoupon.discount_value);
+
+      couponDiscount = roundMoney(
+        Math.min(
+          remainingAfterManual,
+          Math.max(0, couponDiscount)
+        )
+      );
+    }
+
+    // Delivery charges included in taxable value
+    const taxableAmount = roundMoney(
+      subTotal -
+      manualDiscount -
+      couponDiscount +
+      deliveryCharges
+    );
+
+    // GST on taxable value
+    const { cgst, sgst } =
+      getCgstSgstBreakdown(taxableAmount);
+
+    const finalAmount = roundMoney(
+      taxableAmount + cgst + sgst
+    );
+
+    return {
+      manualDiscount,
+      couponDiscount,
+      taxableAmount,
+      cgstAmount: cgst,
+      sgstAmount: sgst,
+      deliveryCharges,
+      finalAmount,
+    };
+  };
   const updateTotals = () => {
     const itemsValues = watch("items") || [];
 
     let subTotal = 0;
 
     itemsValues.forEach((item) => {
-      const price = parseFloat(item.Item_Price) || 0;
-      const qty = parseInt(item.Item_Quantity) || 0;
+      const price = Number(item.Item_Price) || 0;
+      const qty = Number(item.Item_Quantity) || 0;
 
       subTotal += price * qty;
     });
 
+    subTotal = roundMoney(subTotal);
+
     setValue("Sub_Total", subTotal.toFixed(2));
 
-    // -----------------------------
-    // MANUAL DISCOUNT
-    // -----------------------------
-    const discountType = watch("Discount_Type");
+    const totals = calculateTakeawayTotals({
+      subTotal,
+      discountType: watch("Discount_Type"),
+      discountValue: Number(watch("Discount") || 0),
+      selectedCoupon,
+      deliveryCharges: Math.max(
+        0,
+        Number(watch("Delivery_Charges") || 0)
+      ),
+    });
 
-    const discountValue = Number(watch("Discount") || 0);
-
-    // let manualDiscount = 0;
-
-    // if (discountType === "percentage") {
-    //   manualDiscount = (subTotal * discountValue) / 100;
-    // } else {
-    //   manualDiscount = discountValue;
-    // }
-    const { cgst: cgstAmount, sgst: sgstAmount } =
-  getCgstSgstBreakdown(subTotal);
-
-const amountAfterTax = subTotal + cgstAmount + sgstAmount;
-
-let manualDiscount = 0;
-
-if (discountType === "percentage") {
-  manualDiscount = (amountAfterTax * discountValue) / 100;
-} else {
-  manualDiscount = discountValue;
-}
-
-    // -----------------------------
-    // COUPON DISCOUNT
-    // -----------------------------
-    let couponDiscount = 0;
-
-    if (selectedCoupon) {
-      if (selectedCoupon.discount_type === "PERCENT") {
-        couponDiscount =
-          (subTotal * parseFloat(selectedCoupon.discount_value)) / 100;
-      } else {
-        couponDiscount = parseFloat(selectedCoupon.discount_value);
-      }
-    }
-
-    // -----------------------------
-    // TOTAL DISCOUNT
-    // -----------------------------
-    let totalDiscount = manualDiscount + couponDiscount;
-
-    // safety
-    if (totalDiscount > subTotal) {
-      totalDiscount = subTotal;
-    }
-
-    // -----------------------------
-    // FINAL AMOUNT
-    // -----------------------------
-    // const finalAmount = subTotal - totalDiscount;
-
-    // setValue("Amount", finalAmount.toFixed(2));
-    // Delivery charges
-
-    // CGST + SGST (2.5% each)
-   
-
-    // Delivery charges
-    const deliveryCharges = Math.max(
-      0,
-      Number(watch("Delivery_Charges") || 0)
-    );
-
-    // Final = Subtotal + CGST + SGST - Discounts + Delivery
-    const finalAmount = Number(
-      (
-        subTotal +
-        cgstAmount +
-        sgstAmount -
-        totalDiscount +
-        deliveryCharges
-      ).toFixed(2)
-    );
-
-    setValue("Amount", finalAmount.toFixed(2));
+    setValue("Amount", totals.finalAmount.toFixed(2));
   };
 
   const totalItems = Object.values(cart).reduce((sum, qty) => sum + qty, 0);
@@ -402,75 +401,27 @@ if (discountType === "percentage") {
   const subTotal = Number(watch("Sub_Total") || 0);
 
   const discountType = watch("Discount_Type");
-
   const discountValue = Number(watch("Discount") || 0);
-
-  // -----------------------------
-  // MANUAL DISCOUNT
-  // -----------------------------
-   let manualDiscount = 0;
-
-  // if (discountType === "percentage") {
-  //   manualDiscount = (subTotal * discountValue) / 100;
-  // } else {
-  //   manualDiscount = discountValue;
-  // }
-  const { cgst: cgstAmount, sgst: sgstAmount } =
-  getCgstSgstBreakdown(subTotal);
-
-const amountAfterTax = subTotal + cgstAmount + sgstAmount;
-
-if (discountType === "percentage") {
-  manualDiscount = (amountAfterTax * discountValue) / 100;
-} else {
-  manualDiscount = discountValue;
-}
-
-  // -----------------------------
-  // COUPON DISCOUNT
-  // -----------------------------
-  let couponDiscount = 0;
-
-  if (selectedCoupon) {
-    if (selectedCoupon.discount_type === "PERCENT") {
-      couponDiscount = (subTotal * Number(selectedCoupon.discount_value)) / 100;
-    } else {
-      couponDiscount = Number(selectedCoupon.discount_value);
-    }
-  }
-
-  // -----------------------------
-  // TOTAL DISCOUNT
-  // -----------------------------
-  let totalDiscount = manualDiscount + couponDiscount;
-
-  // safety
-  if (totalDiscount > subTotal) {
-    totalDiscount = subTotal;
-  }
-
-  // round
-  totalDiscount = Number(totalDiscount.toFixed(2));
-
-  // -----------------------------
-  // FINAL AMOUNT
-  // -----------------------------
- 
 
   const deliveryCharges = Math.max(
     0,
     Number(watch("Delivery_Charges") || 0)
   );
 
-  const finalAmount = Number(
-    (
-      subTotal +
-      cgstAmount +
-      sgstAmount -
-      totalDiscount +
-      deliveryCharges
-    ).toFixed(2)
-  );
+  const {
+    manualDiscount,
+    couponDiscount,
+    taxableAmount,
+    cgstAmount,
+    sgstAmount,
+    finalAmount,
+  } = calculateTakeawayTotals({
+    subTotal,
+    discountType,
+    discountValue,
+    selectedCoupon,
+    deliveryCharges,
+  });
 
   console.log("Current form values:", formValues);
   console.log("Form errors:", errors);
@@ -519,29 +470,29 @@ if (discountType === "percentage") {
   //   // setValue("Amount", finalAmount.toFixed(2));
   // };
   const handleApplyCoupon = (couponItem) => {
-  if (selectedCoupon?.id === couponItem.id) {
-    setSelectedCoupon(null);
+    if (selectedCoupon?.id === couponItem.id) {
+      setSelectedCoupon(null);
 
-    setValue("Coupon_Id", null);
-    setValue("Coupon_Code", null);
-    setValue("Coupon_Discount_Type", null);
-    setValue("Coupon_Discount_Value", null);
+      setValue("Coupon_Id", null);
+      setValue("Coupon_Code", null);
+      setValue("Coupon_Discount_Type", null);
+      setValue("Coupon_Discount_Value", null);
 
-    return;
-  }
+      return;
+    }
 
-  setSelectedCoupon(couponItem);
+    setSelectedCoupon(couponItem);
 
-  setValue("Coupon_Id", couponItem.id);
-  setValue("Coupon_Code", couponItem.code);
+    setValue("Coupon_Id", couponItem.id);
+    setValue("Coupon_Code", couponItem.code);
 
-  setValue(
-    "Coupon_Discount_Type",
-    couponItem.discount_type === "PERCENT" ? "percentage" : "amount",
-  );
+    setValue(
+      "Coupon_Discount_Type",
+      couponItem.discount_type === "PERCENT" ? "percentage" : "amount",
+    );
 
-  setValue("Coupon_Discount_Value", couponItem.discount_value);
-};
+    setValue("Coupon_Discount_Value", couponItem.discount_value);
+  };
 
   const resetOrderForm = () => {
     remove();
@@ -742,27 +693,65 @@ if (discountType === "percentage") {
     return [];
   };
   const getActualDiscountAmount = (invoice, subtotal) => {
-    const subTotal = Number(subtotal || 0);
-
-    const taxAmount = getTaxBreakdown(
-      subTotal,
-      invoice?.Tax_Type
-    ).reduce((sum, tax) => sum + tax.amount, 0);
-
-    const amountAfterTax = subTotal + taxAmount;
     const discountValue = Number(invoice?.Discount || 0);
 
     const discountAmount =
       invoice?.Discount_Type === "percentage"
-        ? (amountAfterTax * discountValue) / 100
+        ? (subtotal * discountValue) / 100
         : discountValue;
 
     return Number(
-      Math.min(amountAfterTax, Math.max(0, discountAmount)).toFixed(2)
+      Math.min(subtotal, Math.max(0, discountAmount)).toFixed(2)
     );
   };
+  const getActualCouponDiscountAmount = (invoice, subtotal) => {
+    const manualDiscount = getActualDiscountAmount(invoice, subtotal);
 
+    const remainingAmount = Math.max(
+      0,
+      Number(subtotal || 0) - manualDiscount
+    );
 
+    if (!invoice?.Coupon_Code) return 0;
+
+    const couponValue = Number(invoice?.Coupon_Discount_Value || 0);
+
+    const couponAmount =
+      String(invoice?.Coupon_Discount_Type).toUpperCase() === "PERCENT"
+        ? (remainingAmount * couponValue) / 100
+        : couponValue;
+
+    return Number(
+      Math.min(remainingAmount, Math.max(0, couponAmount)).toFixed(2)
+    );
+  };
+  const hasGST = (invoiceDetails) => {
+    const subtotal = Number(invoiceDetails?.Sub_Total || 0);
+
+    const discount = getActualDiscountAmount(
+      invoiceDetails,
+      subtotal
+    );
+
+    const couponDiscount = getActualCouponDiscountAmount(
+      invoiceDetails,
+      subtotal
+    );
+
+    const delivery = Number(invoiceDetails?.Delivery_Charges || 0);
+
+    const taxableAmount = Math.max(
+      0,
+      subtotal - discount - couponDiscount + delivery
+    );
+
+    const breakdown = getTaxBreakdown(
+      taxableAmount,
+      invoiceDetails?.Tax_Type
+    );
+
+    return breakdown.some((tax) => Number(tax.amount) > 0);
+  };
   // Mobile-only: print takeaway bill through Cleanter.
   const printInvoiceViaCleanter = async (invoiceDetails, data) => {
     try {
@@ -776,6 +765,36 @@ if (discountType === "percentage") {
         });
 
       const content = [];
+      const showGST = hasGST(invoiceDetails);
+
+      const subtotal = Number(invoiceDetails?.Sub_Total || 0);
+
+      const actualDiscountAmount = getActualDiscountAmount(
+        invoiceDetails,
+        subtotal
+      );
+
+      const actualCouponDiscountAmount = getActualCouponDiscountAmount(
+        invoiceDetails,
+        subtotal
+      );
+
+      const deliveryCharges = Number(
+        invoiceDetails?.Delivery_Charges || 0
+      );
+
+      const taxableAmount = Number(
+        (
+          subtotal -
+          actualDiscountAmount -
+          actualCouponDiscountAmount +
+          deliveryCharges
+        ).toFixed(2)
+      );
+
+      const taxBreakdown = showGST
+        ? getTaxBreakdown(taxableAmount, invoiceDetails?.Tax_Type)
+        : [];
 
       content.push({
         type: "text",
@@ -802,6 +821,13 @@ if (discountType === "percentage") {
         text: "FSSAI No: 12826019000014",
         align: "center",
       });
+      if (showGST) {
+        content.push({
+          type: "text",
+          text: "GSTIN: 19XXXXXXXXXXXXX",
+          align: "center",
+        });
+      }
 
       content.push({ type: "divider" });
 
@@ -861,53 +887,38 @@ if (discountType === "percentage") {
 
       content.push({ type: "divider" });
 
+      // SUBTOTAL
       content.push({
         type: "row",
         left: "Subtotal",
-        right: `₹${Number(invoiceDetails?.Sub_Total || 0).toFixed(2)}`,
-      });
-      // ADD TAX BREAKDOWN HERE
-      const taxBreakdown = getTaxBreakdown(
-        invoiceDetails?.Sub_Total,
-        invoiceDetails?.Tax_Type
-      );
-
-      taxBreakdown.forEach((tax) => {
-        content.push({
-          type: "row",
-          left: tax.label,
-          right: `₹${tax.amount.toFixed(2)}`,
-        });
+        right: `₹${subtotal.toFixed(2)}`,
       });
 
-      const actualDiscountAmount = getActualDiscountAmount(
-        invoiceDetails,
-        invoiceDetails?.Sub_Total
-      );
-
+      // MANUAL DISCOUNT
       if (actualDiscountAmount > 0) {
         content.push({
           type: "row",
           left: "Discount",
           right:
             invoiceDetails?.Discount_Type === "percentage"
-              ? `${invoiceDetails.Discount}% ₹${actualDiscountAmount.toFixed(2)}`
-              : `₹${actualDiscountAmount.toFixed(2)}`,
+              ? `${invoiceDetails.Discount}% -₹${actualDiscountAmount.toFixed(2)}`
+              : `-₹${actualDiscountAmount.toFixed(2)}`,
         });
       }
 
-      if (invoiceDetails?.Coupon_Code) {
+      // COUPON DISCOUNT
+      if (actualCouponDiscountAmount > 0) {
         content.push({
           type: "row",
           left: "Coupon Discount",
           right:
-            invoiceDetails.Coupon_Discount_Type === "PERCENT"
-              ? `${invoiceDetails.Coupon_Discount_Value}%`
-              : `₹${invoiceDetails.Coupon_Discount_Value}`,
+            String(invoiceDetails?.Coupon_Discount_Type).toUpperCase() === "PERCENT"
+              ? `${invoiceDetails.Coupon_Discount_Value}% -₹${actualCouponDiscountAmount.toFixed(2)}`
+              : `-₹${actualCouponDiscountAmount.toFixed(2)}`,
         });
       }
-      const deliveryCharges = Number(invoiceDetails?.Delivery_Charges || 0);
 
+      // DELIVERY CHARGES
       if (deliveryCharges > 0) {
         content.push({
           type: "row",
@@ -916,15 +927,31 @@ if (discountType === "percentage") {
         });
       }
 
+      // TAXABLE AMOUNT
+      content.push({
+        type: "row",
+        left: "Taxable Amount",
+        right: `₹${taxableAmount.toFixed(2)}`,
+      });
+
+      // CGST / SGST
+      taxBreakdown.forEach((tax) => {
+        content.push({
+          type: "row",
+          left: tax.label,
+          right: `₹${tax.amount.toFixed(2)}`,
+        });
+      });
+
       content.push({ type: "divider" });
 
+      // TOTAL
       content.push({
         type: "row",
         left: "TOTAL",
         right: `₹${Number(invoiceDetails?.Final_Amount || 0).toFixed(2)}`,
         bold: true,
       });
-
       content.push({ type: "divider" });
 
       content.push({
@@ -1043,6 +1070,29 @@ if (discountType === "percentage") {
       subtotal
     );
 
+    const actualCouponDiscountAmount = getActualCouponDiscountAmount(
+      invoiceDetails,
+      subtotal
+    );
+
+    const deliveryCharges = Number(
+      invoiceDetails?.Delivery_Charges || 0
+    );
+
+    const taxableAmount = Number(
+      (
+        subtotal -
+        actualDiscountAmount -
+        actualCouponDiscountAmount +
+        deliveryCharges
+      ).toFixed(2)
+    );
+
+    const showGST = hasGST(invoiceDetails);
+
+    const taxBreakdown = showGST
+      ? getTaxBreakdown(taxableAmount, invoiceDetails?.Tax_Type)
+      : [];
 
     const html = `<!DOCTYPE html>
 <html>
@@ -1223,6 +1273,11 @@ if (discountType === "percentage") {
       <div style="font-size:9px">
         FSSAI No: 12826019000014
       </div>
+ ${showGST ? `
+  <div style="font-size:9px">
+    GSTIN: 19XXXXXXXXXXXXX
+  </div>
+` : ""}
      
     </div>
 
@@ -1283,65 +1338,75 @@ if (discountType === "percentage") {
     <div class="line-solid"></div>
 
     <div class="summary">
-      <div class="summary-row">
-        <span>Subtotal</span>
-        <span>₹${Number(invoiceDetails?.Sub_Total).toFixed(2)}</span>
-      </div>
-      ${getTaxBreakdown(
-          invoiceDetails?.Sub_Total,
-          invoiceDetails?.Tax_Type
-        )
-        .map(
-          (tax) => `
-      <div class="summary-row">
-        <span>${tax.label}</span>
-        <span>₹${tax.amount.toFixed(2)}</span>
-      </div>
-    `
-        )
-        .join("")}
-${actualDiscountAmount > 0
-        ? `
+
   <div class="summary-row">
-    <span>Discount</span>
-    <span class="discount-percentage">
-      ${invoiceDetails?.Discount_Type === "percentage"
-          ? `${Number(invoiceDetails.Discount).toFixed(2)}% ₹${actualDiscountAmount.toFixed(2)}`
-          : `₹${actualDiscountAmount.toFixed(2)}`
-        }
-    </span>
+    <span>Subtotal</span>
+    <span>₹${subtotal.toFixed(2)}</span>
   </div>
-  `
-        : ``
-      }
-      ${invoiceDetails?.Coupon_Code
+
+  ${actualDiscountAmount > 0
         ? `
-      <div class="summary-row">
-        <span>Coupon Discount</span>
-        <span>
-          ${invoiceDetails.Coupon_Discount_Type === "PERCENT"
-          ? invoiceDetails.Coupon_Discount_Value + "%"
-          : "₹" + invoiceDetails.Coupon_Discount_Value
+        <div class="summary-row">
+          <span>Discount</span>
+          <span>
+            ${invoiceDetails?.Discount_Type === "percentage"
+          ? `${Number(invoiceDetails.Discount).toFixed(2)}% -₹${actualDiscountAmount.toFixed(2)}`
+          : `-₹${actualDiscountAmount.toFixed(2)}`
         }
-        </span>
-      </div>`
-        : ``
-      }
-      ${Number(invoiceDetails?.Delivery_Charges || 0) > 0
-        ? `
-      <div class="summary-row">
-        <span>Delivery Charges</span>
-        <span>₹${Number(invoiceDetails.Delivery_Charges).toFixed(2)}</span>
-      </div>
-    `
-        : ``
+          </span>
+        </div>
+      `
+        : ""
       }
 
-      <div class="summary-row total">
-        <span>TOTAL</span>
-        <span>₹${Number(total).toFixed(2)}</span>
-      </div>
-    </div>
+  ${actualCouponDiscountAmount > 0
+        ? `
+        <div class="summary-row">
+          <span>Coupon Discount</span>
+          <span>
+            ${String(invoiceDetails?.Coupon_Discount_Type).toUpperCase() === "PERCENT"
+          ? `${invoiceDetails.Coupon_Discount_Value}% -₹${actualCouponDiscountAmount.toFixed(2)}`
+          : `-₹${actualCouponDiscountAmount.toFixed(2)}`
+        }
+          </span>
+        </div>
+      `
+        : ""
+      }
+
+  ${deliveryCharges > 0
+        ? `
+        <div class="summary-row">
+          <span>Delivery Charges</span>
+          <span>₹${deliveryCharges.toFixed(2)}</span>
+        </div>
+      `
+        : ""
+      }
+
+  <div class="summary-row">
+    <span>Taxable Amount</span>
+    <span>₹${taxableAmount.toFixed(2)}</span>
+  </div>
+
+  ${taxBreakdown
+        .map(
+          (tax) => `
+          <div class="summary-row">
+            <span>${tax.label}</span>
+            <span>₹${tax.amount.toFixed(2)}</span>
+          </div>
+        `
+        )
+        .join("")
+      }
+
+  <div class="summary-row total">
+    <span>TOTAL</span>
+    <span>₹${Number(total).toFixed(2)}</span>
+  </div>
+
+</div>
 
     <div class="footer">
       <b>THANK YOU!</b><br>
@@ -1967,15 +2032,7 @@ ${actualDiscountAmount > 0
                         <div className="border-t px-4 py-3 space-y-2 bg-white">
 
                           <div className="flex flex-col gap-2">
-                            <div className="flex justify-between items-center text-sm text-gray-700">
-                              <span>CGST (2.5%)</span>
-                              <span>₹{cgstAmount.toFixed(2)}</span>
-                            </div>
 
-                            <div className="flex justify-between items-center text-sm text-gray-700">
-                              <span>SGST (2.5%)</span>
-                              <span>₹{sgstAmount.toFixed(2)}</span>
-                            </div>
                             <div className="flex items-center gap-3 sm:col-span-2 ">
                               {/* Label */}
                               <span className="text-sm font-medium whitespace-nowrap">
@@ -2118,6 +2175,20 @@ ${actualDiscountAmount > 0
                                   });
                                 }}
                               />
+                            </div>
+                            <div className="flex justify-between items-center text-sm text-gray-700">
+                              <span>Taxable Amount</span>
+                              <span>₹{taxableAmount.toFixed(2)}</span>
+                            </div>
+
+                            <div className="flex justify-between items-center text-sm text-gray-700">
+                              <span>CGST (2.5%)</span>
+                              <span>₹{cgstAmount.toFixed(2)}</span>
+                            </div>
+
+                            <div className="flex justify-between items-center text-sm text-gray-700">
+                              <span>SGST (2.5%)</span>
+                              <span>₹{sgstAmount.toFixed(2)}</span>
                             </div>
 
                             <div className="flex justify-between font-bold text-gray-900">
@@ -2407,15 +2478,7 @@ ${actualDiscountAmount > 0
                       <div className="border-t bg-white px-4 py-3 space-y-3 flex-shrink-0">
 
                         <div className="flex flex-col gap-2">
-                          <div className="flex justify-between items-center text-sm text-gray-700">
-                            <span>CGST (2.5%)</span>
-                            <span>₹{cgstAmount.toFixed(2)}</span>
-                          </div>
 
-                          <div className="flex justify-between items-center text-sm text-gray-700">
-                            <span>SGST (2.5%)</span>
-                            <span>₹{sgstAmount.toFixed(2)}</span>
-                          </div>
                           <div className="flex items-center gap-3 sm:col-span-2 ">
                             {/* Label */}
                             <span className="text-sm font-medium whitespace-nowrap">
@@ -2530,28 +2593,7 @@ ${actualDiscountAmount > 0
                           )}
 
                           {/* Selected chips shown below */}
-                          {/* {selectedCoupon && (
-                            <div className="flex flex-wrap gap-2 mt-3">
-                              <span
-                                onClick={() => handleApplyCoupon(selectedCoupon)}
-                                className="
-        inline-flex items-center gap-1 px-3 py-1 rounded-full
-        text-xs font-semibold cursor-pointer
-        bg-red-50 text-red-600 border border-red-300
-        hover:bg-red-100 transition-all
-      "
-                              >
-                                {selectedCoupon.code} •{" "}
-                                {selectedCoupon.discount_type === "PERCENT"
-                                  ? `${selectedCoupon.discount_value}% OFF`
-                                  : `₹${selectedCoupon.discount_value} OFF`}
 
-                                <span className="text-red-500 font-bold text-sm leading-none">
-                                  ×
-                                </span>
-                              </span>
-                            </div>
-                          )} */}
                           <div className="flex items-center gap-3">
                             <span className="text-sm font-medium whitespace-nowrap">
                               Delivery Charges
@@ -2584,6 +2626,20 @@ ${actualDiscountAmount > 0
                                 });
                               }}
                             />
+                          </div>
+                          <div className="flex justify-between items-center text-sm text-gray-700">
+                            <span>Taxable Amount</span>
+                            <span>₹{taxableAmount.toFixed(2)}</span>
+                          </div>
+
+                          <div className="flex justify-between items-center text-sm text-gray-700">
+                            <span>CGST (2.5%)</span>
+                            <span>₹{cgstAmount.toFixed(2)}</span>
+                          </div>
+
+                          <div className="flex justify-between items-center text-sm text-gray-700">
+                            <span>SGST (2.5%)</span>
+                            <span>₹{sgstAmount.toFixed(2)}</span>
                           </div>
                           <div className="flex justify-between items-center text-base font-bold text-gray-900">
                             <span>Total</span>

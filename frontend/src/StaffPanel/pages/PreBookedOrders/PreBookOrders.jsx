@@ -516,7 +516,18 @@ const calculateBill = (advanceValue = watch("Advance_Payment")) => {
 
     return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}:00`;
   };
+const hasGST = (invoice) => {
+  const taxType = String(
+    invoice?.Tax_Type || "NONE"
+  ).trim().toUpperCase();
 
+  const taxAmount = Number(invoice?.Tax_Amount || 0);
+
+  return (
+    /^GST\s*\d+(?:\.\d+)?\s*%?$/.test(taxType) &&
+    taxAmount > 0
+  );
+};
 
 const printPreBookReceipt = (invoiceDetails, bookingTimeForReceipt) => {
   const subtotal = Number(invoiceDetails?.Sub_Total || 0);
@@ -540,10 +551,11 @@ const printPreBookReceipt = (invoiceDetails, bookingTimeForReceipt) => {
     ((subtotal * rate) / 100)
   ).toFixed(2)
 );
+const showGST = hasGST(invoiceDetails);
 
   let taxRows = "";
 
-  if (normalizedTaxType.startsWith("GST") && rate > 0) {
+  if (showGST && normalizedTaxType.startsWith("GST") && rate > 0) {
     const halfRate = rate / 2;
 
     const cgst = Number((taxAmount / 2).toFixed(2));
@@ -560,14 +572,15 @@ const printPreBookReceipt = (invoiceDetails, bookingTimeForReceipt) => {
         <span>₹${sgst.toFixed(2)}</span>
       </div>
     `;
-  } else if (normalizedTaxType.startsWith("IGST") && rate > 0) {
-    taxRows = `
-      <div class="summary-row">
-        <span>IGST (${rate}%)</span>
-        <span>₹${taxAmount.toFixed(2)}</span>
-      </div>
-    `;
-  }
+  } 
+  // else if (normalizedTaxType.startsWith("IGST") && rate > 0) {
+  //   taxRows = `
+  //     <div class="summary-row">
+  //       <span>IGST (${rate}%)</span>
+  //       <span>₹${taxAmount.toFixed(2)}</span>
+  //     </div>
+  //   `;
+  // }
 
   const grandTotal = Number(
     (subtotal + taxAmount).toFixed(2)
@@ -747,6 +760,11 @@ const printPreBookReceipt = (invoiceDetails, bookingTimeForReceipt) => {
       <div style="font-size:9px">
         FSSAI No: 12826019000014
       </div>
+      ${showGST ? `
+  <div style="font-size:9px">
+    GSTIN: 19XXXXXXXXXXXXX
+  </div>
+` : ""}
     </div>
 
     ${invoiceDetails?.Customer_Name ? `
@@ -801,6 +819,11 @@ const printPreBookReceipt = (invoiceDetails, bookingTimeForReceipt) => {
           <span>Subtotal</span>
           <span>₹${subtotal.toFixed(2)}</span>
         </div>
+
+        <div class="summary-row">
+  <span>Taxable Amount</span>
+  <span>₹${subtotal.toFixed(2)}</span>
+</div>
 
         ${taxRows}
 

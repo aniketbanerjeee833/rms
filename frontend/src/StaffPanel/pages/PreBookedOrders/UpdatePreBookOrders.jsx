@@ -617,49 +617,60 @@ const calculateBill = (advanceValue = watch("Advance_Payment")) => {
     return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}:00`;
   };
 
+const hasGST = (invoice) => {
+  const taxType = String(
+    invoice?.Tax_Type || "NONE"
+  ).trim().toUpperCase();
 
+  const taxAmount = Number(invoice?.Tax_Amount || 0);
+
+  return (
+    /^GST\s*\d+(?:\.\d+)?\s*%?$/.test(taxType) &&
+    taxAmount > 0
+  );
+};
   const printPreBookReceipt = (invoiceDetails, bookingTimeForReceipt) => {
-    const subtotal = Number(invoiceDetails?.Sub_Total || 0);
+   const subtotal = Number(invoiceDetails?.Sub_Total || 0);
 
-    const normalizedTaxType = String(activeTaxType || "None")
-      .trim()
-      .toUpperCase();
+const normalizedTaxType = String(
+  invoiceDetails?.Tax_Type || activeTaxType || "None"
+).trim().toUpperCase();
 
-    const rate =
-      TAX_RATES[normalizedTaxType] ??
-      TAX_RATES[activeTaxType] ??
-      0;
+const rate = TAX_RATES[normalizedTaxType] ?? 0;
 
-    const taxAmount = Number(((subtotal * rate) / 100).toFixed(2));
+const taxAmount = Number(
+  invoiceDetails?.Tax_Amount || 0
+);
 
-    let taxRows = "";
+const showGST = hasGST({
+  Tax_Type: normalizedTaxType,
+  Tax_Amount: taxAmount,
+});
 
-    if (normalizedTaxType.startsWith("GST") && rate > 0) {
-      const halfRate = rate / 2;
-      const cgst = Number((taxAmount / 2).toFixed(2));
-      const sgst = Number((taxAmount - cgst).toFixed(2));
+let taxRows = "";
 
-      taxRows = `
-      <div class="summary-row">
-        <span>CGST (${halfRate}%)</span>
-        <span>₹${cgst.toFixed(2)}</span>
-      </div>
+if (showGST && rate > 0) {
+  const halfRate = rate / 2;
 
-      <div class="summary-row">
-        <span>SGST (${halfRate}%)</span>
-        <span>₹${sgst.toFixed(2)}</span>
-      </div>
-    `;
-    } else if (normalizedTaxType.startsWith("IGST") && rate > 0) {
-      taxRows = `
-      <div class="summary-row">
-        <span>IGST (${rate}%)</span>
-        <span>₹${taxAmount.toFixed(2)}</span>
-      </div>
-    `;
-    }
+  const cgst = Number((taxAmount / 2).toFixed(2));
+  const sgst = Number((taxAmount - cgst).toFixed(2));
 
-    const grandTotal = Number((subtotal + taxAmount).toFixed(2));
+  taxRows = `
+    <div class="summary-row">
+      <span>CGST (${halfRate}%)</span>
+      <span>₹${cgst.toFixed(2)}</span>
+    </div>
+
+    <div class="summary-row">
+      <span>SGST (${halfRate}%)</span>
+      <span>₹${sgst.toFixed(2)}</span>
+    </div>
+  `;
+}
+
+const grandTotal = Number(
+  (subtotal + taxAmount).toFixed(2)
+);
     const advance = Number(invoiceDetails?.Advance_Payment || 0);
     const paymentLeft = Number((grandTotal - advance).toFixed(2));
 
@@ -826,6 +837,11 @@ const calculateBill = (advanceValue = watch("Advance_Payment")) => {
       <div style="font-size:9px">
         FSSAI No: 12826019000014
       </div>
+      ${showGST ? `
+  <div style="font-size:9px">
+    GSTIN: 19XXXXXXXXXXXXX
+  </div>
+` : ""}
     </div>
 
     ${invoiceDetails?.Customer_Name ? `
@@ -885,6 +901,10 @@ const calculateBill = (advanceValue = watch("Advance_Payment")) => {
           <span>Subtotal</span>
           <span>₹${subtotal.toFixed(2)}</span>
         </div>
+        <div class="summary-row">
+  <span>Taxable Amount</span>
+  <span>₹${subtotal.toFixed(2)}</span>
+</div>
 
         ${taxRows}
 
@@ -1012,7 +1032,7 @@ const calculateBill = (advanceValue = watch("Advance_Payment")) => {
       Item_Quantity: item.Item_Quantity,
       Amount: item.Amount,
     }));
-
+    const finalBill = calculateBill(data.Advance_Payment);
     /* ---------------- FINAL PAYLOAD ---------------- */
 
     const payload = {
@@ -1030,6 +1050,8 @@ const calculateBill = (advanceValue = watch("Advance_Payment")) => {
       Amount: data.Amount || "0.00",
       Advance_Payment: data.Advance_Payment || "0.00",
       Payment_Left: data.Payment_Left || "0.00",
+      Tax_Type: activeTaxType,
+    Tax_Amount: finalBill.taxAmount.toFixed(2),
 
       items: itemsSafe,
     };

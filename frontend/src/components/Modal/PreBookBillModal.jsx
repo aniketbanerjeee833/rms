@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import {
-  useConfirmPreOrderBillPaidAndInvoiceGeneratedMutation, useGenerateSmsForPreBookedMutation, useGenerateSmsMutation, useGetAllCustomersQuery, useNextInvoiceNumberQuery
+  useConfirmPreOrderBillPaidAndInvoiceGeneratedMutation, useGenerateSmsForPreBookedMutation, 
+  useGetAllCustomersQuery, useNextInvoiceNumberQuery
 } from "../../redux/api/Staff/orderApi";
 import { toast } from "react-toastify";
 
@@ -114,89 +115,120 @@ export default function PreBookBillModal({ onClose, orderDetails, Pre_Book_Order
   //   return (subtotal +  service - discount).toFixed(2);
   // };
 
+
   const roundMoney = (value) =>
     Number(Number(value || 0).toFixed(2));
 
-  const getTaxBreakdown = (subtotal, taxType) => {
-    const amount = Number(subtotal || 0);
+  const getTaxBreakdown = (taxableAmount, taxType) => {
+    const amount = Number(taxableAmount || 0);
     const type = String(taxType || "NONE").trim().toUpperCase();
 
     if (type === "NONE" || amount <= 0) return [];
 
-    const match = type.match(/^GST\s*(\d+(?:\.\d+)?)\s*%?$/);
+    const gstMatch = type.match(/^GST\s*(\d+(?:\.\d+)?)\s*%?$/);
+    const igstMatch = type.match(/^IGST\s*(\d+(?:\.\d+)?)\s*%?$/);
 
-    if (!match) return [];
+    if (gstMatch) {
+      const taxRate = Number(gstMatch[1]);
+      const halfRate = taxRate / 2;
 
-    const taxRate = Number(match[1]);
-    const halfRate = taxRate / 2;
+      const totalTax = roundMoney((amount * taxRate) / 100);
+      const cgst = roundMoney(totalTax / 2);
+      const sgst = roundMoney(totalTax - cgst);
 
-    // Calculate and round total GST first
-    const taxAmount = roundMoney((amount * taxRate) / 100);
+      return [
+        { label: `CGST (${halfRate}%)`, amount: cgst },
+        { label: `SGST (${halfRate}%)`, amount: sgst },
+      ];
+    }
 
-    // Split the rounded GST
-    const cgst = roundMoney(taxAmount / 2);
-    const sgst = roundMoney(taxAmount - cgst);
+    if (igstMatch) {
+      const taxRate = Number(igstMatch[1]);
+      const totalTax = roundMoney((amount * taxRate) / 100);
 
-    return [
-      { label: `CGST (${halfRate}%)`, amount: cgst },
-      { label: `SGST (${halfRate}%)`, amount: sgst },
-    ];
+      return [
+        { label: `IGST (${taxRate}%)`, amount: totalTax },
+      ];
+    }
+
+    return [];
   };
 
-  const getInvoiceCalculation = () => {
-    const subtotal = Number(invoiceDetails?.Sub_Total || 0);
+  const calculatePreBookTotals = ({
+    subTotal,
+    discountType,
+    discountValue,
+    serviceCharge,
+    serviceChargeType,
+    taxType,
+  }) => {
+    // 1. Manual discount BEFORE GST
+    let manualDiscount =
+      discountType === "percentage"
+        ? (subTotal * discountValue) / 100
+        : discountValue;
 
-    // 1. GST
+    manualDiscount = roundMoney(
+      Math.min(subTotal, Math.max(0, manualDiscount))
+    );
+
+    // 2. Amount after discount
+    const amountAfterDiscount = roundMoney(
+      subTotal - manualDiscount
+    );
+
+    // 3. Service charge after discount
+    // const serviceAmount = roundMoney(
+    //   serviceChargeType === "percentage"
+    //     ? (amountAfterDiscount * serviceCharge) / 100
+    //     : serviceCharge
+    // );
+    const serviceAmount = Number(invoiceDetails.Service_Charge) || 0;
+
+    // 4. Taxable amount
+    const taxableAmount = roundMoney(
+      amountAfterDiscount + serviceAmount
+    );
+
+    // 5. GST on taxable amount
     const taxBreakdown = getTaxBreakdown(
-      subtotal,
-      invoiceDetails?.Tax_Type
+      taxableAmount,
+      taxType
     );
 
     const taxAmount = roundMoney(
       taxBreakdown.reduce((sum, tax) => sum + tax.amount, 0)
     );
 
-    const amountAfterTax = roundMoney(subtotal + taxAmount);
-
-    // 2. Discount after GST
-    const discountValue = Number(invoiceDetails?.Discount || 0);
-
-    const discountAmount = roundMoney(
-      invoiceDetails?.Discount_Type === "percentage"
-        ? (amountAfterTax * discountValue) / 100
-        : discountValue
-    );
-
-    const actualDiscount = roundMoney(
-      Math.min(amountAfterTax, Math.max(0, discountAmount))
-    );
-
-    const amountAfterDiscount = roundMoney(
-      amountAfterTax - actualDiscount
-    );
-
-    // 3. Service charge
-    const serviceCharge = roundMoney(
-      Number(invoiceDetails?.Service_Charge || 0)
-    );
-
-    // 4. Final amount
+    // 6. Final amount
     const finalAmount = roundMoney(
-      amountAfterDiscount + serviceCharge
+      taxableAmount + taxAmount
     );
 
     return {
-      subtotal,
-      taxBreakdown,
-      taxAmount,
-      amountAfterTax,
-      actualDiscount,
+      subTotal,
+      manualDiscount,
       amountAfterDiscount,
-      serviceCharge,
+      serviceAmount,
+      taxableAmount,
+      taxAmount,
+      taxBreakdown,
       finalAmount,
     };
   };
-  const currentCalculation = getInvoiceCalculation();
+
+  const getPreBookTotals = () =>
+    calculatePreBookTotals({
+      subTotal: Number(invoiceDetails?.Sub_Total || 0),
+      discountType: invoiceDetails?.Discount_Type || "percentage",
+      discountValue: Number(invoiceDetails?.Discount || 0),
+      serviceCharge: Number(invoiceDetails?.Service_Charge || 0),
+      serviceChargeType:
+        invoiceDetails?.Service_Charge_Type || "amount",
+      taxType: invoiceDetails?.Tax_Type,
+    });
+
+  const currentCalculation = getPreBookTotals();
 
   const currentAdvance = Number(
     invoiceDetails?.Advance_Payment || 0
@@ -205,9 +237,88 @@ export default function PreBookBillModal({ onClose, orderDetails, Pre_Book_Order
   const currentPaymentLeft = roundMoney(
     currentCalculation.finalAmount - currentAdvance
   );
-  const calculateGrandTotal = () => {
-    return getInvoiceCalculation().finalAmount.toFixed(2);
-  };
+
+  // const calculateGrandTotal = () =>
+  //   getPreBookTotals().finalAmount.toFixed(2);
+
+
+  // const hasGST = (invoice) => {
+  //   const taxBreakdown = getTaxBreakdown(
+  //     invoice?.Sub_Total,
+  //     invoice?.Tax_Type
+  //   );
+
+  //   return (
+  //     Number(invoice?.Sub_Total || 0) > 0 &&
+  //     taxBreakdown.some((tax) => Number(tax.amount) > 0)
+  //   );
+  // };
+
+  // const getInvoiceCalculation = () => {
+  //   const subtotal = Number(invoiceDetails?.Sub_Total || 0);
+
+  //   // 1. GST
+  //   const taxBreakdown = getTaxBreakdown(
+  //     subtotal,
+  //     invoiceDetails?.Tax_Type
+  //   );
+
+  //   const taxAmount = roundMoney(
+  //     taxBreakdown.reduce((sum, tax) => sum + tax.amount, 0)
+  //   );
+
+  //   const amountAfterTax = roundMoney(subtotal + taxAmount);
+
+  //   // 2. Discount after GST
+  //   const discountValue = Number(invoiceDetails?.Discount || 0);
+
+  //   const discountAmount = roundMoney(
+  //     invoiceDetails?.Discount_Type === "percentage"
+  //       ? (amountAfterTax * discountValue) / 100
+  //       : discountValue
+  //   );
+
+  //   const actualDiscount = roundMoney(
+  //     Math.min(amountAfterTax, Math.max(0, discountAmount))
+  //   );
+
+  //   const amountAfterDiscount = roundMoney(
+  //     amountAfterTax - actualDiscount
+  //   );
+
+  //   // 3. Service charge
+  //   const serviceCharge = roundMoney(
+  //     Number(invoiceDetails?.Service_Charge || 0)
+  //   );
+
+  //   // 4. Final amount
+  //   const finalAmount = roundMoney(
+  //     amountAfterDiscount + serviceCharge
+  //   );
+
+  //   return {
+  //     subtotal,
+  //     taxBreakdown,
+  //     taxAmount,
+  //     amountAfterTax,
+  //     actualDiscount,
+  //     amountAfterDiscount,
+  //     serviceCharge,
+  //     finalAmount,
+  //   };
+  // };
+  // const currentCalculation = getInvoiceCalculation();
+
+  // const currentAdvance = Number(
+  //   invoiceDetails?.Advance_Payment || 0
+  // );
+
+  // const currentPaymentLeft = roundMoney(
+  //   currentCalculation.finalAmount - currentAdvance
+  // );
+  // const calculateGrandTotal = () => {
+  //   return getInvoiceCalculation().finalAmount.toFixed(2);
+  // };
 
   // useEffect(() => {
   //   setInvoiceDetails(prev => ({
@@ -307,24 +418,24 @@ export default function PreBookBillModal({ onClose, orderDetails, Pre_Book_Order
   const handleConfirmBillAndGenerateInvoice = async () => {
     try {
 
-      const calculation = getInvoiceCalculation();
+      const calculation = getPreBookTotals();
 
-      const advance = Number(invoiceDetails?.Advance_Payment || 0);
+const payload = {
+  Customer_Name: watchedCustomerName || null,
+  Customer_Phone: watchedCustomerPhone || null,
 
-      const paymentLeft = roundMoney(
-        calculation.finalAmount - advance
-      );
+  Discount: invoiceDetails?.Discount || 0,
+  Discount_Type: invoiceDetails?.Discount_Type ?? "percentage",
 
-      const payload = {
-        Customer_Name: watchedCustomerName || null,
-        Customer_Phone: watchedCustomerPhone || null,
-        Discount: invoiceDetails?.Discount || 0,
-        Discount_Type: invoiceDetails?.Discount_Type ?? "amount",
-        Service_Charge: invoiceDetails?.Service_Charge || 0,
-        Payment_Type: invoiceDetails?.Payment_Type,
-        Final_Amount: calculation.finalAmount.toFixed(2),
-        Payment_Left: paymentLeft.toFixed(2),
-      };
+  Service_Charge: invoiceDetails?.Service_Charge || 0,
+  Service_Charge_Type:
+    invoiceDetails?.Service_Charge_Type ?? "amount",
+
+  Payment_Type: invoiceDetails?.Payment_Type,
+
+  Final_Amount: calculation.finalAmount.toFixed(2),
+  Payment_Left: currentPaymentLeft.toFixed(2),
+};
 
       console.log(payload, "payload");
 
@@ -338,7 +449,7 @@ export default function PreBookBillModal({ onClose, orderDetails, Pre_Book_Order
 
       // 🔥 BACKEND RETURNS Pre_Book_Invoice_Id (NOT Invoice_Id)
       // CORRECT
-     const preBookInvoiceId = response?.invoice?.Pre_Book_Invoice_Id;
+      const preBookInvoiceId = response?.invoice?.Pre_Book_Invoice_Id;
 
 
 
@@ -362,24 +473,40 @@ export default function PreBookBillModal({ onClose, orderDetails, Pre_Book_Order
   const handleShareSMS = async () => {
     try {
 
-      const calculation = getInvoiceCalculation();
+      // const calculation = getInvoiceCalculation();
 
-      const advance = Number(invoiceDetails?.Advance_Payment || 0);
+      // const advance = Number(invoiceDetails?.Advance_Payment || 0);
 
-      const paymentLeft = roundMoney(
-        calculation.finalAmount - advance
-      );
+      // const paymentLeft = roundMoney(
+      //   calculation.finalAmount - advance
+      // );
 
-      const payload = {
-        Customer_Name: watchedCustomerName,
-        Customer_Phone: watchedCustomerPhone,
-        Discount_Type: invoiceDetails?.Discount_Type,
-        Discount: invoiceDetails?.Discount,
-        Service_Charge: invoiceDetails?.Service_Charge,
-        Payment_Type: invoiceDetails?.Payment_Type,
-        Final_Amount: calculation.finalAmount.toFixed(2),
-        Payment_Left: paymentLeft.toFixed(2),
-      };
+      // const payload = {
+      //   Customer_Name: watchedCustomerName,
+      //   Customer_Phone: watchedCustomerPhone,
+      //   Discount_Type: invoiceDetails?.Discount_Type,
+      //   Discount: invoiceDetails?.Discount,
+      //   Service_Charge: invoiceDetails?.Service_Charge,
+      //   Payment_Type: invoiceDetails?.Payment_Type,
+      //   Final_Amount: calculation.finalAmount.toFixed(2),
+      //   Payment_Left: paymentLeft.toFixed(2),
+      // };
+      const calculation = getPreBookTotals();
+
+const payload = {
+  Customer_Name: watchedCustomerName,
+  Customer_Phone: watchedCustomerPhone,
+
+  Discount_Type: invoiceDetails?.Discount_Type,
+  Discount: invoiceDetails?.Discount,
+
+  Service_Charge: invoiceDetails?.Service_Charge,
+  Service_Charge_Type: invoiceDetails?.Service_Charge_Type,
+
+  Payment_Type: invoiceDetails?.Payment_Type,
+  Final_Amount: calculation.finalAmount.toFixed(2),
+  Payment_Left: currentPaymentLeft.toFixed(2),
+};
 
       console.log(payload, "payload");
 
@@ -420,10 +547,13 @@ export default function PreBookBillModal({ onClose, orderDetails, Pre_Book_Order
       });
 
     // Calculate everything from the latest invoice details.
-    const calculation = getInvoiceCalculation();
+    const calculation = getPreBookTotals();
 
-    const subtotal = calculation.subtotal;
-    const taxBreakdown = calculation.taxBreakdown;
+    //const subtotal = calculation.subTotal;
+    const showGST = calculation.taxBreakdown.some(
+      (tax) => tax.amount > 0
+    );
+    //const taxBreakdown = calculation.taxBreakdown;
     const total = calculation.finalAmount;
 
     const advance = Number(invoiceDetails?.Advance_Payment || 0);
@@ -621,6 +751,11 @@ export default function PreBookBillModal({ onClose, orderDetails, Pre_Book_Order
       <div style="font-size:9px">
         FSSAI No: 12826019000014
       </div>
+      ${showGST ? `
+  <div style="font-size:9px">
+    GSTIN: 19XXXXXXXXXXXXX
+  </div>
+` : ""}
     </div>
 
     <!-- CUSTOMER DETAILS -->
@@ -689,40 +824,36 @@ export default function PreBookBillModal({ onClose, orderDetails, Pre_Book_Order
     <div class="summary">
 
       <!-- SUBTOTAL -->
-      <div class="summary-row">
-        <span>Subtotal</span>
-        <span>₹${subtotal.toFixed(2)}</span>
-      </div>
+     <div class="summary-row">
+  <span>Subtotal</span>
+  <span>₹${calculation.subTotal.toFixed(2)}</span>
+</div>
 
-      <!-- GST BREAKDOWN -->
-      ${taxBreakdown.map((tax) => `
-        <div class="summary-row">
-          <span>${tax.label}</span>
-          <span>₹${tax.amount.toFixed(2)}</span>
-        </div>
-      `).join("")}
+${calculation.manualDiscount > 0 ? `
+  <div class="summary-row">
+    <span>Discount</span>
+    <span>-₹${calculation.manualDiscount.toFixed(2)}</span>
+  </div>
+` : ""}
 
-      <!-- DISCOUNT -->
-      ${calculation.actualDiscount > 0 ? `
-        <div class="summary-row">
-          <span>
-            Discount
-            ${invoiceDetails?.Discount_Type === "percentage"
-          ? `(${invoiceDetails.Discount}%)`
-          : ""
-        }
-          </span>
-          <span>₹${calculation.actualDiscount.toFixed(2)}</span>
-        </div>
-      ` : ""}
+${calculation.serviceAmount > 0 ? `
+  <div class="summary-row">
+    <span>Service Charge</span>
+    <span>₹${calculation.serviceAmount.toFixed(2)}</span>
+  </div>
+` : ""}
 
-      <!-- SERVICE CHARGE -->
-      ${calculation.serviceCharge > 0 ? `
-        <div class="summary-row">
-          <span>Service Charge</span>
-          <span>₹${calculation.serviceCharge.toFixed(2)}</span>
-        </div>
-      ` : ""}
+<div class="summary-row">
+  <span>Taxable Amount</span>
+  <span>₹${calculation.taxableAmount.toFixed(2)}</span>
+</div>
+
+${calculation.taxBreakdown.map((tax) => `
+  <div class="summary-row">
+    <span>${tax.label}</span>
+    <span>₹${tax.amount.toFixed(2)}</span>
+  </div>
+`).join("")}
 
       <!-- TOTAL -->
       <div class="summary-row total">
@@ -1301,112 +1432,111 @@ export default function PreBookBillModal({ onClose, orderDetails, Pre_Book_Order
                     lineHeight: "1.2",    // 🔥 tighter rows
                   }}
                 >
+
                   <tbody>
-                    {/* SUBTOTAL */}
-                    <tr>
-                      <td style={{ padding: "2px 4px" }}>Subtotal</td>
-                      <td style={{ padding: "2px 4px", textAlign: "right" }}>
-                        ₹{Number(invoiceDetails.Sub_Total || 0).toFixed(2)}
-                      </td>
-                    </tr>
+                    {(() => {
+                      const bill = getPreBookTotals();
 
-                    {/* GST BREAKDOWN */}
-                    {getInvoiceCalculation().taxBreakdown.map((tax) => (
-                      <tr key={tax.label}>
-                        <td style={{ padding: "2px 4px" }}>
-                          {tax.label}
-                        </td>
-                        <td style={{ padding: "2px 4px", textAlign: "right" }}>
-                          ₹{tax.amount.toFixed(2)}
-                        </td>
-                      </tr>
-                    ))}
+                      return (
+                        <>
+                          {/* SUBTOTAL */}
+                          <tr style={{ borderTop: "1px solid #000" }}>
+                            <td style={{ padding: "2px 4px" }}>
+                              <strong>Subtotal</strong>
+                            </td>
+                            <td style={{ padding: "2px 4px", textAlign: "right" }}>
+                              <strong>₹{bill.subTotal.toFixed(2)}</strong>
+                            </td>
+                          </tr>
 
-                    {/* DISCOUNT */}
-                    {getInvoiceCalculation().actualDiscount > 0 && (
-                      <tr>
-                        <td style={{ padding: "2px 4px" }}>
-                          Discount
-                          {invoiceDetails.Discount_Type === "percentage"
-                            ? ` (${invoiceDetails.Discount}%)`
-                            : ""}
-                        </td>
+                          {/* DISCOUNT */}
+                          {bill.manualDiscount > 0 && (
+                            <tr>
+                              <td style={{ padding: "2px 4px" }}>
+                                Discount
+                                {invoiceDetails.Discount_Type === "percentage"
+                                  ? ` (${invoiceDetails.Discount}%)`
+                                  : ""}
+                              </td>
+                              <td style={{ padding: "2px 4px", textAlign: "right" }}>
+                                -₹{bill.manualDiscount.toFixed(2)}
+                              </td>
+                            </tr>
+                          )}
 
-                        <td style={{ padding: "2px 4px", textAlign: "right" }}>
-                          ₹{getInvoiceCalculation().actualDiscount.toFixed(2)}
-                        </td>
-                      </tr>
-                    )}
+                          {/* SERVICE CHARGE */}
+                          {bill.serviceAmount > 0 && (
+                            <tr>
+                              <td style={{ padding: "2px 4px" }}>
+                                Service Charge
+                                {invoiceDetails.Service_Charge_Type === "percentage"
+                                  ? ` (${invoiceDetails.Service_Charge}%)`
+                                  : ""}
+                              </td>
+                              <td style={{ padding: "2px 4px", textAlign: "right" }}>
+                                ₹{bill.serviceAmount.toFixed(2)}
+                              </td>
+                            </tr>
+                          )}
 
-                    {/* SERVICE CHARGE */}
-                    {getInvoiceCalculation().serviceCharge > 0 && (
-                      <tr>
-                        <td style={{ padding: "2px 4px" }}>
-                          Service Charge
-                        </td>
+                          {/* TAXABLE AMOUNT */}
+                          <tr>
+                            <td style={{ padding: "2px 4px" }}>
+                              <strong>Taxable Amount</strong>
+                            </td>
+                            <td style={{ padding: "2px 4px", textAlign: "right" }}>
+                              <strong>₹{bill.taxableAmount.toFixed(2)}</strong>
+                            </td>
+                          </tr>
 
-                        <td style={{ padding: "2px 4px", textAlign: "right" }}>
-                          ₹{getInvoiceCalculation().serviceCharge.toFixed(2)}
-                        </td>
-                      </tr>
-                    )}
+                          {/* GST BREAKDOWN */}
+                          {bill.taxBreakdown.map((tax, index) => (
+                            <tr key={index}>
+                              <td style={{ padding: "2px 4px" }}>
+                                {tax.label}
+                              </td>
+                              <td style={{ padding: "2px 4px", textAlign: "right" }}>
+                                ₹{tax.amount.toFixed(2)}
+                              </td>
+                            </tr>
+                          ))}
 
-                    {/* TOTAL */}
-                    <tr style={{ borderTop: "1px solid #000" }}>
-                      <td
-                        style={{
-                          padding: "4px",
-                          fontWeight: "bold",
-                          fontSize: "13px",
-                        }}
-                      >
-                        TOTAL
-                      </td>
+                          {/* TOTAL */}
+                          <tr style={{ borderTop: "1px solid #000" }}>
+                            <td style={{ padding: "4px", fontWeight: "bold", fontSize: "13px" }}>
+                              TOTAL
+                            </td>
+                            <td style={{ padding: "4px", fontWeight: "bold", fontSize: "13px", textAlign: "right" }}>
+                              ₹{bill.finalAmount.toFixed(2)}
+                            </td>
+                          </tr>
 
-                      <td
-                        style={{
-                          padding: "4px",
-                          fontWeight: "bold",
-                          fontSize: "13px",
-                          textAlign: "right",
-                        }}
-                      >
-                        ₹{calculateGrandTotal()}
-                      </td>
-                    </tr>
+                          {/* ADVANCE */}
+                          {currentAdvance > 0 && (
+                            <tr>
+                              <td style={{ padding: "2px 4px" }}>Advance</td>
+                              <td style={{ padding: "2px 4px", textAlign: "right" }}>
+                                ₹{currentAdvance.toFixed(2)}
+                              </td>
+                            </tr>
+                          )}
 
-                    {/* ADVANCE */}
-                    {Number(invoiceDetails?.Advance_Payment) > 0 && (
-                      <tr>
-                        <td style={{ padding: "2px 4px" }}>Advance</td>
-                        <td style={{ padding: "2px 4px", textAlign: "right" }}>
-                          ₹{Number(invoiceDetails.Advance_Payment).toFixed(2)}
-                        </td>
-                      </tr>
-                    )}
-
-                    {/* PAYMENT LEFT / EXTRA PAID */}
-                    {/* {Number(invoiceDetails?.Payment_Left) !== 0 */}
-                    {currentPaymentLeft !== 0 &&
-
-                      (
-                        <tr>
-                          <td style={{ padding: "2px 4px" }}>
-                            {currentPaymentLeft < 0
-                              ? "Extra Paid"
-                              : "Payment Left"}
-                            {/* {Number(invoiceDetails.Payment_Left) < 0
-                            ? "Extra Paid"
-                            : "Payment Left"} */}
-                          </td>
-
-                          <td style={{ padding: "2px 4px", textAlign: "right" }}>
-                            ₹{Math.abs(currentPaymentLeft).toFixed(2)}
-                            {/* ₹{Math.abs(Number(invoiceDetails.Payment_Left)).toFixed(2)} */}
-                          </td>
-                        </tr>
-                      )}
+                          {/* PAYMENT LEFT */}
+                          {currentPaymentLeft !== 0 && (
+                            <tr>
+                              <td style={{ padding: "2px 4px" }}>
+                                {currentPaymentLeft < 0 ? "Extra Paid" : "Payment Left"}
+                              </td>
+                              <td style={{ padding: "2px 4px", textAlign: "right" }}>
+                                ₹{Math.abs(currentPaymentLeft).toFixed(2)}
+                              </td>
+                            </tr>
+                          )}
+                        </>
+                      );
+                    })()}
                   </tbody>
+
                 </table>
 
 

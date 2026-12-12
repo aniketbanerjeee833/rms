@@ -354,6 +354,7 @@ async function generateNextInvoiceId(connection, prefix, column, table) {
 //     if (connection) connection.release();
 //   }
 // };
+
 const generateSms = async (req, res, next) => {
   let connection;
 
@@ -442,7 +443,7 @@ const generateSms = async (req, res, next) => {
     const KOT_Id = kotRow?.KOT_Id || null;
 
     /* =========================================
-       GST CALCULATION
+       GET ACTIVE TAX TYPE
     ========================================= */
 
     const [activeTaxRows] = await connection.execute(
@@ -458,31 +459,12 @@ const generateSms = async (req, res, next) => {
 
     const taxMatch = String(invoiceTaxType || "")
       .trim()
-      .toUpperCase()
-      .match(/^GST\s*(\d+(?:\.\d+)?)\s*%?$/);
+      .match(/^GST\s*(\d+(?:\.\d+)?)\s*%?$/i);
 
     const taxRate = taxMatch ? Number(taxMatch[1]) : 0;
 
-    // Calculate GST on full subtotal
-    const taxAmount = Number(
-      ((subTotal * taxRate) / 100).toFixed(2)
-    );
-
-    // Split rounded GST
-    const cgstAmount = Number(
-      (taxAmount / 2).toFixed(2)
-    );
-
-    const sgstAmount = Number(
-      (taxAmount - cgstAmount).toFixed(2)
-    );
-
-    const amountAfterGST = Number(
-      (subTotal + taxAmount).toFixed(2)
-    );
-
     /* =========================================
-       MANUAL DISCOUNT
+       MANUAL DISCOUNT (BEFORE GST)
     ========================================= */
 
     const discountValue = Number(Discount || 0);
@@ -513,18 +495,18 @@ const generateSms = async (req, res, next) => {
 
     const actualDiscountAmount = Number(
       Math.min(
-        amountAfterGST,
+        subTotal,
         Math.max(
           0,
           Discount_Type === "percentage"
-            ? (amountAfterGST * discountValue) / 100
+            ? (subTotal * discountValue) / 100
             : discountValue
         )
       ).toFixed(2)
     );
 
     const amountAfterManualDiscount = Number(
-      (amountAfterGST - actualDiscountAmount).toFixed(2)
+      (subTotal - actualDiscountAmount).toFixed(2)
     );
 
     /* =========================================
@@ -631,7 +613,7 @@ const generateSms = async (req, res, next) => {
     }
 
     /* =========================================
-       COUPON DISCOUNT
+       COUPON DISCOUNT (BEFORE GST)
     ========================================= */
 
     let actualCouponDiscountAmount = 0;
@@ -694,7 +676,7 @@ const generateSms = async (req, res, next) => {
     );
 
     /* =========================================
-       SERVICE CHARGE
+       SERVICE CHARGE (BEFORE GST)
     ========================================= */
 
     const serviceChargeValue = Number(
@@ -747,14 +729,36 @@ const generateSms = async (req, res, next) => {
     );
 
     /* =========================================
-       FINAL AMOUNT
+       TAXABLE AMOUNT INCLUDING SERVICE CHARGE
+    ========================================= */
+
+    const taxableAmount = Number(
+      (amountAfterCoupon + actualServiceCharge).toFixed(2)
+    );
+
+    /* =========================================
+       GST ON TAXABLE AMOUNT
+    ========================================= */
+
+    const taxAmount = Number(
+      ((taxableAmount * taxRate) / 100).toFixed(2)
+    );
+
+    // Split rounded GST into CGST and SGST.
+    const cgstAmount = Number(
+      (taxAmount / 2).toFixed(2)
+    );
+
+    const sgstAmount = Number(
+      (taxAmount - cgstAmount).toFixed(2)
+    );
+
+    /* =========================================
+       FINAL AMOUNT INCLUDING GST
     ========================================= */
 
     const calculatedFinalAmount = Number(
-      (
-        amountAfterCoupon +
-        actualServiceCharge
-      ).toFixed(2)
+      (taxableAmount + taxAmount).toFixed(2)
     );
 
     /* ---------------- CUSTOMER ---------------- */
@@ -1055,7 +1059,10 @@ const generateSms = async (req, res, next) => {
         Sub_Total: subTotal,
 
         Tax_Type: invoiceTaxType,
+        Taxable_Amount: taxableAmount,
         Tax_Amount: taxAmount,
+        CGST_Amount: cgstAmount,
+        SGST_Amount: sgstAmount,
 
         Discount_Type: Discount_Type ?? "percentage",
         Discount: discountValue,
@@ -2167,77 +2174,95 @@ const generateSmsForTakeaway = async (req, res, next) => {
     // GST ON FULL SUBTOTAL
     // --------------------------------------------
 
-    const taxAmount = Number(
-      ((subTotal * taxRate) / 100).toFixed(2)
-    );
+    // const taxAmount = Number(
+    //   ((subTotal * taxRate) / 100).toFixed(2)
+    // );
 
-    const amountAfterGST = Number(
-      (subTotal + taxAmount).toFixed(2)
-    );
+    // const amountAfterGST = Number(
+    //   (subTotal + taxAmount).toFixed(2)
+    // );
 
     // --------------------------------------------
     // MANUAL DISCOUNT
     // --------------------------------------------
 
-    const actualDiscountAmount = Number(
-      Math.min(
-        amountAfterGST,
-        Math.max(
-          0,
-          Discount_Type === "percentage"
-            ? (amountAfterGST * discountValue) / 100
-            : discountValue
-        )
-      ).toFixed(2)
-    );
+    
+// --------------------------------------------
+// MANUAL DISCOUNT (BEFORE GST)
+// --------------------------------------------
 
-    const amountAfterManualDiscount = Number(
-      (amountAfterGST - actualDiscountAmount).toFixed(2)
-    );
+const actualDiscountAmount = Number(
+  Math.min(
+    subTotal,
+    Math.max(
+      0,
+      Discount_Type === "percentage"
+        ? (subTotal * discountValue) / 100
+        : discountValue
+    )
+  ).toFixed(2)
+);
 
-    // --------------------------------------------
-    // COUPON DISCOUNT
-    // --------------------------------------------
+const amountAfterManualDiscount = Number(
+  (subTotal - actualDiscountAmount).toFixed(2)
+);
 
-    let actualCouponDiscountAmount = 0;
+// --------------------------------------------
+// COUPON DISCOUNT (BEFORE GST)
+// --------------------------------------------
 
-    if (Coupon_Id || Coupon_Code) {
+let actualCouponDiscountAmount = 0;
 
-      if (normalizedCouponDiscountType === "PERCENT") {
-        actualCouponDiscountAmount =
-          (amountAfterManualDiscount * couponDiscountValue) / 100;
+if (Coupon_Id || Coupon_Code) {
+  if (normalizedCouponDiscountType === "PERCENT") {
+    actualCouponDiscountAmount =
+      (amountAfterManualDiscount * couponDiscountValue) / 100;
+  } else if (normalizedCouponDiscountType === "FLAT") {
+    actualCouponDiscountAmount = couponDiscountValue;
+  } else {
+    await connection.rollback();
 
-      } else if (normalizedCouponDiscountType === "FLAT") {
-        actualCouponDiscountAmount = couponDiscountValue;
+    return res.status(400).json({
+      success: false,
+      message: "Invalid coupon type. Use FLAT or PERCENT."
+    });
+  }
+}
 
-      } else {
-        await connection.rollback();
+actualCouponDiscountAmount = Number(
+  Math.min(
+    amountAfterManualDiscount,
+    Math.max(0, actualCouponDiscountAmount)
+  ).toFixed(2)
+);
 
-        return res.status(400).json({
-          success: false,
-          message: "Invalid coupon type. Use FLAT or PERCENT."
-        });
-      }
-    }
+// --------------------------------------------
+// TAXABLE AMOUNT INCLUDING DELIVERY CHARGES
+// --------------------------------------------
 
-    actualCouponDiscountAmount = Number(
-      Math.min(
-        amountAfterManualDiscount,
-        Math.max(0, actualCouponDiscountAmount)
-      ).toFixed(2)
-    );
+const taxableAmount = Number(
+  (
+    amountAfterManualDiscount -
+    actualCouponDiscountAmount +
+    deliveryCharges
+  ).toFixed(2)
+);
 
-    // --------------------------------------------
-    // FINAL AMOUNT
-    // --------------------------------------------
+// --------------------------------------------
+// GST ON TAXABLE AMOUNT
+// --------------------------------------------
 
-    const calculatedFinalAmount = Number(
-      (
-        amountAfterManualDiscount -
-        actualCouponDiscountAmount +
-        deliveryCharges
-      ).toFixed(2)
-    );
+const taxAmount = Number(
+  ((taxableAmount * taxRate) / 100).toFixed(2)
+);
+
+// --------------------------------------------
+// FINAL AMOUNT
+// --------------------------------------------
+
+const calculatedFinalAmount = Number(
+  (taxableAmount + taxAmount).toFixed(2)
+);
 
     // --------------------------------------------
     // CUSTOMER (AUTO CREATE)
@@ -2951,100 +2976,106 @@ const generateSmsForPreBooked = async (req, res, next) => {
 
     /* ================= 2. GST CALCULATION ================= */
 
-    const invoiceTaxType = String(
-      preBookOrder.Tax_Type || "NONE"
-    ).trim().toUpperCase();
+    
+/* ================= 2. MANUAL DISCOUNT BEFORE GST ================= */
 
-    // Use the GST amount already stored on the pre-book order.
-    const taxAmount = roundMoney(
-      preBookOrder.Tax_Amount || 0
-    );
+const actualDiscountAmount = roundMoney(
+  Math.min(
+    subTotal,
+    Math.max(
+      0,
+      discountType === "percentage"
+        ? (subTotal * discountInput) / 100
+        : discountInput
+    )
+  )
+);
 
-    let cgstAmount = 0;
-    let sgstAmount = 0;
-    let igstAmount = 0;
+const amountAfterManualDiscount = roundMoney(
+  subTotal - actualDiscountAmount
+);
 
-    if (invoiceTaxType.startsWith("GST")) {
-      cgstAmount = roundMoney(taxAmount / 2);
-      sgstAmount = roundMoney(taxAmount - cgstAmount);
-    } else if (invoiceTaxType.startsWith("IGST")) {
-      igstAmount = taxAmount;
-    }
+/* ================= 3. SERVICE CHARGE BEFORE GST ================= */
 
-    const amountAfterGST = roundMoney(
-      subTotal + taxAmount
-    );
+let actualServiceCharge = 0;
 
-    /* ================= 3. MANUAL DISCOUNT ================= */
+if (
+  serviceChargeType === "PERCENTAGE" ||
+  serviceChargeType === "PERCENT"
+) {
+  if (serviceChargeInput > 100) {
+    await connection.rollback();
+    transactionStarted = false;
 
-    let actualDiscountAmount = 0;
+    return res.status(400).json({
+      success: false,
+      message: "Service charge percentage cannot exceed 100",
+    });
+  }
 
-    if (discountType === "percentage") {
-      // Percentage discount AFTER GST
-      actualDiscountAmount = roundMoney(
-        Math.min(
-          amountAfterGST,
-          (amountAfterGST * discountInput) / 100
-        )
-      );
-    } else {
-      // Flat discount
-      actualDiscountAmount = roundMoney(
-        Math.min(amountAfterGST, discountInput)
-      );
-    }
+  actualServiceCharge = roundMoney(
+    (amountAfterManualDiscount * serviceChargeInput) / 100
+  );
+} else {
+  actualServiceCharge = roundMoney(serviceChargeInput);
+}
 
-    const amountAfterManualDiscount = roundMoney(
-      amountAfterGST - actualDiscountAmount
-    );
+/* ================= 4. TAXABLE AMOUNT ================= */
 
-    /* ================= 4. SERVICE CHARGE ================= */
+const taxableAmount = roundMoney(
+  amountAfterManualDiscount + actualServiceCharge
+);
 
-    let actualServiceCharge = 0;
+/* ================= 5. GST ON TAXABLE AMOUNT ================= */
 
-    if (
-      serviceChargeType === "PERCENTAGE" ||
-      serviceChargeType === "PERCENT"
-    ) {
-      if (serviceChargeInput > 100) {
-        await connection.rollback();
-        transactionStarted = false;
+const taxMatch = invoiceTaxType.match(
+  /^GST\s*(\d+(?:\.\d+)?)\s*%?$/i
+);
 
-        return res.status(400).json({
-          success: false,
-          message: "Service charge percentage cannot exceed 100",
-        });
-      }
+const igstMatch = invoiceTaxType.match(
+  /^IGST\s*(\d+(?:\.\d+)?)\s*%?$/i
+);
 
-      // Percentage service charge AFTER manual discount
-      actualServiceCharge = roundMoney(
-        (amountAfterManualDiscount * serviceChargeInput) / 100
-      );
-    } else {
-      // Flat service charge
-      actualServiceCharge = roundMoney(
-        serviceChargeInput
-      );
-    }
+const taxRate = taxMatch
+  ? Number(taxMatch[1])
+  : igstMatch
+    ? Number(igstMatch[1])
+    : 0;
 
-    /* ================= 5. FINAL AMOUNT ================= */
+const taxAmount = roundMoney(
+  (taxableAmount * taxRate) / 100
+);
 
-    const calculatedFinalAmount = roundMoney(
-      amountAfterManualDiscount + actualServiceCharge
-    );
+let cgstAmount = 0;
+let sgstAmount = 0;
+//let igstAmount = 0;
 
-    if (
-      !Number.isFinite(calculatedFinalAmount) ||
-      calculatedFinalAmount <= 0
-    ) {
-      await connection.rollback();
-      transactionStarted = false;
+if (invoiceTaxType.startsWith("GST")) {
+  cgstAmount = roundMoney(taxAmount / 2);
+  sgstAmount = roundMoney(taxAmount - cgstAmount);
+} 
+// else if (invoiceTaxType.startsWith("IGST")) {
+//   igstAmount = taxAmount;
+// }
 
-      return res.status(400).json({
-        success: false,
-        message: "Invalid calculated final amount",
-      });
-    }
+/* ================= 6. FINAL AMOUNT INCLUDING GST ================= */
+
+const calculatedFinalAmount = roundMoney(
+  taxableAmount + taxAmount
+);
+
+if (
+  !Number.isFinite(calculatedFinalAmount) ||
+  calculatedFinalAmount <= 0
+) {
+  await connection.rollback();
+  transactionStarted = false;
+
+  return res.status(400).json({
+    success: false,
+    message: "Invalid calculated final amount",
+  });
+}
 
     /* ================= 6. CUSTOMER ================= */
 
@@ -3267,7 +3298,7 @@ const generateSmsForPreBooked = async (req, res, next) => {
 
         CGST_Amount: cgstAmount,
         SGST_Amount: sgstAmount,
-        IGST_Amount: igstAmount,
+        // IGST_Amount: igstAmount,
 
         Amount_After_GST: amountAfterGST,
 
