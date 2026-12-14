@@ -2,6 +2,160 @@
 
 import db from "../config/db.js";
 
+// const getTotalSalesPurchasesReceivablesPayablesProfit = async (req, res, next) => {
+//   let connection;
+
+//   try {
+//     connection = await db.getConnection();
+
+//     const selectedDate =
+//       req.query.date || new Date().toLocaleDateString("en-CA"); // YYYY-MM-DD
+
+//     /* ==================================================
+//        1️⃣ NORMAL DINE-IN SALES
+//     ================================================== */
+//     const [[dineInResult]] = await connection.query(
+//       `
+//       SELECT SUM(CAST(Amount AS DECIMAL(10,2))) AS total
+//       FROM invoices
+//       WHERE DATE(Invoice_Date) = ?
+//       `,
+//       [selectedDate]
+//     );
+
+//     const [[dineInCount]] = await connection.query(
+//       `
+//       SELECT COUNT(*) AS total
+//       FROM invoices
+//       WHERE DATE(Invoice_Date) = ?
+//       `,
+//       [selectedDate]
+//     );
+
+//     /* ==================================================
+//        2️⃣ NORMAL TAKEAWAY SALES
+//     ================================================== */
+//     const [[takeawayResult]] = await connection.query(
+//       `
+//       SELECT SUM(CAST(Amount AS DECIMAL(10,2))) AS total
+//       FROM takeaway_invoices
+//       WHERE DATE(Invoice_Date) = ?
+//       `,
+//       [selectedDate]
+//     );
+
+//     const [[takeawayCount]] = await connection.query(
+//       `
+//       SELECT COUNT(*) AS total
+//       FROM takeaway_invoices
+//       WHERE DATE(Invoice_Date) = ?
+//       `,
+//       [selectedDate]
+//     );
+
+//     /* ==================================================
+//        3️⃣ PRE-BOOK → DINE-IN (HAS TABLES)
+//     ================================================== */
+//     const [[preBookDineResult]] = await connection.query(
+//       `
+//       SELECT SUM(CAST(inv.Amount AS DECIMAL(10,2))) AS total
+//       FROM pre_book_orders_invoices inv
+//       WHERE DATE(inv.Pre_Book_Invoice_Date) = ?
+//         AND EXISTS (
+//           SELECT 1
+//           FROM pre_booked_order_tables pbot
+//           WHERE pbot.Pre_Booked_Order_Id = inv.Pre_Book_Order_Id
+//         )
+//       `,
+//       [selectedDate]
+//     );
+
+//     const [[preBookDineCount]] = await connection.query(
+//       `
+//       SELECT COUNT(*) AS total
+//       FROM pre_book_orders_invoices inv
+//       WHERE DATE(inv.Pre_Book_Invoice_Date) = ?
+//         AND EXISTS (
+//           SELECT 1
+//           FROM pre_booked_order_tables pbot
+//           WHERE pbot.Pre_Booked_Order_Id = inv.Pre_Book_Order_Id
+//         )
+//       `,
+//       [selectedDate]
+//     );
+
+//     /* ==================================================
+//        4️⃣ PRE-BOOK → TAKEAWAY (NO TABLES)
+//     ================================================== */
+//     const [[preBookTakeawayResult]] = await connection.query(
+//       `
+//       SELECT SUM(CAST(inv.Amount AS DECIMAL(10,2))) AS total
+//       FROM pre_book_orders_invoices inv
+//       WHERE DATE(inv.Pre_Book_Invoice_Date) = ?
+//         AND NOT EXISTS (
+//           SELECT 1
+//           FROM pre_booked_order_tables pbot
+//           WHERE pbot.Pre_Booked_Order_Id = inv.Pre_Book_Order_Id
+//         )
+//       `,
+//       [selectedDate]
+//     );
+
+//     const [[preBookTakeawayCount]] = await connection.query(
+//       `
+//       SELECT COUNT(*) AS total
+//       FROM pre_book_orders_invoices inv
+//       WHERE DATE(inv.Pre_Book_Invoice_Date) = ?
+//         AND NOT EXISTS (
+//           SELECT 1
+//           FROM pre_booked_order_tables pbot
+//           WHERE pbot.Pre_Booked_Order_Id = inv.Pre_Book_Order_Id
+//         )
+//       `,
+//       [selectedDate]
+//     );
+
+//     /* ==================================================
+//        FINAL TOTALS
+//     ================================================== */
+//     const totalDineSales =
+//       Number(dineInResult?.total || 0) +
+//       Number(preBookDineResult?.total || 0);
+
+//     const totalTakeawaySales =
+//       Number(takeawayResult?.total || 0) +
+//       Number(preBookTakeawayResult?.total || 0);
+
+//     const totalSales = totalDineSales + totalTakeawaySales;
+
+//     return res.status(200).json({
+//       date: selectedDate,
+
+//       total_sales: totalSales,
+
+//       // 🔥 FINAL COUNTS
+//       total_dineIn:
+//         Number(dineInCount.total) +
+//         Number(preBookDineCount.total),
+
+//       total_takeaway:
+//         Number(takeawayCount.total) +
+//         Number(preBookTakeawayCount.total),
+//     });
+
+//   } catch (err) {
+//     console.error("❌ Error getting day-wise totals:", err);
+//     next(err);
+//   } finally {
+//     if (connection) connection.release();
+//   }
+// };
+
+
+
+//INVENTOY PURCHASES ,,INVOICE TAKAWAY INVOICE ADD
+
+
 const getTotalSalesPurchasesReceivablesPayablesProfit = async (req, res, next) => {
   let connection;
 
@@ -9,14 +163,15 @@ const getTotalSalesPurchasesReceivablesPayablesProfit = async (req, res, next) =
     connection = await db.getConnection();
 
     const selectedDate =
-      req.query.date || new Date().toLocaleDateString("en-CA"); // YYYY-MM-DD
+      req.query.date || new Date().toLocaleDateString("en-CA");
 
     /* ==================================================
-       1️⃣ NORMAL DINE-IN SALES
+       1. NORMAL DINE-IN SALES
     ================================================== */
     const [[dineInResult]] = await connection.query(
       `
-      SELECT SUM(CAST(Amount AS DECIMAL(10,2))) AS total
+      SELECT
+        SUM(COALESCE(Final_Amount, Amount)) AS total
       FROM invoices
       WHERE DATE(Invoice_Date) = ?
       `,
@@ -33,11 +188,12 @@ const getTotalSalesPurchasesReceivablesPayablesProfit = async (req, res, next) =
     );
 
     /* ==================================================
-       2️⃣ NORMAL TAKEAWAY SALES
+       2. NORMAL TAKEAWAY SALES
     ================================================== */
     const [[takeawayResult]] = await connection.query(
       `
-      SELECT SUM(CAST(Amount AS DECIMAL(10,2))) AS total
+      SELECT
+        SUM(COALESCE(Final_Amount, Amount)) AS total
       FROM takeaway_invoices
       WHERE DATE(Invoice_Date) = ?
       `,
@@ -54,11 +210,12 @@ const getTotalSalesPurchasesReceivablesPayablesProfit = async (req, res, next) =
     );
 
     /* ==================================================
-       3️⃣ PRE-BOOK → DINE-IN (HAS TABLES)
+       3. PRE-BOOK → DINE-IN (HAS TABLES)
     ================================================== */
     const [[preBookDineResult]] = await connection.query(
       `
-      SELECT SUM(CAST(inv.Amount AS DECIMAL(10,2))) AS total
+      SELECT
+        SUM(COALESCE(inv.Final_Amount, inv.Amount)) AS total
       FROM pre_book_orders_invoices inv
       WHERE DATE(inv.Pre_Book_Invoice_Date) = ?
         AND EXISTS (
@@ -85,11 +242,12 @@ const getTotalSalesPurchasesReceivablesPayablesProfit = async (req, res, next) =
     );
 
     /* ==================================================
-       4️⃣ PRE-BOOK → TAKEAWAY (NO TABLES)
+       4. PRE-BOOK → TAKEAWAY (NO TABLES)
     ================================================== */
     const [[preBookTakeawayResult]] = await connection.query(
       `
-      SELECT SUM(CAST(inv.Amount AS DECIMAL(10,2))) AS total
+      SELECT
+        SUM(COALESCE(inv.Final_Amount, inv.Amount)) AS total
       FROM pre_book_orders_invoices inv
       WHERE DATE(inv.Pre_Book_Invoice_Date) = ?
         AND NOT EXISTS (
@@ -131,9 +289,8 @@ const getTotalSalesPurchasesReceivablesPayablesProfit = async (req, res, next) =
     return res.status(200).json({
       date: selectedDate,
 
-      total_sales: totalSales,
+      total_sales: Number(totalSales.toFixed(2)),
 
-      // 🔥 FINAL COUNTS
       total_dineIn:
         Number(dineInCount.total) +
         Number(preBookDineCount.total),
@@ -151,319 +308,6 @@ const getTotalSalesPurchasesReceivablesPayablesProfit = async (req, res, next) =
   }
 };
 
-// const getTotalSalesPurchasesReceivablesPayablesProfit = async (req, res, next) => {
-//   let connection;
-
-//   try {
-//     connection = await db.getConnection();
-
-//     // 🔹 Date from frontend or default = today
-//     const selectedDate =
-//       req.query.date || new Date().toLocaleDateString("en-CA"); // YYYY-MM-DD
-
-//     // --------------------------------------------------
-//     // 1️⃣ TOTAL DINE-IN SALES (DAY-WISE)
-//     // --------------------------------------------------
-//     const [[dineInResult]] = await connection.query(
-//       `
-//       SELECT SUM(CAST(Amount AS DECIMAL(10,2))) AS total_dinein_sales
-//       FROM invoices
-//       WHERE DATE(Invoice_Date) = ?
-//       `,
-//       [selectedDate]
-//     );
-
-//     // --------------------------------------------------
-//     // 2️⃣ TOTAL TAKEAWAY SALES (DAY-WISE)
-//     // --------------------------------------------------
-//     const [[takeawayResult]] = await connection.query(
-//       `
-//       SELECT SUM(CAST(Amount AS DECIMAL(10,2))) AS total_takeaway_sales
-//       FROM takeaway_invoices
-//       WHERE DATE(Invoice_Date) = ?
-//       `,
-//       [selectedDate]
-//     );
-
-//     const [[preBookResult]] = await connection.query(
-//       `
-//       SELECT SUM(CAST(Amount AS DECIMAL(10,2))) AS total_prebook_sales
-//       FROM pre_book_orders_invoices
-//       WHERE DATE(Pre_Book_Invoice_Date) = ?
-//       `,
-//       [selectedDate]
-//     )
-
-
-//     const totalDineInValue = Number(dineInResult?.total_dinein_sales || 0);
-//     const totalTakeawayValue = Number(takeawayResult?.total_takeaway_sales || 0);
-//     const totalPreBookSalesValue= Number(preBookResult?.total_prebook_sales || 0);
-//     const totalSalesValue = totalDineInValue + totalTakeawayValue + totalPreBookSalesValue;
-
-//     // --------------------------------------------------
-//     // 3️⃣ COUNT OF DINE-IN ORDERS
-//     // --------------------------------------------------
-//     const [[dineInCount]] = await connection.query(
-//       `
-//       SELECT COUNT(*) AS total_dinein_sales_count
-//       FROM invoices
-//       WHERE DATE(Invoice_Date) = ?
-//       `,
-//       [selectedDate]
-//     );
-
-//     // --------------------------------------------------
-//     // 4️⃣ COUNT OF TAKEAWAY ORDERS
-//     // --------------------------------------------------
-//     const [[takeawayCount]] = await connection.query(
-//       `
-//       SELECT COUNT(*) AS total_takeaway_sales_count
-//       FROM takeaway_invoices
-//       WHERE DATE(Invoice_Date) = ?
-//       `,
-//       [selectedDate]
-//     );
-
-//     const [[preBookCount]] = await connection.query(
-//       `
-//       SELECT COUNT(*) AS total_prebook_sales_count
-//       FROM pre_book_orders_invoices
-//       WHERE DATE(Pre_Book_Invoice_Date) = ?
-//       `,
-//       [selectedDate]
-//     )
-
-
-
-
-
-//     // --------------------------------------------------
-//     // RESPONSE
-//     // --------------------------------------------------
-//     return res.status(200).json({
-//       date: selectedDate,
-//       total_sales: totalSalesValue,
-//       total_dineIn: dineInCount.total_dinein_sales_count,
-//       total_takeaway: takeawayCount.total_takeaway_sales_count + preBookCount.total_prebook_sales_count,
-      
-//     });
-//   } catch (err) {
-//     console.error("❌ Error getting day-wise totals:", err);
-//     next(err);
-//   } finally {
-//     if (connection) connection.release();
-//   }
-// };
-
-// const getTotalSalesPurchasesReceivablesPayablesProfit = async (req, res, next) => {
-//   let connection;
-
-//   try {
-//     connection = await db.getConnection();
-
-//     const now = new Date();
-//     const currentMonth = now.getMonth() + 1;
-//     const currentYear = now.getFullYear();
-
-//     // --------------------------------------------------
-//     // 1️⃣ TOTAL DINE-IN SALES for CURRENT MONTH
-//     // --------------------------------------------------
-//     const [[dineInResult]] = await connection.query(
-//       `
-//       SELECT SUM(CAST(Amount AS DECIMAL(10,2))) AS total_dinein_sales
-//       FROM invoices
-//       WHERE MONTH(Invoice_Date) = ? AND YEAR(Invoice_Date) = ?
-//       `,
-//       [currentMonth, currentYear]
-//     );
-
-//     // --------------------------------------------------
-//     // 2️⃣ TOTAL TAKEAWAY SALES for CURRENT MONTH
-//     // --------------------------------------------------
-//     const [[takeawayResult]] = await connection.query(
-//       `
-//       SELECT SUM(CAST(Amount AS DECIMAL(10,2))) AS total_takeaway_sales
-//       FROM takeaway_invoices
-//       WHERE MONTH(Invoice_Date) = ? AND YEAR(Invoice_Date) = ?
-//       `,
-//       [currentMonth, currentYear]
-//     );
-
-//     // Combined Sales Value
-//     const totalDineInValue = Number(dineInResult?.total_dinein_sales || 0);
-//     const totalTakeawayValue = Number(takeawayResult?.total_takeaway_sales || 0);
-
-//     const totalSalesValue = totalDineInValue + totalTakeawayValue;
-//     // --------------------------------------------------
-//     // 3️⃣ TOTAL PURCHASES FOR CURRENT MONTH
-//     // --------------------------------------------------
-//     // const [[purchaseResult]] = await connection.query(
-//     //   `
-//     //   SELECT SUM(Total_Amount) AS total_purchases
-//     //   FROM add_purchase
-//     //   WHERE MONTH(created_at) = ? AND YEAR(created_at) = ?
-//     //   `,
-//     //   [currentMonth, currentYear]
-//     // );
-
-//     //  const totalPurchasesValue = Number(purchaseResult?.total_purchases || 0);
-
-//     // --------------------------------------------------
-//     // 4️⃣ NUMBER OF SALES (COUNT)
-//     // --------------------------------------------------
-//     const [[dineInCount]] = await connection.query(
-//       `
-//       SELECT COUNT(*) AS total_dinein_sales_count
-//       FROM invoices
-//       WHERE MONTH(Invoice_Date) = ? AND YEAR(Invoice_Date) = ?
-//       `,
-//       [currentMonth, currentYear]
-//     );
-
-//     const [[takeawayCount]] = await connection.query(
-//       `
-//       SELECT COUNT(*) AS total_takeaway_sales_count
-//       FROM takeaway_invoices
-//       WHERE MONTH(Invoice_Date) = ? AND YEAR(Invoice_Date) = ?
-//       `,
-//       [currentMonth, currentYear]
-//     );
-
-//     // --------------------------------------------------
-//     // RESPONSE
-//     // --------------------------------------------------
-//     return res.status(200).json({
-//       month: currentMonth,
-//       year: currentYear,
-//       total_sales: totalSalesValue,
-//       // total_purchases: totalPurchasesValue,
-//       total_dineIn: dineInCount.total_dinein_sales_count,
-//       total_takeaway: takeawayCount.total_takeaway_sales_count,
-//       // profit: totalSalesValue - totalPurchasesValue,
-//     });
-//   } catch (err) {
-//     console.error("❌ Error getting monthly totals:", err);
-//     next(err);
-//   } finally {
-//     if (connection) connection.release();
-//   }
-// };
-
-// const getAllSalesAndPurchasesYearWise = async (req, res, next) => {
-//   let connection;
-//   try {
-//     const year = parseInt(req.query.year) || 2025;
-//     console.log("📅 Year received:", year);
-//   connection = await db.getConnection();
-  
-
-//     const [dineInSales] = await db.query(
-//       `
-//       SELECT 
-//         MONTH(Invoice_Date) AS month, 
-//         SUM(Amount) AS total_DineIn_sales
-//         FROM invoices WHERE MONTH(Invoice_Date) = ? AND YEAR(Invoice_Date) = ?
-//         GROUP BY MONTH(Invoice_Date)
-//         ORDER BY month ASC
-
-// `)
-
-// const [takeawaySales] = await db.query(
-//       `
-//       SELECT 
-//         MONTH(Invoice_Date) AS month, 
-//         SUM(Amount) AS total_takeaway_sales
-//         FROM takeaway_invoices WHERE MONTH(Invoice_Date) = ? AND YEAR(Invoice_Date) = ?
-//         GROUP BY MONTH(Invoice_Date)
-//         ORDER BY month ASC
-
-// `)
-
-//     // Merge dine-in and takeaway sales
-//     const salesMap = new Map();
-//     dineInSales.forEach((sale) => {
-//       salesMap.set(sale.month, sale);
-//     });
-//     takeawaySales.forEach((sale) => {
-//       salesMap.set(sale.month, sale);
-//     });
-//     const sales = Array.from(salesMap.values());
-
-//     // 🟪 Fetch monthly total purchases
-//     const [purchases] = await db.query(
-//       `
-//       SELECT 
-//         MONTH(created_at) AS month, 
-//         SUM(Total_Amount) AS total_purchases
-//       FROM add_purchase
-//       WHERE YEAR(created_at) = ?
-//       GROUP BY MONTH(created_at)
-//       ORDER BY month ASC
-//       `,
-//       [year]
-//     );
-
-//     // 🧠 Merge results into a map
-//     const monthMap = new Map();
-
-  
-
-//     for (const p of purchases) {
-//       if (monthMap.has(p.month)) {
-//         monthMap.get(p.month).total_purchases = p.total_purchases || 0;
-//       } else {
-//         monthMap.set(p.month, {
-//           month: p.month,
-//           total_sales: 0,
-//           total_purchases: p.total_purchases || 0,
-//         });
-//       }
-//     }
-//     for (const s of sales) {
-//       if (monthMap.has(s.month)) {
-//         monthMap.get(s.month).total_sales = (monthMap.get(s.month).total_sales || 0) 
-//         + (s.total_DineIn_sales || 0) + (s.total_takeaway_sales || 0);
-//       } else {
-//         monthMap.set(s.month, {
-//           month: s.month,
-//           total_sales: (s.total_DineIn_sales || 0) + (s.total_takeaway_sales || 0),
-//           total_purchases: 0,
-//         });
-//       }
-//     }
-
-//     // 🧾 Ensure all 12 months exist (even if no sales/purchases)
-//     const allMonths = Array.from({ length: 12 }, (_, i) => i + 1);
-//     const combinedData = allMonths.map((month) => {
-//       const d = monthMap.get(month) || {
-//         total_sales: 0,
-//         total_purchases: 0,
-//       };
-//       return {
-//         month: new Date(year, month - 1).toLocaleString("default", {
-//           month: "short",
-//         }),
-//         sales: d.total_sales,
-//         purchases: d.total_purchases,
-//         // profit: d.total_sales - d.total_purchases,
-//       };
-//     });
-
-//     return res.status(200).json({
-//       year,
-//       data: combinedData,
-//     });
-//   } catch (err) {
-//       if (connection) connection.release();
-//     console.error("❌ Error getting all sales and purchases year wise:", err);
-//     next(err);
-//     // return res.status(500).json({ message: "Internal Server Error" });
-//   }finally {
-//     if (connection) connection.release();
-//   }
-// };
-
-//INVENTOY PURCHASES ,,INVOICE TAKAWAY INVOICE ADD
 const getAllSalesAndPurchasesYearWise = async (req, res, next) => {
   let connection;
 

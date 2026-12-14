@@ -100,43 +100,7 @@ useGetTotalSalesPurchasesReceivablesPayablesProfitQuery(selectedDate)
 
 console.log(totalInvoiceEachDay,"totalInvoicesEachDay")
   
-// const StatCard = ({ title, value, icon: Icon, color }) => {
 
- 
-
-//   return (
-//     <div
-//       className="flex flex-col justify-between bg-white rounded-xl shadow-sm 
-//                  border border-gray-100 hover:shadow-md transition-all 
-//                  p-4 w-full min-w-[180px] h-[120px]"
-//     >
-//       {/* 🔹 Icon + Title */}
-//       <div className="flex items-center mb-1">
-//         <div className="flex gap-2 items-center">
-//           <div className={`p-2 rounded-full ${color}`}>
-//             <Icon className="w-5 h-5 text-white" />
-//           </div>
-//           <p style={{color:"black"}} className="text-sm text-gray-600 font-medium truncate mt-2 ">{title}</p>
-//         </div>
-//       </div>
-
-//       {/* 💰 Value */}
-//       <h4 className="text-2xl font-bold text-gray-900 mt-2">
-//         ₹{value?.toLocaleString() || 0}
-//       </h4>
-
-//       {/* 🔗 “View all …” link — only this is clickable */}
-//       {/* {title.split(/\s+/).length > 1 && (
-//         <NavLink
-//           to={route}
-//           className="text-xs text-gray-500 hover:text-[#ff0000] mt-2 transition-colors self-start"
-//         >
-//           View all {title.split(/\s+/)[1]}
-//         </NavLink>
-//       )} */}
-//     </div>
-//   );
-// };
 const StatCard = ({ title, value, icon: Icon, color, isLoading }) => {
 
   return (

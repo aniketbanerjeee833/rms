@@ -266,12 +266,19 @@ export default function OrdersTakeAway() {
   const itemRowMap = useRef({});
   const roundMoney = (value) =>
     Number(Number(value || 0).toFixed(2));
-
+  const roundTax = (value) =>
+  Number(Number(value || 0).toFixed(3));
   const getCgstSgstBreakdown = (amount) => {
-    const totalTax = roundMoney((Number(amount || 0) * 5) / 100);
+    // const totalTax = roundMoney((Number(amount || 0) * 5) / 100);
 
-    const cgst = roundMoney(totalTax / 2);
-    const sgst = roundMoney(totalTax - cgst);
+    // const cgst = roundMoney(totalTax / 2);
+    // const sgst = roundMoney(totalTax - cgst);
+    const totalTax = roundTax(
+  (Number(amount || 0) * 5) / 100
+);
+
+const cgst = roundTax(totalTax / 2);
+const sgst = cgst;
 
     return { cgst, sgst };
   };
@@ -426,49 +433,6 @@ export default function OrdersTakeAway() {
   console.log("Current form values:", formValues);
   console.log("Form errors:", errors);
 
-  // const handleApplyCoupon = (couponItem) => {
-  //   const subTotal = parseFloat(watch("Sub_Total")) || 0;
-
-  //   if (selectedCoupon?.id === couponItem.id) {
-  //     setSelectedCoupon(null);
-
-  //     setValue("Coupon_Id", null);
-  //     setValue("Coupon_Code", null);
-  //     setValue("Coupon_Discount_Type", null);
-  //     setValue("Coupon_Discount_Value", null);
-
-  //     // restore original amount
-  //     setValue("Amount", subTotal.toFixed(2));
-
-  //     return;
-  //   }
-
-  //   // APPLY NEW coupon
-  //   setSelectedCoupon(couponItem);
-
-  //   let discountAmount = 0;
-
-  //   if (couponItem.discount_type === "PERCENT") {
-  //     discountAmount = (subTotal * parseFloat(couponItem.discount_value)) / 100;
-  //   } else {
-  //     discountAmount = parseFloat(couponItem.discount_value);
-  //   }
-
-  //   // const finalAmount = subTotal - discountAmount;
-
-  //   setValue("Coupon_Id", couponItem.id);
-
-  //   setValue("Coupon_Code", couponItem.code);
-
-  //   setValue(
-  //     "Coupon_Discount_Type",
-  //     couponItem.discount_type === "PERCENT" ? "percentage" : "amount",
-  //   );
-
-  //   setValue("Coupon_Discount_Value", couponItem.discount_value);
-
-  //   // setValue("Amount", finalAmount.toFixed(2));
-  // };
   const handleApplyCoupon = (couponItem) => {
     if (selectedCoupon?.id === couponItem.id) {
       setSelectedCoupon(null);
@@ -655,43 +619,35 @@ export default function OrdersTakeAway() {
     }
   };
 
-  const getTaxBreakdown = (subtotal, taxType) => {
-    const amount = Number(subtotal || 0);
-    const type = String(taxType || "NONE").trim().toUpperCase();
 
-    if (type === "NONE" || amount <= 0) return [];
 
-    const gstMatch = type.match(/^GST\s*(\d+(?:\.\d+)?)\s*%?$/);
-    // const igstMatch = type.match(/^IGST\s*(\d+(?:\.\d+)?)\s*%?$/);
+const getTaxBreakdown = (subtotal, taxType) => {
+  const amount = Number(subtotal || 0);
+  const type = String(taxType || "NONE").trim().toUpperCase();
 
-    if (gstMatch) {
-      const taxRate = Number(gstMatch[1]);
-      const halfRate = taxRate / 2;
+  if (type === "NONE" || amount <= 0) return [];
 
-      // Calculate and round total GST first
-      const totalTax = roundMoney((amount * taxRate) / 100);
+  const gstMatch = type.match(/^GST\s*(\d+(?:\.\d+)?)\s*%?$/);
 
-      // Split the already-rounded total
-      const cgst = roundMoney(totalTax / 2);
-      const sgst = roundMoney(totalTax - cgst);
+  if (gstMatch) {
+    const taxRate = Number(gstMatch[1]);
+    const halfRate = taxRate / 2;
 
-      return [
-        { label: `CGST (${halfRate}%)`, amount: cgst },
-        { label: `SGST (${halfRate}%)`, amount: sgst },
-      ];
-    }
+    const cgst = roundTax(
+      (amount * halfRate) / 100
+    );
 
-    // if (igstMatch) {
-    //   const taxRate = Number(igstMatch[1]);
-    //   const totalTax = roundMoney((amount * taxRate) / 100);
+    // Always exactly equal to CGST
+    const sgst = cgst;
 
-    //   return [
-    //     { label: `IGST (${taxRate}%)`, amount: totalTax },
-    //   ];
-    // }
+    return [
+      { label: `CGST (${halfRate}%)`, amount: cgst },
+      { label: `SGST (${halfRate}%)`, amount: sgst },
+    ];
+  }
 
-    return [];
-  };
+  return [];
+};
   const getActualDiscountAmount = (invoice, subtotal) => {
     const discountValue = Number(invoice?.Discount || 0);
 
@@ -795,6 +751,20 @@ export default function OrdersTakeAway() {
       const taxBreakdown = showGST
         ? getTaxBreakdown(taxableAmount, invoiceDetails?.Tax_Type)
         : [];
+      // Amount before round-off
+      const amountBeforeRoundOff = Number(
+        invoiceDetails?.Amount ?? 0
+      );
+
+      // Round-off adjustment
+      const roundOff = Number(
+        invoiceDetails?.Round_Off ?? 0
+      );
+
+      // Final payable amount
+      const total = Number(
+        invoiceDetails?.Final_Amount ?? 0
+      );
 
       content.push({
         type: "text",
@@ -939,17 +909,31 @@ export default function OrdersTakeAway() {
         content.push({
           type: "row",
           left: tax.label,
-          right: `₹${tax.amount.toFixed(2)}`,
+          right: `₹${tax.amount.toFixed(3)}`,
         });
       });
 
       content.push({ type: "divider" });
 
-      // TOTAL
+      // TOTAL BEFORE ROUND OFF
       content.push({
         type: "row",
         left: "TOTAL",
-        right: `₹${Number(invoiceDetails?.Final_Amount || 0).toFixed(2)}`,
+        right: `₹${amountBeforeRoundOff.toFixed(2)}`,
+      });
+
+      // ROUND OFF — show even when 0.00
+      content.push({
+        type: "row",
+        left: "Round Off",
+        right: `${roundOff < 0 ? "-₹" : "₹"}${Math.abs(roundOff).toFixed(2)}`,
+      });
+
+      // GRAND TOTAL
+      content.push({
+        type: "row",
+        left: "GRAND TOTAL",
+        right: `₹${total.toFixed(2)}`,
         bold: true,
       });
       content.push({ type: "divider" });
@@ -1062,7 +1046,18 @@ export default function OrdersTakeAway() {
         minute: "2-digit",
         hour12: true,
       });
-    const total = invoiceDetails?.Final_Amount ?? 0;
+    // Amount before round-off
+    const amountBeforeRoundOff = Number(
+      invoiceDetails?.Amount ?? 0
+    );
+
+    // Round-off adjustment
+    const roundOff = Number(invoiceDetails?.Round_Off ?? 0);
+
+    // Final payable amount (legacy invoices fall back to Amount)
+    const total = Number(
+      invoiceDetails?.Final_Amount ?? 0
+    );
     const subtotal = Number(invoiceDetails?.Sub_Total || 0);
 
     const actualDiscountAmount = getActualDiscountAmount(
@@ -1394,17 +1389,35 @@ export default function OrdersTakeAway() {
           (tax) => `
           <div class="summary-row">
             <span>${tax.label}</span>
-            <span>₹${tax.amount.toFixed(2)}</span>
+            <span>₹${tax.amount.toFixed(3)}</span>
           </div>
         `
         )
         .join("")
       }
 
-  <div class="summary-row total">
-    <span>TOTAL</span>
-    <span>₹${Number(total).toFixed(2)}</span>
-  </div>
+ <!-- TOTAL BEFORE ROUND OFF -->
+<div class="summary-row">
+  <span>TOTAL</span>
+  <span>₹${amountBeforeRoundOff.toFixed(2)}</span>
+</div>
+
+<!-- ROUND OFF -->
+${invoiceDetails?.Round_Off != null
+        ? `
+      <div class="summary-row">
+        <span>Round Off</span>
+        <span>${roundOff < 0 ? "-" : ""}₹${Math.abs(roundOff).toFixed(2)}</span>
+      </div>
+    `
+        : ""
+      }
+
+<!-- FINAL PAYABLE AMOUNT -->
+<div class="summary-row total">
+  <span>GRAND TOTAL</span>
+  <span>₹${total.toFixed(2)}</span>
+</div>
 
 </div>
 
@@ -1438,7 +1451,7 @@ export default function OrdersTakeAway() {
     setTimeout(() => document.body.removeChild(iframe), 1000);
   };
   useEffect(() => {
-    setValue("Amount", finalAmount.toFixed(2));
+    setValue("Amount", finalAmount.toFixed(3));
   }, [finalAmount, setValue]);
 
   const printKOTInvoice = (kitchens) => {
@@ -2183,12 +2196,12 @@ export default function OrdersTakeAway() {
 
                             <div className="flex justify-between items-center text-sm text-gray-700">
                               <span>CGST (2.5%)</span>
-                              <span>₹{cgstAmount.toFixed(2)}</span>
+                              <span>₹{cgstAmount.toFixed(3)}</span>
                             </div>
 
                             <div className="flex justify-between items-center text-sm text-gray-700">
                               <span>SGST (2.5%)</span>
-                              <span>₹{sgstAmount.toFixed(2)}</span>
+                              <span>₹{sgstAmount.toFixed(3)}</span>
                             </div>
 
                             <div className="flex justify-between font-bold text-gray-900">
@@ -2634,12 +2647,12 @@ export default function OrdersTakeAway() {
 
                           <div className="flex justify-between items-center text-sm text-gray-700">
                             <span>CGST (2.5%)</span>
-                            <span>₹{cgstAmount.toFixed(2)}</span>
+                            <span>₹{cgstAmount.toFixed(3)}</span>
                           </div>
 
                           <div className="flex justify-between items-center text-sm text-gray-700">
                             <span>SGST (2.5%)</span>
-                            <span>₹{sgstAmount.toFixed(2)}</span>
+                            <span>₹{sgstAmount.toFixed(3)}</span>
                           </div>
                           <div className="flex justify-between items-center text-base font-bold text-gray-900">
                             <span>Total</span>

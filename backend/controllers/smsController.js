@@ -1954,6 +1954,7 @@ const getPublicInvoiceHtml = async (req, res, next) => {
 
 
 
+
 const generateSmsForTakeaway = async (req, res, next) => {
   let connection;
 
@@ -1971,7 +1972,7 @@ const generateSmsForTakeaway = async (req, res, next) => {
       Coupon_Id,
       Coupon_Code,
       Coupon_Discount_Type,
-      Coupon_Discount_Value
+      Coupon_Discount_Value,
     } = req.body;
 
     const normalizedCustomerName =
@@ -1986,21 +1987,21 @@ const generateSmsForTakeaway = async (req, res, next) => {
     if (!userId) {
       return res.status(400).json({
         success: false,
-        message: "User ID is required."
+        message: "User ID is required.",
       });
     }
 
     if (!Customer_Phone || !Customer_Phone.trim()) {
       return res.status(400).json({
         success: false,
-        message: "Customer phone number is required."
+        message: "Customer phone number is required.",
       });
     }
 
     if (!items?.length) {
       return res.status(400).json({
         success: false,
-        message: "At least one item is required."
+        message: "At least one item is required.",
       });
     }
 
@@ -2017,14 +2018,14 @@ const generateSmsForTakeaway = async (req, res, next) => {
     ) {
       return res.status(400).json({
         success: false,
-        message: "Invalid amount values."
+        message: "Invalid amount values.",
       });
     }
 
     if (subTotal < 0 || deliveryCharges < 0) {
       return res.status(400).json({
         success: false,
-        message: "Subtotal and delivery charges cannot be negative."
+        message: "Subtotal and delivery charges cannot be negative.",
       });
     }
 
@@ -2034,14 +2035,14 @@ const generateSmsForTakeaway = async (req, res, next) => {
     ) {
       return res.status(400).json({
         success: false,
-        message: "Discount percentage must be between 0 and 100."
+        message: "Discount percentage must be between 0 and 100.",
       });
     }
 
     if (discountValue < 0 || couponDiscountValue < 0) {
       return res.status(400).json({
         success: false,
-        message: "Discount values cannot be negative."
+        message: "Discount values cannot be negative.",
       });
     }
 
@@ -2082,13 +2083,12 @@ const generateSmsForTakeaway = async (req, res, next) => {
     ).toUpperCase();
 
     if (Coupon_Code || Coupon_Id) {
-
       if (!Coupon_Id || !Coupon_Code) {
         await connection.rollback();
 
         return res.status(400).json({
           success: false,
-          message: "Both Coupon ID and Coupon Code are required."
+          message: "Both Coupon ID and Coupon Code are required.",
         });
       }
 
@@ -2110,7 +2110,7 @@ const generateSmsForTakeaway = async (req, res, next) => {
 
         return res.status(404).json({
           success: false,
-          message: "Coupon not found."
+          message: "Coupon not found.",
         });
       }
 
@@ -2121,7 +2121,7 @@ const generateSmsForTakeaway = async (req, res, next) => {
 
         return res.status(400).json({
           success: false,
-          message: "Coupon is inactive."
+          message: "Coupon is inactive.",
         });
       }
 
@@ -2130,7 +2130,7 @@ const generateSmsForTakeaway = async (req, res, next) => {
 
         return res.status(400).json({
           success: false,
-          message: "Invalid coupon code."
+          message: "Invalid coupon code.",
         });
       }
 
@@ -2142,7 +2142,7 @@ const generateSmsForTakeaway = async (req, res, next) => {
 
         return res.status(400).json({
           success: false,
-          message: "Coupon type mismatch."
+          message: "Coupon type mismatch.",
         });
       }
 
@@ -2153,7 +2153,7 @@ const generateSmsForTakeaway = async (req, res, next) => {
 
         return res.status(400).json({
           success: false,
-          message: "Coupon value mismatch."
+          message: "Coupon value mismatch.",
         });
       }
     }
@@ -2166,103 +2166,103 @@ const generateSmsForTakeaway = async (req, res, next) => {
 
       return res.status(400).json({
         success: false,
-        message: "Coupon percentage cannot exceed 100."
+        message: "Coupon percentage cannot exceed 100.",
       });
     }
 
     // --------------------------------------------
-    // GST ON FULL SUBTOTAL
+    // MANUAL DISCOUNT (BEFORE GST)
     // --------------------------------------------
 
-    // const taxAmount = Number(
-    //   ((subTotal * taxRate) / 100).toFixed(2)
-    // );
+    const actualDiscountAmount = Number(
+      Math.min(
+        subTotal,
+        Math.max(
+          0,
+          Discount_Type === "percentage"
+            ? (subTotal * discountValue) / 100
+            : discountValue
+        )
+      ).toFixed(2)
+    );
 
-    // const amountAfterGST = Number(
-    //   (subTotal + taxAmount).toFixed(2)
-    // );
+    const amountAfterManualDiscount = Number(
+      (subTotal - actualDiscountAmount).toFixed(2)
+    );
 
     // --------------------------------------------
-    // MANUAL DISCOUNT
+    // COUPON DISCOUNT (BEFORE GST)
     // --------------------------------------------
 
-    
-// --------------------------------------------
-// MANUAL DISCOUNT (BEFORE GST)
-// --------------------------------------------
+    let actualCouponDiscountAmount = 0;
 
-const actualDiscountAmount = Number(
-  Math.min(
-    subTotal,
-    Math.max(
-      0,
-      Discount_Type === "percentage"
-        ? (subTotal * discountValue) / 100
-        : discountValue
-    )
-  ).toFixed(2)
-);
+    if (Coupon_Id || Coupon_Code) {
+      if (normalizedCouponDiscountType === "PERCENT") {
+        actualCouponDiscountAmount =
+          (amountAfterManualDiscount * couponDiscountValue) / 100;
+      } else if (normalizedCouponDiscountType === "FLAT") {
+        actualCouponDiscountAmount = couponDiscountValue;
+      } else {
+        await connection.rollback();
 
-const amountAfterManualDiscount = Number(
-  (subTotal - actualDiscountAmount).toFixed(2)
-);
+        return res.status(400).json({
+          success: false,
+          message: "Invalid coupon type. Use FLAT or PERCENT.",
+        });
+      }
+    }
 
-// --------------------------------------------
-// COUPON DISCOUNT (BEFORE GST)
-// --------------------------------------------
+    actualCouponDiscountAmount = Number(
+      Math.min(
+        amountAfterManualDiscount,
+        Math.max(0, actualCouponDiscountAmount)
+      ).toFixed(2)
+    );
 
-let actualCouponDiscountAmount = 0;
+    // --------------------------------------------
+    // TAXABLE AMOUNT INCLUDING DELIVERY CHARGES
+    // --------------------------------------------
 
-if (Coupon_Id || Coupon_Code) {
-  if (normalizedCouponDiscountType === "PERCENT") {
-    actualCouponDiscountAmount =
-      (amountAfterManualDiscount * couponDiscountValue) / 100;
-  } else if (normalizedCouponDiscountType === "FLAT") {
-    actualCouponDiscountAmount = couponDiscountValue;
-  } else {
-    await connection.rollback();
+    const taxableAmount = Number(
+      (
+        amountAfterManualDiscount -
+        actualCouponDiscountAmount +
+        deliveryCharges
+      ).toFixed(2)
+    );
 
-    return res.status(400).json({
-      success: false,
-      message: "Invalid coupon type. Use FLAT or PERCENT."
-    });
-  }
-}
+    // --------------------------------------------
+    // GST ON TAXABLE AMOUNT
+    // CGST AND SGST MUST ALWAYS BE EQUAL
+    // --------------------------------------------
 
-actualCouponDiscountAmount = Number(
-  Math.min(
-    amountAfterManualDiscount,
-    Math.max(0, actualCouponDiscountAmount)
-  ).toFixed(2)
-);
+    const cgstAmount = Number(
+      ((taxableAmount * (taxRate / 2)) / 100).toFixed(3)
+    );
 
-// --------------------------------------------
-// TAXABLE AMOUNT INCLUDING DELIVERY CHARGES
-// --------------------------------------------
+    const sgstAmount = cgstAmount;
 
-const taxableAmount = Number(
-  (
-    amountAfterManualDiscount -
-    actualCouponDiscountAmount +
-    deliveryCharges
-  ).toFixed(2)
-);
+    const taxAmount = Number(
+      (cgstAmount + sgstAmount).toFixed(3)
+    );
 
-// --------------------------------------------
-// GST ON TAXABLE AMOUNT
-// --------------------------------------------
+    // --------------------------------------------
+    // AMOUNT BEFORE ROUND OFF
+    // --------------------------------------------
 
-const taxAmount = Number(
-  ((taxableAmount * taxRate) / 100).toFixed(2)
-);
+    const amountBeforeRoundOff = Number(
+      (taxableAmount + taxAmount).toFixed(3)
+    );
 
-// --------------------------------------------
-// FINAL AMOUNT
-// --------------------------------------------
+    // --------------------------------------------
+    // ROUND OFF
+    // --------------------------------------------
 
-const calculatedFinalAmount = Number(
-  (taxableAmount + taxAmount).toFixed(2)
-);
+    const roundedFinalAmount = Math.round(amountBeforeRoundOff);
+
+    const roundOff = Number(
+      (roundedFinalAmount - amountBeforeRoundOff).toFixed(3)
+    );
 
     // --------------------------------------------
     // CUSTOMER (AUTO CREATE)
@@ -2280,7 +2280,6 @@ const calculatedFinalAmount = Number(
 
     if (existingCustomer) {
       Customer_Id = existingCustomer.Customer_Id;
-
     } else {
       const [custRes] = await connection.execute(
         `INSERT INTO customers
@@ -2303,6 +2302,7 @@ const calculatedFinalAmount = Number(
 
     // --------------------------------------------
     // INSERT TAKEAWAY ORDER
+    // Amount = amount before round off
     // --------------------------------------------
 
     const [orderTakeawayResult] = await connection.query(
@@ -2320,7 +2320,7 @@ const calculatedFinalAmount = Number(
         userId,
         Customer_Id,
         subTotal,
-        calculatedFinalAmount
+        amountBeforeRoundOff,
       ]
     );
 
@@ -2362,7 +2362,7 @@ const calculatedFinalAmount = Number(
     // INSERT ITEMS (ORDER + KITCHEN)
     // --------------------------------------------
 
-    const itemNames = items.map(i => i.Item_Name);
+    const itemNames = items.map((i) => i.Item_Name);
 
     const [dbItems] = await connection.query(
       `SELECT Item_Id, Item_Name
@@ -2373,12 +2373,11 @@ const calculatedFinalAmount = Number(
 
     const itemMap = new Map();
 
-    dbItems.forEach(item => {
+    dbItems.forEach((item) => {
       itemMap.set(item.Item_Name, item.Item_Id);
     });
 
     for (const item of items) {
-
       const quantity = Number(item.Item_Quantity);
       const itemPrice = Number(item.Item_Price);
       const itemAmount = Number(item.Amount);
@@ -2388,7 +2387,7 @@ const calculatedFinalAmount = Number(
 
         return res.status(400).json({
           success: false,
-          message: `Invalid quantity for item: ${item.Item_Name}`
+          message: `Invalid quantity for item: ${item.Item_Name}`,
         });
       }
 
@@ -2402,7 +2401,7 @@ const calculatedFinalAmount = Number(
 
         return res.status(400).json({
           success: false,
-          message: `Invalid price or amount for item: ${item.Item_Name}`
+          message: `Invalid price or amount for item: ${item.Item_Name}`,
         });
       }
 
@@ -2413,7 +2412,7 @@ const calculatedFinalAmount = Number(
 
         return res.status(404).json({
           success: false,
-          message: `Item not found: ${item.Item_Name}`
+          message: `Item not found: ${item.Item_Name}`,
         });
       }
 
@@ -2434,7 +2433,7 @@ const calculatedFinalAmount = Number(
           Item_Id,
           quantity,
           itemPrice,
-          itemAmount
+          itemAmount,
         ]
       );
 
@@ -2466,7 +2465,7 @@ const calculatedFinalAmount = Number(
           KOT_Id,
           Item_Id,
           item.Item_Name,
-          quantity
+          quantity,
         ]
       );
 
@@ -2499,9 +2498,16 @@ const calculatedFinalAmount = Number(
 
       return res.status(400).json({
         success: false,
-        message: "No active financial year found."
+        message: "No active financial year found.",
       });
     }
+
+    // --------------------------------------------
+    // INSERT INVOICE
+    // Amount = before round off
+    // Round_Off = adjustment
+    // Final_Amount = rounded grand total
+    // --------------------------------------------
 
     const [takeawayInvoiceResult] = await connection.query(
       `INSERT INTO takeaway_invoices
@@ -2510,6 +2516,8 @@ const calculatedFinalAmount = Number(
          Invoice_Date,
          Financial_Year,
          Amount,
+         Round_Off,
+         Final_Amount,
          Customer_Name,
          Customer_Phone,
          Customer_Id,
@@ -2524,11 +2532,13 @@ const calculatedFinalAmount = Number(
          Tax_Type,
          Tax_Amount
        )
-       VALUES (?, NOW(), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       VALUES (?, NOW(), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         Takeaway_Order_Id,
         fy.Financial_Year,
-        calculatedFinalAmount,
+        amountBeforeRoundOff,
+        roundOff,
+        roundedFinalAmount,
         normalizedCustomerName,
         Customer_Phone,
         Customer_Id,
@@ -2541,7 +2551,7 @@ const calculatedFinalAmount = Number(
         Coupon_Discount_Type ?? null,
         couponDiscountValue,
         invoiceTaxType,
-        taxAmount
+        taxAmount,
       ]
     );
 
@@ -2576,7 +2586,7 @@ const calculatedFinalAmount = Number(
         Invoice_Id,
         Takeaway_Order_Id,
         Customer_Id,
-        Public_Token
+        Public_Token,
       ]
     );
 
@@ -2601,14 +2611,15 @@ const calculatedFinalAmount = Number(
 
     // --------------------------------------------
     // SMS
+    // Send rounded final amount
     // --------------------------------------------
 
-    const totalAmount = calculatedFinalAmount.toFixed(2);
+    const totalAmount = roundedFinalAmount.toFixed(2);
 
     const billNumber = Invoice_Id;
 
-    // const invoiceLink = `http://localhost:5173/${billNumber}`;
     const invoiceLink = `http://192.168.1.45:5173/${billNumber}`;
+
     const smsMessage =
       `Hi, Your bill from Hello Guys Shakuntala Park : Total Rs.${totalAmount} (incl. Tax). Bill No. ${billNumber} View full details: ${invoiceLink}. HloGuy`;
 
@@ -2624,7 +2635,7 @@ const calculatedFinalAmount = Number(
         ? "Invoice generated & SMS sent successfully"
         : "Invoice generated but SMS failed",
       Invoice_Id,
-      smsSent
+      smsSent,
     });
 
   } catch (err) {
@@ -2642,6 +2653,7 @@ const calculatedFinalAmount = Number(
     }
   }
 };
+
 
 
 // const generateSmsForPreBooked = async (req, res, next) => {

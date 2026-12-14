@@ -3545,26 +3545,7 @@ const stockDate = new Date()
       });
     }
 
-    // const subTotal = Number(Sub_Total);
-    // const finalAmount = Number(Final_Amount);
-    // const discountValue = Number(Discount || 0);
-    // const couponDiscountValue= Number(Coupon_Discount_Value || 0);
-
-    // if (Number.isNaN(subTotal) || Number.isNaN(finalAmount)) {
-    //   return res.status(400).json({ message: "Invalid amount values." });
-    // }
-
-    // if (finalAmount > subTotal) {
-    //   return res.status(400).json({
-    //     message: "Final amount cannot be greater than subtotal.",
-    //   });
-    // }
-
-    // if (finalAmount < 0) {
-    //   return res.status(400).json({
-    //     message: "Final amount cannot be negative.",
-    //   });
-    // }
+    
     const subTotal = Number(Sub_Total);
 const finalAmount = Number(Final_Amount);
 const discountValue = Number(Discount || 0);
@@ -3744,7 +3725,6 @@ if (
 
 
 
-// ---------------- MANUAL DISCOUNT (BEFORE GST) ----------------
 
 // ---------------- MANUAL DISCOUNT (BEFORE GST) ----------------
 
@@ -3802,18 +3782,39 @@ const taxableAmount = Number(
 );
 
 // ---------------- GST ON TAXABLE AMOUNT ----------------
+// Calculate CGST
+const cgstAmount = Number(
+  ((taxableAmount * (taxRate / 2)) / 100).toFixed(3)
+);
 
+// SGST must always equal CGST
+const sgstAmount = cgstAmount;
+
+// const taxAmount = Number(
+//   ((taxableAmount * taxRate) / 100).toFixed(2)
+// );
 const taxAmount = Number(
-  ((taxableAmount * taxRate) / 100).toFixed(2)
+  (cgstAmount + sgstAmount).toFixed(3)
 );
 
 // ---------------- FINAL AMOUNT ----------------
 
 const calculatedFinalAmount = Number(
-  (taxableAmount + taxAmount).toFixed(2)
+  (taxableAmount + taxAmount).toFixed(3)
 );
 
+// ---------------- ROUND OFF ----------------
 
+// Amount before rounding
+const amountBeforeRoundOff = calculatedFinalAmount;
+
+// Round to nearest whole rupee
+const roundedFinalAmount = Math.round(amountBeforeRoundOff);
+
+// Difference caused by rounding
+const roundOff = Number(
+  (roundedFinalAmount - amountBeforeRoundOff).toFixed(3)
+);
 
 
     // ---------------- CUSTOMER (OPTIONAL) ----------------
@@ -3852,12 +3853,7 @@ const calculatedFinalAmount = Number(
         
           //Takeaway_Order_Id = await generateNextId(connection, "TKODR", "Takeaway_Order_Id", "orders_takeaway");
 
-        //  const[takeawayResult]= await connection.execute(
-        //     `INSERT INTO orders_takeaway
-        //      ( User_Id, Customer_Id, Status, Sub_Total, Amount, Payment_Status,Delivery_Status)
-        //      VALUES ( ?, ?, 'completed', ?, ?, 'completed','pending')`,
-        //     [ userId, Customer_Id, subTotal, finalAmount]
-        //   );
+        
         const [takeawayResult] = await connection.execute(
   `INSERT INTO orders_takeaway
    (User_Id, Customer_Id, Status, Sub_Total, Amount, Payment_Status, Delivery_Status)
@@ -4052,46 +4048,91 @@ const activeFY = fy[0].Financial_Year;
 
 //  INSERT FIRST
 
+// const [invoiceRes] = await connection.execute(
+//  `INSERT INTO takeaway_invoices
+// (
+//   Takeaway_Order_Id,
+//   Invoice_Date,
+//   Financial_Year,
+//   Amount,
+//   Customer_Name,
+//   Customer_Phone,
+//   Customer_Id,
+//   Discount_Type,
+//   Discount,
+//   Delivery_Charges,
+//   Payment_Type,
+//   Coupon_Id,
+//   Coupon_Code,
+//   Coupon_Discount_Type,
+//   Coupon_Discount_Value,
+//   Tax_Type,
+//   Tax_Amount
+// )
+// VALUES (?, NOW(), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+// [
+//   Takeaway_Order_Id,
+//   activeFY,
+//   calculatedFinalAmount,
+//   normalizedCustomerName,
+//   Customer_Phone || null,
+//   Customer_Id,
+//   Discount_Type ?? "percentage",
+//   discountValue,
+//   deliveryCharges,
+//   Payment_Type ?? "Cash",
+//   Coupon_Id ?? null,
+//   Coupon_Code ?? null,
+//   Coupon_Discount_Type ?? null,
+//   couponDiscountValue,
+//   invoiceTaxType,
+//   taxAmount,
+// ]
+// );
 const [invoiceRes] = await connection.execute(
- `INSERT INTO takeaway_invoices
-(
-  Takeaway_Order_Id,
-  Invoice_Date,
-  Financial_Year,
-  Amount,
-  Customer_Name,
-  Customer_Phone,
-  Customer_Id,
-  Discount_Type,
-  Discount,
-  Delivery_Charges,
-  Payment_Type,
-  Coupon_Id,
-  Coupon_Code,
-  Coupon_Discount_Type,
-  Coupon_Discount_Value,
-  Tax_Type,
-  Tax_Amount
-)
-VALUES (?, NOW(), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-[
-  Takeaway_Order_Id,
-  activeFY,
-  calculatedFinalAmount,
-  normalizedCustomerName,
-  Customer_Phone || null,
-  Customer_Id,
-  Discount_Type ?? "percentage",
-  discountValue,
-  deliveryCharges,
-  Payment_Type ?? "Cash",
-  Coupon_Id ?? null,
-  Coupon_Code ?? null,
-  Coupon_Discount_Type ?? null,
-  couponDiscountValue,
-  invoiceTaxType,
-  taxAmount,
-]
+  `INSERT INTO takeaway_invoices
+  (
+    Takeaway_Order_Id,
+    Invoice_Date,
+    Financial_Year,
+    Amount,
+    Round_Off,
+    Final_Amount,
+    Customer_Name,
+    Customer_Phone,
+    Customer_Id,
+    Discount_Type,
+    Discount,
+    Delivery_Charges,
+    Payment_Type,
+    Coupon_Id,
+    Coupon_Code,
+    Coupon_Discount_Type,
+    Coupon_Discount_Value,
+    Tax_Type,
+    Tax_Amount
+  )
+  VALUES (?, NOW(), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  [
+    Takeaway_Order_Id,
+    activeFY,
+    amountBeforeRoundOff,
+    roundOff,
+    roundedFinalAmount,
+    normalizedCustomerName,
+    Customer_Phone || null,
+    Customer_Id,
+    Discount_Type ?? "percentage",
+    discountValue,
+    deliveryCharges,
+    Payment_Type ?? "Cash",
+    Coupon_Id ?? null,
+    Coupon_Code ?? null,
+    Coupon_Discount_Type ?? null,
+    couponDiscountValue,
+    invoiceTaxType,
+    taxAmount,
+  ]
 );
 
 // ✅ generate ID
@@ -4137,8 +4178,9 @@ console.log(
         Sub_Total: subTotal,
         Discount: discountValue,
         Discount_Type,
-        Final_Amount: calculatedFinalAmount,
-        //Final_Amount: finalAmount,
+         Amount: amountBeforeRoundOff,
+         Round_Off: roundOff,
+         Final_Amount: roundedFinalAmount,
         Payment_Type,
         Invoice_Date: new Date(),
         Financial_Year: activeFY,
@@ -4209,9 +4251,9 @@ const getAllInvoicesAndOrdersEachDay = async (req, res, next) => {
       let amountConditionPreBook = "";
 
         if (isNumber) {
-        amountConditionDine = ` OR Amount >= ?`;
-        amountConditionTakeaway = ` OR Amount >= ?`;
-        amountConditionPreBook = ` OR inv.Amount >= ?`;
+       amountConditionDine = ` OR COALESCE(Final_Amount, Amount) >= ?`;
+     amountConditionTakeaway = ` OR COALESCE(Final_Amount, Amount) >= ?`;
+      amountConditionPreBook = ` OR COALESCE(inv.Final_Amount, inv.Amount) >= ?`;
 
         amountParams.push(Number(trimmed));
       }
@@ -4250,67 +4292,7 @@ const getAllInvoicesAndOrdersEachDay = async (req, res, next) => {
     const params = [...textParams, ...amountParams];
 
   
-//  const [dineInvoices] = await connection.query(
-//       `
-//       (
-//   SELECT
-//     Invoice_Id,
-//     Order_Id,
-//     Customer_Name,
-//     Customer_Phone,
-//     Amount,
-//     Service_Charge,
-//     Service_Charge_Type,
-//     Discount,
-//     Discount_Type,
-//     Coupon_Code,
-//     Coupon_Discount_Type,
-//     Coupon_Discount_Value,
-//   Tax_Type,
-// Tax_Amount,
-//     created_at AS sort_time,
-//     Invoice_Date,
-//     'dine' AS orderType
-//   FROM invoices
-//   WHERE created_at >= ? AND created_at <= ?
-//   ${dineSearch}
-// )
 
-// UNION ALL
-
-// (
-//   SELECT
-//     inv.Pre_Book_Invoice_Id AS Invoice_Id,
-//     inv.Pre_Book_Order_Id   AS Order_Id,
-//     c.Customer_Name,
-//     c.Customer_Phone,
-//     inv.Amount,
-//     inv.Service_Charge,
-//     NULL AS Service_Charge_Type,
-//     inv.Discount,
-//     inv.Discount_Type,
-//      NULL AS Coupon_Code,
-//      NULL AS Coupon_Discount_Type,
-//     0.00 AS Coupon_Discount_Value,
-
-//     inv.Pre_Book_Invoice_Date AS sort_time,
-//     inv.Pre_Book_Invoice_Date AS Invoice_Date,
-//     'pre-book' AS orderType
-//   FROM pre_book_orders_invoices inv
-//   LEFT JOIN customers c ON c.Customer_Id = inv.Customer_Id
-//   WHERE inv.Pre_Book_Invoice_Date >= ? AND inv.Pre_Book_Invoice_Date <= ?
-//   AND EXISTS (
-//     SELECT 1 FROM pre_booked_order_tables pbot
-//     WHERE pbot.Pre_Booked_Order_Id = inv.Pre_Book_Order_Id
-//   )
-//   ${preBookSearch}
-// )
-
-// ORDER BY sort_time DESC
-// LIMIT ? OFFSET ?
-//       `,
-//      [startDate, endDate, ...params, startDate, endDate, ...params, limit, offset]
-//     );
 const [dineInvoices] = await connection.query(
   `
   (
@@ -4320,6 +4302,8 @@ const [dineInvoices] = await connection.query(
       Customer_Name,
       Customer_Phone,
       Amount,
+      Round_Off,
+      Final_Amount,
       Service_Charge,
       Service_Charge_Type,
       Discount,
@@ -4346,6 +4330,8 @@ const [dineInvoices] = await connection.query(
       c.Customer_Name,
       c.Customer_Phone,
       inv.Amount,
+      inv.Round_Off,
+      inv.Final_Amount,
       inv.Service_Charge,
       NULL AS Service_Charge_Type,
       inv.Discount,
@@ -4392,6 +4378,8 @@ const [sideInvoices] = await connection.query(
       Customer_Name,
       Customer_Phone,
       Amount,
+      Round_Off,
+      Final_Amount,
       NULL AS Service_Charge,
       Delivery_Charges,
       Discount,
@@ -4418,6 +4406,8 @@ const [sideInvoices] = await connection.query(
       c.Customer_Name,
       c.Customer_Phone,
       inv.Amount,
+     inv.Round_Off,
+      inv.Final_Amount,
       inv.Service_Charge,
       0.00 AS Delivery_Charges,
       inv.Discount,
@@ -4924,6 +4914,171 @@ couponDiscountAmount = Number(
   }
 };
 
+// const totalInvoicesEachDay = async (req, res, next) => {
+//   let connection;
+
+//   try {
+//     connection = await db.getConnection();
+
+//     const year = Number(req.query.year);
+//     const month = Number(req.query.month);
+
+//     if (!year || !month) {
+//       return res.status(400).json({
+//         success: false,
+//         message: "Year and month are required",
+//       });
+//     }
+
+//     /* =====================================================
+//        1️⃣ NORMAL DINE-IN (NOT PRE-BOOK)
+//        invoices table ONLY
+//     ===================================================== */
+//     const [dineInInvoices] = await connection.query(
+//       `
+//       SELECT
+//         DATE_FORMAT(Invoice_Date,'%Y-%m-%d') AS date,
+//         COUNT(DISTINCT Invoice_Id) AS total_dinein_invoices
+//       FROM invoices
+//       WHERE 
+//          YEAR(Invoice_Date) = ?
+//         AND MONTH(Invoice_Date) = ?
+//       GROUP BY DATE(Invoice_Date)
+//       ORDER BY DATE(Invoice_Date)
+//       `,
+//       [year, month]
+//     );
+
+//     /* =====================================================
+//        2️⃣ NORMAL TAKEAWAY
+//     ===================================================== */
+//     const [takeawayInvoices] = await connection.query(
+//       `
+//       SELECT
+//         DATE_FORMAT(ti.Invoice_Date,'%Y-%m-%d') AS date,
+//         COUNT(DISTINCT ti.Invoice_Id) AS total_takeaway_invoices
+//       FROM takeaway_invoices ti
+//       JOIN orders_takeaway ot
+//         ON ti.Takeaway_Order_Id = ot.Takeaway_Order_Id
+//       WHERE ot.Status <> 'cancelled'
+//         AND YEAR(ti.Invoice_Date) = ?
+//         AND MONTH(ti.Invoice_Date) = ?
+//       GROUP BY DATE(ti.Invoice_Date)
+//       ORDER BY DATE(ti.Invoice_Date)
+//       `,
+//       [year, month]
+//     );
+
+//     /* =====================================================
+//        3️⃣ PRE-BOOK DINE-IN (HAS TABLE)
+//        DISTINCT is CRITICAL
+//     ===================================================== */
+//     const [preBookDineInInvoices] = await connection.query(
+//       `
+//       SELECT
+//         DATE_FORMAT(pbi.Pre_Book_Invoice_Date,'%Y-%m-%d') AS date,
+//         COUNT(DISTINCT pbi.Pre_Book_Invoice_Id) AS total_pre_book_dinein_invoices
+//       FROM pre_book_orders_invoices pbi
+//       JOIN pre_booked_order_tables pbot
+//         ON pbi.Pre_Book_Order_Id = pbot.Pre_Booked_Order_Id
+//       WHERE pbot.Pre_Booked_Order_Table_Id IS NOT NULL
+//         AND YEAR(pbi.Pre_Book_Invoice_Date) = ?
+//         AND MONTH(pbi.Pre_Book_Invoice_Date) = ?
+//       GROUP BY DATE(pbi.Pre_Book_Invoice_Date)
+//       ORDER BY DATE(pbi.Pre_Book_Invoice_Date)
+//       `,
+//       [year, month]
+//     );
+
+//     /* =====================================================
+//        4️⃣ PRE-BOOK TAKEAWAY (NO TABLE)
+//     ===================================================== */
+//     const [preBookTakeawayInvoices] = await connection.query(
+//       `
+//       SELECT
+//         DATE_FORMAT(pbi.Pre_Book_Invoice_Date,'%Y-%m-%d') AS date,
+//         COUNT(DISTINCT pbi.Pre_Book_Invoice_Id) AS total_pre_book_takeaway_invoices
+//       FROM pre_book_orders_invoices pbi
+//       LEFT JOIN pre_booked_order_tables pbot
+//         ON pbi.Pre_Book_Order_Id = pbot.Pre_Booked_Order_Id
+//       WHERE pbot.Pre_Booked_Order_Table_Id IS NULL
+//         AND YEAR(pbi.Pre_Book_Invoice_Date) = ?
+//         AND MONTH(pbi.Pre_Book_Invoice_Date) = ?
+//       GROUP BY DATE(pbi.Pre_Book_Invoice_Date)
+//       ORDER BY DATE(pbi.Pre_Book_Invoice_Date)
+//       `,
+//       [year, month]
+//     );
+
+//     /* =====================================================
+//        5️⃣ TOTAL SALES — SUM EACH INVOICE ONCE
+//     ===================================================== */
+//     const [totalSalesEachDay] = await connection.query(
+//       `
+//       SELECT
+//         date,
+//         SUM(amount) AS total_sales
+//       FROM (
+
+//         /* NORMAL DINE-IN */
+//         SELECT
+//           DATE_FORMAT(Invoice_Date,'%Y-%m-%d') AS date,
+//           SUM(Amount) AS amount
+//         FROM invoices
+//         WHERE 
+//          YEAR(Invoice_Date) = ?
+//           AND MONTH(Invoice_Date) = ?
+//         GROUP BY DATE(Invoice_Date)
+
+//         UNION ALL
+
+//         /* NORMAL TAKEAWAY */
+//         SELECT
+//           DATE_FORMAT(Invoice_Date,'%Y-%m-%d') AS date,
+//           SUM(Amount) AS amount
+//         FROM takeaway_invoices
+//         WHERE YEAR(Invoice_Date) = ?
+//           AND MONTH(Invoice_Date) = ?
+//         GROUP BY DATE(Invoice_Date)
+
+//         UNION ALL
+
+//         /* PRE-BOOK (ALL — counted ONCE per invoice) */
+//         SELECT
+//           DATE_FORMAT(Pre_Book_Invoice_Date,'%Y-%m-%d') AS date,
+//           SUM(Amount) AS amount
+//         FROM pre_book_orders_invoices
+//         WHERE YEAR(Pre_Book_Invoice_Date) = ?
+//           AND MONTH(Pre_Book_Invoice_Date) = ?
+//         GROUP BY DATE(Pre_Book_Invoice_Date)
+
+//       ) x
+//       GROUP BY date
+//       ORDER BY date
+//       `,
+//       [year, month, year, month, year, month]
+//     );
+
+//     return res.status(200).json({
+//       success: true,
+//       year,
+//       month,
+//       dineInInvoices,
+//       takeawayInvoices,
+//       preBookDineInInvoices,
+//       preBookTakeawayInvoices,
+//       totalSalesEachDay,
+//     });
+
+//   } catch (err) {
+//     console.error("❌ Error fetching invoice data:", err);
+//     next(err);
+//   } finally {
+//     if (connection) connection.release();
+//   }
+// };
+
+
 const totalInvoicesEachDay = async (req, res, next) => {
   let connection;
 
@@ -4933,25 +5088,24 @@ const totalInvoicesEachDay = async (req, res, next) => {
     const year = Number(req.query.year);
     const month = Number(req.query.month);
 
-    if (!year || !month) {
+    if (!year || !month || month < 1 || month > 12) {
       return res.status(400).json({
         success: false,
-        message: "Year and month are required",
+        message: "Valid year and month are required",
       });
     }
 
     /* =====================================================
-       1️⃣ NORMAL DINE-IN (NOT PRE-BOOK)
+       1. NORMAL DINE-IN (NOT PRE-BOOK)
        invoices table ONLY
     ===================================================== */
     const [dineInInvoices] = await connection.query(
       `
       SELECT
-        DATE_FORMAT(Invoice_Date,'%Y-%m-%d') AS date,
+        DATE_FORMAT(Invoice_Date, '%Y-%m-%d') AS date,
         COUNT(DISTINCT Invoice_Id) AS total_dinein_invoices
       FROM invoices
-      WHERE 
-         YEAR(Invoice_Date) = ?
+      WHERE YEAR(Invoice_Date) = ?
         AND MONTH(Invoice_Date) = ?
       GROUP BY DATE(Invoice_Date)
       ORDER BY DATE(Invoice_Date)
@@ -4960,12 +5114,12 @@ const totalInvoicesEachDay = async (req, res, next) => {
     );
 
     /* =====================================================
-       2️⃣ NORMAL TAKEAWAY
+       2. NORMAL TAKEAWAY
     ===================================================== */
     const [takeawayInvoices] = await connection.query(
       `
       SELECT
-        DATE_FORMAT(ti.Invoice_Date,'%Y-%m-%d') AS date,
+        DATE_FORMAT(ti.Invoice_Date, '%Y-%m-%d') AS date,
         COUNT(DISTINCT ti.Invoice_Id) AS total_takeaway_invoices
       FROM takeaway_invoices ti
       JOIN orders_takeaway ot
@@ -4980,14 +5134,18 @@ const totalInvoicesEachDay = async (req, res, next) => {
     );
 
     /* =====================================================
-       3️⃣ PRE-BOOK DINE-IN (HAS TABLE)
-       DISTINCT is CRITICAL
+       3. PRE-BOOK DINE-IN (HAS TABLE)
+       DISTINCT IS IMPORTANT
     ===================================================== */
     const [preBookDineInInvoices] = await connection.query(
       `
       SELECT
-        DATE_FORMAT(pbi.Pre_Book_Invoice_Date,'%Y-%m-%d') AS date,
-        COUNT(DISTINCT pbi.Pre_Book_Invoice_Id) AS total_pre_book_dinein_invoices
+        DATE_FORMAT(
+          pbi.Pre_Book_Invoice_Date,
+          '%Y-%m-%d'
+        ) AS date,
+        COUNT(DISTINCT pbi.Pre_Book_Invoice_Id)
+          AS total_pre_book_dinein_invoices
       FROM pre_book_orders_invoices pbi
       JOIN pre_booked_order_tables pbot
         ON pbi.Pre_Book_Order_Id = pbot.Pre_Booked_Order_Id
@@ -5001,13 +5159,17 @@ const totalInvoicesEachDay = async (req, res, next) => {
     );
 
     /* =====================================================
-       4️⃣ PRE-BOOK TAKEAWAY (NO TABLE)
+       4. PRE-BOOK TAKEAWAY (NO TABLE)
     ===================================================== */
     const [preBookTakeawayInvoices] = await connection.query(
       `
       SELECT
-        DATE_FORMAT(pbi.Pre_Book_Invoice_Date,'%Y-%m-%d') AS date,
-        COUNT(DISTINCT pbi.Pre_Book_Invoice_Id) AS total_pre_book_takeaway_invoices
+        DATE_FORMAT(
+          pbi.Pre_Book_Invoice_Date,
+          '%Y-%m-%d'
+        ) AS date,
+        COUNT(DISTINCT pbi.Pre_Book_Invoice_Id)
+          AS total_pre_book_takeaway_invoices
       FROM pre_book_orders_invoices pbi
       LEFT JOIN pre_booked_order_tables pbot
         ON pbi.Pre_Book_Order_Id = pbot.Pre_Booked_Order_Id
@@ -5021,22 +5183,24 @@ const totalInvoicesEachDay = async (req, res, next) => {
     );
 
     /* =====================================================
-       5️⃣ TOTAL SALES — SUM EACH INVOICE ONCE
+       5. TOTAL SALES
+       Use Final_Amount for new invoices.
+       Fall back to Amount for old invoices (NULL).
+       Round daily sales to 2 decimal places.
     ===================================================== */
     const [totalSalesEachDay] = await connection.query(
       `
       SELECT
         date,
-        SUM(amount) AS total_sales
+        ROUND(SUM(amount), 2) AS total_sales
       FROM (
 
         /* NORMAL DINE-IN */
         SELECT
-          DATE_FORMAT(Invoice_Date,'%Y-%m-%d') AS date,
-          SUM(Amount) AS amount
+          DATE_FORMAT(Invoice_Date, '%Y-%m-%d') AS date,
+          SUM(COALESCE(Final_Amount, Amount)) AS amount
         FROM invoices
-        WHERE 
-         YEAR(Invoice_Date) = ?
+        WHERE YEAR(Invoice_Date) = ?
           AND MONTH(Invoice_Date) = ?
         GROUP BY DATE(Invoice_Date)
 
@@ -5044,8 +5208,8 @@ const totalInvoicesEachDay = async (req, res, next) => {
 
         /* NORMAL TAKEAWAY */
         SELECT
-          DATE_FORMAT(Invoice_Date,'%Y-%m-%d') AS date,
-          SUM(Amount) AS amount
+          DATE_FORMAT(Invoice_Date, '%Y-%m-%d') AS date,
+          SUM(COALESCE(Final_Amount, Amount)) AS amount
         FROM takeaway_invoices
         WHERE YEAR(Invoice_Date) = ?
           AND MONTH(Invoice_Date) = ?
@@ -5053,10 +5217,13 @@ const totalInvoicesEachDay = async (req, res, next) => {
 
         UNION ALL
 
-        /* PRE-BOOK (ALL — counted ONCE per invoice) */
+        /* PRE-BOOK */
         SELECT
-          DATE_FORMAT(Pre_Book_Invoice_Date,'%Y-%m-%d') AS date,
-          SUM(Amount) AS amount
+          DATE_FORMAT(
+            Pre_Book_Invoice_Date,
+            '%Y-%m-%d'
+          ) AS date,
+          SUM(COALESCE(Final_Amount, Amount)) AS amount
         FROM pre_book_orders_invoices
         WHERE YEAR(Pre_Book_Invoice_Date) = ?
           AND MONTH(Pre_Book_Invoice_Date) = ?
@@ -5087,6 +5254,7 @@ const totalInvoicesEachDay = async (req, res, next) => {
     if (connection) connection.release();
   }
 };
+
 
 
 

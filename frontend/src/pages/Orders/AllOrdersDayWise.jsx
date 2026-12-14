@@ -306,7 +306,7 @@ export default function AllOrdersDayWise() {
   };
   const roundMoney = (value) =>
     Number(Number(value || 0).toFixed(2));
- 
+
   const getActualDiscountAmount = (invoice, subtotal) => {
     const subTotal = Number(subtotal || 0);
     const discountValue = Number(invoice?.Discount || 0);
@@ -320,59 +320,60 @@ export default function AllOrdersDayWise() {
       Math.min(subTotal, Math.max(0, discountAmount))
     );
   };
-const getInvoiceTaxableAmount = (invoice, order, orderType) => {
-  const subtotal = Number(
-    invoice?.Sub_Total ?? order?.Sub_Total ?? 0
-  );
+  const getInvoiceTaxableAmount = (invoice, order, orderType) => {
+    const subtotal = Number(
+      invoice?.Sub_Total ?? order?.Sub_Total ?? 0
+    );
 
-  const discountAmount = getActualDiscountAmount(
-    invoice,
-    subtotal
-  );
+    const discountAmount = getActualDiscountAmount(
+      invoice,
+      subtotal
+    );
 
-  const couponDiscount = Number(
-    invoice?.Coupon_Discount_Amount || 0
-  );
+    const couponDiscount = Number(
+      invoice?.Coupon_Discount_Amount || 0
+    );
 
-  const deliveryCharges =
-    orderType === "takeaway"
-      ? Number(invoice?.Delivery_Charges || 0)
-      : 0;
+    const deliveryCharges =
+      orderType === "takeaway"
+        ? Number(invoice?.Delivery_Charges || 0)
+        : 0;
 
-  // Actual calculated charge in rupees
-  const dineInCharge = Number(
-    invoice?.Service_Charge_Amount || 0
-  );
+    // Actual calculated charge in rupees
+    const dineInCharge = Number(
+      invoice?.Service_Charge_Amount || 0
+    );
 
-  return roundMoney(
-    Math.max(
-      0,
-      subtotal -
+    return roundMoney(
+      Math.max(
+        0,
+        subtotal -
         discountAmount -
         couponDiscount +
         deliveryCharges +
         dineInCharge
-    )
-  );
-};
-const getTaxBreakdownFromTaxableAmount = (taxType, taxableAmount) => {
-  const type = String(taxType || "NONE")
-    .trim()
-    .toUpperCase();
-
+      )
+    );
+  };
+  const roundTax = (value) =>
+  Number(Number(value || 0).toFixed(3));
+ const getTaxBreakdownFromTaxableAmount = (taxType, taxableAmount) => {
+  const type = String(taxType || "NONE").trim().toUpperCase();
   const amount = roundMoney(Number(taxableAmount || 0));
 
   if (type === "NONE" || amount <= 0) return [];
 
-  // GST: split into CGST and SGST
   const gstMatch = type.match(/^GST\s*(\d+(?:\.\d+)?)\s*%?$/);
 
   if (gstMatch) {
     const rate = Number(gstMatch[1]);
     const halfRate = rate / 2;
 
-    const cgst = roundMoney((amount * halfRate) / 100);
-    const sgst = roundMoney((amount * halfRate) / 100);
+    // Calculate CGST to 3 decimal places.
+    const cgst = roundTax((amount * halfRate) / 100);
+
+    // SGST must always equal CGST.
+    const sgst = cgst;
 
     return [
       {
@@ -385,20 +386,6 @@ const getTaxBreakdownFromTaxableAmount = (taxType, taxableAmount) => {
       },
     ];
   }
-
-  // IGST: calculate full tax
-  // const igstMatch = type.match(/^IGST\s*(\d+(?:\.\d+)?)\s*%?$/);
-
-  // if (igstMatch) {
-  //   const rate = Number(igstMatch[1]);
-
-  //   return [
-  //     {
-  //       label: `IGST (${rate}%)`,
-  //       amount: roundMoney((amount * rate) / 100),
-  //     },
-  //   ];
-  // }
 
   return [];
 };
@@ -499,65 +486,87 @@ const getTaxBreakdownFromTaxableAmount = (taxType, taxableAmount) => {
   //     taxBreakdown.some((tax) => Number(tax.amount) > 0);
   // };
 
-const printBillInvoice = (data) => {
-  if (!data) return;
+  const printBillInvoice = (data) => {
+    if (!data) return;
 
-  const {
-    invoice,
-    order,
-    items = [],
-    tables = [],
-    orderType,
-    originalOrderType,
-  } = data;
+    const {
+      invoice,
+      order,
+      items = [],
+      tables = [],
+      orderType,
+      originalOrderType,
+    } = data;
 
-  console.log(data, "datainvoice", invoice);
+    console.log(data, "datainvoice", invoice);
 
-  const subtotal = Number(
-  invoice?.Sub_Total ?? order?.Sub_Total ?? 0
-);
+    const subtotal = Number(
+      invoice?.Sub_Total ?? order?.Sub_Total ?? 0
+    );
 
-const discountAmount = getActualDiscountAmount(
-  invoice,
-  subtotal
-);
+    const discountAmount = getActualDiscountAmount(
+      invoice,
+      subtotal
+    );
 
-const couponDiscount = Number(
-  invoice?.Coupon_Discount_Amount || 0
-);
+    const couponDiscount = Number(
+      invoice?.Coupon_Discount_Amount || 0
+    );
 
-const deliveryCharges =
-  orderType === "takeaway"
-    ? Number(invoice?.Delivery_Charges || 0)
-    : 0;
+    const deliveryCharges =
+      orderType === "takeaway"
+        ? Number(invoice?.Delivery_Charges || 0)
+        : 0;
 
-// Common calculation for normal and pre-book bills
-const taxableAmount = getInvoiceTaxableAmount(
-  invoice,
-  order,
-  orderType
-);
+    // Common calculation for normal and pre-book bills
+    const taxableAmount = getInvoiceTaxableAmount(
+      invoice,
+      order,
+      orderType
+    );
 
-const taxBreakdown = getTaxBreakdownFromTaxableAmount(
-  invoice?.Tax_Type,
-  taxableAmount
-);
+    const hasGST =
+  Boolean(invoice?.Tax_Type) &&
+  Number(invoice?.Tax_Amount || 0) > 0;
 
-  const getCurrentDate = () => new Date().toLocaleDateString("en-GB");
+const taxBreakdown = hasGST
+  ? getTaxBreakdownFromTaxableAmount(
+      invoice.Tax_Type,
+      taxableAmount
+    )
+  : [];
 
-  const getCurrentTime = () =>
-    new Date().toLocaleTimeString("en-US", {
-      hour: "2-digit",
-      minute: "2-digit",
-      hour12: true,
-    });
+    const amountBeforeRoundOff = Number(
+      invoice?.Amount ?? invoice?.Final_Amount ?? 0
+    );
 
-  const tableNames =
-    orderType === "dine" && tables.length
-      ? tables.map((t) => t.Table_Name).join(", ")
-      : "TAKEAWAY";
+    const roundOff =
+      invoice?.Round_Off == null
+        ? null
+        : Number(invoice.Round_Off);
 
-  const html = `<!DOCTYPE html>
+    const grandTotal = Number(
+      invoice?.Final_Amount ?? invoice?.Amount ?? 0
+    );
+    const isNewBill =
+      invoice?.Final_Amount != null &&
+      invoice?.Round_Off != null;
+
+    const getCurrentDate = () => new Date().toLocaleDateString("en-GB");
+
+    const getCurrentTime = () =>
+      new Date().toLocaleTimeString("en-US", {
+        hour: "2-digit",
+        minute: "2-digit",
+        hour12: true,
+      });
+
+    const tableNames =
+      orderType === "dine" && tables.length
+        ? tables.map((t) => t.Table_Name).join(", ")
+        : "TAKEAWAY";
+
+    const html = `<!DOCTYPE html>
 <html>
 <head>
 <meta charset="UTF-8">
@@ -674,36 +683,41 @@ const taxBreakdown = getTaxBreakdownFromTaxableAmount(
       <div style="font-size:9px">
         FSSAI No: 12826019000014
       </div>
+      ${hasGST  ? `
+  <div style="font-size:9px">
+    GSTIN: 19XXXXXXXXXXXXX
+  </div>
+` : ""}
     </div>
 
     ${invoice.Customer_Name
-      ? `
+        ? `
       <div class="info-row">
         <span class="info-label">Customer:</span>
         <span>${invoice.Customer_Name}</span>
       </div>`
-      : ``
-    }
+        : ``
+      }
 
     ${invoice.Customer_Phone
-      ? `
+        ? `
       <div class="info-row">
         <span class="info-label">Phone:</span>
         <span>${invoice.Customer_Phone}</span>
       </div>`
-      : ``
-    }
+        : ``
+      }
 
     <div class="line"></div>
 
     ${orderType == "dine"
-      ? `<div class="header-center">
+        ? `<div class="header-center">
           <b>TABLE:${tableNames}</b>
         </div>`
-      : `<div class="header-center">
+        : `<div class="header-center">
           <b>TAKEAWAY</b>
         </div>`
-    }
+      }
 
     <div class="info-row date-time">
       <span>Date: ${getCurrentDate()}</span>
@@ -724,8 +738,8 @@ const taxBreakdown = getTaxBreakdownFromTaxableAmount(
     </div>
 
     ${items
-      .map(
-        (it, i) => `
+        .map(
+          (it, i) => `
       <div class="item-row">
         <div class="col-no">${i + 1}</div>
         <div class="item-name">${it.Item_Name}</div>
@@ -733,8 +747,8 @@ const taxBreakdown = getTaxBreakdownFromTaxableAmount(
         <div class="item-amount">₹${Number(it.Amount).toFixed(2)}</div>
       </div>
     `
-      )
-      .join("")}
+        )
+        .join("")}
 
     <div class="line-solid"></div>
 
@@ -752,11 +766,10 @@ const taxBreakdown = getTaxBreakdownFromTaxableAmount(
         <div class="summary-row">
           <span>Discount</span>
           <span class="discount-percentage">
-            ${
-              invoice?.Discount_Type === "percentage"
-                ? `${invoice.Discount}% ₹${discountAmount.toFixed(2)}`
-                : `₹${discountAmount.toFixed(2)}`
-            }
+            ${invoice?.Discount_Type === "percentage"
+          ? `${invoice.Discount}% ₹${discountAmount.toFixed(2)}`
+          : `₹${discountAmount.toFixed(2)}`
+        }
           </span>
         </div>
         `
@@ -769,11 +782,10 @@ const taxBreakdown = getTaxBreakdownFromTaxableAmount(
         <div class="summary-row">
           <span>Coupon Discount&nbsp;</span>
           <span class="discount-percentage">
-            ${
-              invoice?.Coupon_Discount_Type === "PERCENT"
-                ? `${String(invoice?.Coupon_Discount_Value).padStart(2, " ")}% ₹${couponDiscount.toFixed(2)}`
-                : `₹${couponDiscount.toFixed(2)}`
-            }
+            ${invoice?.Coupon_Discount_Type === "PERCENT"
+          ? `${String(invoice?.Coupon_Discount_Value).padStart(2, " ")}% ₹${couponDiscount.toFixed(2)}`
+          : `₹${couponDiscount.toFixed(2)}`
+        }
           </span>
         </div>
         `
@@ -796,18 +808,16 @@ const taxBreakdown = getTaxBreakdownFromTaxableAmount(
         ? `
         <div class="summary-row">
           <span>
-            ${
-              originalOrderType === "pre-book"
-                ? "Service Charge"
-                : "Dine-In Charge"
-            }&nbsp;
+            ${originalOrderType === "pre-book"
+          ? "Service Charge"
+          : "Dine-In Charge"
+        }&nbsp;
           </span>
           <span class="service-percentage">
-            ${
-              invoice?.Service_Charge_Type === "percentage"
-                ? `${String(invoice.Service_Charge).padStart(2, " ")}% ₹${Number(invoice?.Service_Charge_Amount || 0).toFixed(2)}`
-                : `₹${Number(invoice?.Service_Charge_Amount || 0).toFixed(2)}`
-            }
+            ${invoice?.Service_Charge_Type === "percentage"
+          ? `${String(invoice.Service_Charge).padStart(2, " ")}% ₹${Number(invoice?.Service_Charge_Amount || 0).toFixed(2)}`
+          : `₹${Number(invoice?.Service_Charge_Amount || 0).toFixed(2)}`
+        }
           </span>
         </div>
         `
@@ -826,17 +836,40 @@ const taxBreakdown = getTaxBreakdownFromTaxableAmount(
           (tax) => `
         <div class="summary-row">
           <span>${tax.label}</span>
-          <span>₹${tax.amount.toFixed(2)}</span>
+          <span>₹${tax.amount.toFixed(3)}</span>
         </div>
         `
         )
         .join("")}
 
       <!-- TOTAL -->
-      <div class="summary-row total">
-        <span>TOTAL</span>
-        <span>₹${Number(invoice.Amount).toFixed(2)}</span>
-      </div>
+     <!-- TOTAL BEFORE ROUND OFF -->
+<!-- TOTAL -->
+<div class="summary-row ${!isNewBill ? "total" : ""}">
+  <span>TOTAL</span>
+   <span>₹${amountBeforeRoundOff.toFixed(2)}</span>
+ 
+</div>
+
+<!-- ROUND OFF AND GRAND TOTAL: NEW BILLS ONLY -->
+${isNewBill
+        ? `
+    <div class="summary-row">
+      <span>Round Off</span>
+      <span>
+      ${roundOff < 0 ? "-₹" : "₹"}${Math.abs(roundOff).toFixed(2)}
+       
+      </span>
+    </div>
+
+    <div class="summary-row total">
+      <span>GRAND TOTAL</span>
+      <span>₹${grandTotal.toFixed(2)}</span>
+   
+    </div>
+  `
+        : ""
+      }
 
     </div>
 
@@ -849,20 +882,20 @@ const taxBreakdown = getTaxBreakdownFromTaxableAmount(
 </body>
 </html>`;
 
-  /* -------- SILENT PRINT -------- */
-  const iframe = document.createElement("iframe");
-  iframe.style.display = "none";
-  document.body.appendChild(iframe);
+    /* -------- SILENT PRINT -------- */
+    const iframe = document.createElement("iframe");
+    iframe.style.display = "none";
+    document.body.appendChild(iframe);
 
-  const doc = iframe.contentWindow.document;
-  doc.open();
-  doc.write(html);
-  doc.close();
+    const doc = iframe.contentWindow.document;
+    doc.open();
+    doc.write(html);
+    doc.close();
 
-  iframe.onload = () => iframe.contentWindow.print();
+    iframe.onload = () => iframe.contentWindow.print();
 
-  setTimeout(() => document.body.removeChild(iframe), 1000);
-};
+    setTimeout(() => document.body.removeChild(iframe), 1000);
+  };
 
   //    ${Number(invoice?.Discount || 0) > 0
   //       ? `
@@ -878,271 +911,322 @@ const taxBreakdown = getTaxBreakdownFromTaxableAmount(
   // `
   //         : ``
   //       } 
-  
-const printBillViaCleanter = async (data) => {
-  try {
-    if (!data) {
-      throw new Error("Invoice data is unavailable.");
-    }
 
-    const {
-      invoice,
-      order,
-      items = [],
-      tables = [],
-      orderType,
-      originalOrderType,
-    } = data;
 
-   const subtotal = Number(
-  invoice?.Sub_Total ?? order?.Sub_Total ?? 0
-);
+  const printBillViaCleanter = async (data) => {
+    try {
+      if (!data) {
+        throw new Error("Invoice data is unavailable.");
+      }
 
-const discountAmount = getActualDiscountAmount(
-  invoice,
-  subtotal
-);
+      const {
+        invoice,
+        order,
+        items = [],
+        tables = [],
+        orderType,
+        originalOrderType,
+      } = data;
 
-const couponDiscount = Number(
-  invoice?.Coupon_Discount_Amount || 0
-);
+      const subtotal = Number(
+        invoice?.Sub_Total ?? order?.Sub_Total ?? 0
+      );
 
-const deliveryCharges =
-  orderType === "takeaway"
-    ? Number(invoice?.Delivery_Charges || 0)
-    : 0;
+      const discountAmount = getActualDiscountAmount(
+        invoice,
+        subtotal
+      );
 
-const taxableAmount = getInvoiceTaxableAmount(
-  invoice,
-  order,
-  orderType
-);
+      const couponDiscount = Number(
+        invoice?.Coupon_Discount_Amount || 0
+      );
 
-const taxBreakdown = getTaxBreakdownFromTaxableAmount(
-  invoice?.Tax_Type,
-  taxableAmount
-);
+      const deliveryCharges =
+        orderType === "takeaway"
+          ? Number(invoice?.Delivery_Charges || 0)
+          : 0;
 
-    const getCurrentDate = () => new Date().toLocaleDateString("en-GB");
+      const taxableAmount = getInvoiceTaxableAmount(
+        invoice,
+        order,
+        orderType
+      );
 
-    const getCurrentTime = () =>
-      new Date().toLocaleTimeString("en-US", {
-        hour: "2-digit",
-        minute: "2-digit",
-        hour12: true,
-      });
+    const hasGST =
+  Boolean(invoice?.Tax_Type) &&
+  Number(invoice?.Tax_Amount || 0) > 0;
 
-    const tableNames =
-      orderType === "dine" && tables.length
-        ? tables.map((table) => table.Table_Name).join(", ")
-        : "TAKEAWAY";
+const taxBreakdown = hasGST
+  ? getTaxBreakdownFromTaxableAmount(
+      invoice.Tax_Type,
+      taxableAmount
+    )
+  : [];
+      const amountBeforeRoundOff = Number(
+        invoice?.Amount ?? invoice?.Final_Amount ?? 0
+      );
 
-    const content = [];
+      const roundOff =
+        invoice?.Round_Off == null
+          ? null
+          : Number(invoice.Round_Off);
 
-    // HEADER
-    content.push({
-      type: "text",
-      text: "HELLO GUYS",
-      align: "center",
-      bold: true,
-      size: "large",
-    });
+      const grandTotal = Number(
+        invoice?.Final_Amount ?? invoice?.Amount ?? 0
+      );
 
-    content.push({
-      type: "text",
-      text: "Ph: +91 9903106989",
-      align: "center",
-    });
+      const isNewBill =
+        invoice?.Final_Amount != null &&
+        invoice?.Round_Off != null;
 
-    content.push({
-      type: "text",
-      text: "Address: Shakuntala Park, Kolkata 700061",
-      align: "center",
-    });
+      const getCurrentDate = () => new Date().toLocaleDateString("en-GB");
 
-    content.push({
-      type: "text",
-      text: "FSSAI No: 12826019000014",
-      align: "center",
-    });
+      const getCurrentTime = () =>
+        new Date().toLocaleTimeString("en-US", {
+          hour: "2-digit",
+          minute: "2-digit",
+          hour12: true,
+        });
 
-    content.push({ type: "divider" });
+      const tableNames =
+        orderType === "dine" && tables.length
+          ? tables.map((table) => table.Table_Name).join(", ")
+          : "TAKEAWAY";
 
-    // CUSTOMER DETAILS
-    if (invoice?.Customer_Name) {
-      content.push({
-        type: "row",
-        left: "Customer:",
-        right: invoice.Customer_Name,
-      });
-    }
+      const content = [];
 
-    if (invoice?.Customer_Phone) {
-      content.push({
-        type: "row",
-        left: "Phone:",
-        right: invoice.Customer_Phone,
-      });
-    }
-
-    content.push({ type: "divider" });
-
-    // ORDER TYPE AND TABLE
-    content.push({
-      type: "text",
-      text: orderType === "dine" ? "DINE-IN" : "TAKEAWAY",
-      align: "center",
-      bold: true,
-    });
-
-    if (orderType === "dine") {
+      // HEADER
       content.push({
         type: "text",
-        text: `TABLE: ${tableNames}`,
+        text: "HELLO GUYS",
+        align: "center",
+        bold: true,
+        size: "large",
+      });
+
+      content.push({
+        type: "text",
+        text: "Ph: +91 9903106989",
+        align: "center",
+      });
+
+      content.push({
+        type: "text",
+        text: "Address: Shakuntala Park, Kolkata 700061",
+        align: "center",
+      });
+
+      content.push({
+        type: "text",
+        text: "FSSAI No: 12826019000014",
+        align: "center",
+      });
+       if (hasGST) {
+        content.push({
+          type: "text",
+          text: "GSTIN: 19XXXXXXXXXXXXX",
+          align: "center",
+        });
+      }
+
+      content.push({ type: "divider" });
+
+      // CUSTOMER DETAILS
+      if (invoice?.Customer_Name) {
+        content.push({
+          type: "row",
+          left: "Customer:",
+          right: invoice.Customer_Name,
+        });
+      }
+
+      if (invoice?.Customer_Phone) {
+        content.push({
+          type: "row",
+          left: "Phone:",
+          right: invoice.Customer_Phone,
+        });
+      }
+
+      content.push({ type: "divider" });
+
+      // ORDER TYPE AND TABLE
+      content.push({
+        type: "text",
+        text: orderType === "dine" ? "DINE-IN" : "TAKEAWAY",
         align: "center",
         bold: true,
       });
-    }
 
-    content.push({
-      type: "row",
-      left: `Date: ${getCurrentDate()}`,
-      right: getCurrentTime(),
-    });
+      if (orderType === "dine") {
+        content.push({
+          type: "text",
+          text: `TABLE: ${tableNames}`,
+          align: "center",
+          bold: true,
+        });
+      }
 
-    content.push({
-      type: "row",
-      left: "Invoice:",
-      right: invoice?.Invoice_Id ?? "-",
-    });
-
-    content.push({ type: "divider" });
-
-    // ITEMS
-    content.push({
-      type: "row",
-      left: "ITEM / QTY",
-      right: "AMT",
-      bold: true,
-    });
-
-    (items || []).forEach((item) => {
       content.push({
         type: "row",
-        left: `${item?.Item_Name || ""} x${Number(item?.Quantity || 0)}`,
-        right: `Rs.${Number(item?.Amount || 0).toFixed(2)}`,
+        left: `Date: ${getCurrentDate()}`,
+        right: getCurrentTime(),
       });
-    });
 
-    content.push({ type: "divider" });
-
-    // SUBTOTAL
-    content.push({
-      type: "row",
-      left: "Subtotal",
-      right: `₹${subtotal.toFixed(2)}`,
-    });
-
-    // MANUAL DISCOUNT
-    if (discountAmount > 0) {
       content.push({
         type: "row",
-        left: "Discount",
-        right:
-          invoice?.Discount_Type === "percentage"
-            ? `${invoice.Discount}% ₹${discountAmount.toFixed(2)}`
-            : `₹${discountAmount.toFixed(2)}`,
+        left: "Invoice:",
+        right: invoice?.Invoice_Id ?? "-",
       });
-    }
 
-    // COUPON DISCOUNT
-    if (couponDiscount > 0) {
+      content.push({ type: "divider" });
+
+      // ITEMS
       content.push({
         type: "row",
-        left: "Coupon Discount",
-        right:
-          invoice?.Coupon_Discount_Type === "PERCENT"
-            ? `${invoice?.Coupon_Discount_Value}% Rs.${couponDiscount.toFixed(2)}`
-            : `₹${couponDiscount.toFixed(2)}`,
+        left: "ITEM / QTY",
+        right: "AMT",
+        bold: true,
       });
-    }
 
-    // DELIVERY CHARGES
-    if (deliveryCharges > 0) {
-      content.push({
-        type: "row",
-        left: "Delivery Charges",
-        right: `₹${deliveryCharges.toFixed(2)}`,
+      (items || []).forEach((item) => {
+        content.push({
+          type: "row",
+          left: `${item?.Item_Name || ""} x${Number(item?.Quantity || 0)}`,
+          right: `Rs.${Number(item?.Amount || 0).toFixed(2)}`,
+        });
       });
-    }
 
-    // SERVICE / DINE-IN CHARGE
-    if (Number(invoice?.Service_Charge || 0) > 0) {
+      content.push({ type: "divider" });
+
+      // SUBTOTAL
       content.push({
         type: "row",
-        left:
-          originalOrderType === "pre-book"
-            ? "Service Charge"
-            : "Dine-In Charge",
-        right:
-          invoice?.Service_Charge_Type === "percentage"
-            ? `${invoice.Service_Charge}% Rs.${Number(
+        left: "Subtotal",
+        right: `₹${subtotal.toFixed(2)}`,
+      });
+
+      // MANUAL DISCOUNT
+      if (discountAmount > 0) {
+        content.push({
+          type: "row",
+          left: "Discount",
+          right:
+            invoice?.Discount_Type === "percentage"
+              ? `${invoice.Discount}% ₹${discountAmount.toFixed(2)}`
+              : `₹${discountAmount.toFixed(2)}`,
+        });
+      }
+
+      // COUPON DISCOUNT
+      if (couponDiscount > 0) {
+        content.push({
+          type: "row",
+          left: "Coupon Discount",
+          right:
+            invoice?.Coupon_Discount_Type === "PERCENT"
+              ? `${invoice?.Coupon_Discount_Value}% Rs.${couponDiscount.toFixed(2)}`
+              : `₹${couponDiscount.toFixed(2)}`,
+        });
+      }
+
+      // DELIVERY CHARGES
+      if (deliveryCharges > 0) {
+        content.push({
+          type: "row",
+          left: "Delivery Charges",
+          right: `₹${deliveryCharges.toFixed(2)}`,
+        });
+      }
+
+      // SERVICE / DINE-IN CHARGE
+      if (Number(invoice?.Service_Charge || 0) > 0) {
+        content.push({
+          type: "row",
+          left:
+            originalOrderType === "pre-book"
+              ? "Service Charge"
+              : "Dine-In Charge",
+          right:
+            invoice?.Service_Charge_Type === "percentage"
+              ? `${invoice.Service_Charge}% Rs.${Number(
                 invoice?.Service_Charge_Amount || 0
               ).toFixed(2)}`
-            : `₹${Number(invoice?.Service_Charge_Amount || 0).toFixed(2)}`,
-      });
-    }
+              : `₹${Number(invoice?.Service_Charge_Amount || 0).toFixed(2)}`,
+        });
+      }
 
-    // TAXABLE AMOUNT
-    content.push({
-      type: "row",
-      left: "Taxable Amount",
-      right: `₹${taxableAmount.toFixed(2)}`,
-    });
-
-    // CGST / SGST
-    taxBreakdown.forEach((tax) => {
+      // TAXABLE AMOUNT
       content.push({
         type: "row",
-        left: tax.label,
-        right: `₹${tax.amount.toFixed(2)}`,
+        left: "Taxable Amount",
+        right: `₹${taxableAmount.toFixed(2)}`,
       });
-    });
 
-    // TOTAL
-    content.push({ type: "divider" });
+      // CGST / SGST
+      taxBreakdown.forEach((tax) => {
+        content.push({
+          type: "row",
+          left: tax.label,
+          right: `₹${tax.amount.toFixed(2)}`,
+        });
+      });
 
-    content.push({
-      type: "row",
-      left: "TOTAL",
-      right: `₹${Number(invoice?.Amount || 0).toFixed(2)}`,
-      bold: true,
-    });
+      // TOTAL
+      // TOTAL
+      content.push({ type: "divider" });
 
-    // FOOTER
-    content.push({ type: "divider" });
+      content.push({
+        type: "row",
+        left: "TOTAL",
+        right: `₹${amountBeforeRoundOff.toFixed(2)}`,
+      
+        bold: !isNewBill,
+      });
 
-    content.push({
-      type: "text",
-      text: "THANK YOU!",
-      align: "center",
-      bold: true,
-    });
+      // ROUND OFF AND GRAND TOTAL: NEW BILLS ONLY
+      if (isNewBill) {
+        content.push({
+          type: "row",
+          left: "Round Off",
+          right: `${roundOff < 0 ? "-₹" : "₹"}${Math.abs(roundOff).toFixed(2)}`,
 
-    content.push({
-      type: "text",
-      text: "Please Visit Again",
-      align: "center",
-    });
+         
+        });
 
-    content.push({ type: "feed", lines: 3 });
+        content.push({
+          type: "row",
+          left: "GRAND TOTAL",
+          right: `₹${grandTotal.toFixed(2)}`,
+         
+          bold: true,
+        });
+      }
 
-    await printViaCleanter(content);
-  } catch (error) {
-    console.error("Cleanter bill print error:", error);
-    throw error;
-  }
-};
+      // FOOTER
+      content.push({ type: "divider" });
+
+      content.push({
+        type: "text",
+        text: "THANK YOU!",
+        align: "center",
+        bold: true,
+      });
+
+      content.push({
+        type: "text",
+        text: "Please Visit Again",
+        align: "center",
+      });
+
+      content.push({ type: "feed", lines: 3 });
+
+      await printViaCleanter(content);
+    } catch (error) {
+      console.error("Cleanter bill print error:", error);
+      throw error;
+    }
+  };
 
 
   const handleInvoiceDelete = async () => {
@@ -1217,7 +1301,18 @@ const taxBreakdown = getTaxBreakdownFromTaxableAmount(
     // );
     console.log(data);
     const invoice = data?.invoice;
+    const amountBeforeRoundOff = Number(
+      invoice?.Amount ?? invoice?.Final_Amount ?? 0
+    );
 
+    const roundOff =
+      invoice?.Round_Off == null
+        ? null
+        : Number(invoice.Round_Off);
+
+    const grandTotal = Number(
+      invoice?.Final_Amount ?? invoice?.Amount ?? 0
+    );
     const subtotal = Number(
       invoice?.Sub_Total ?? data?.order?.Sub_Total ?? 0
     );
@@ -1246,9 +1341,9 @@ const taxBreakdown = getTaxBreakdownFromTaxableAmount(
       data?.orderType
     );
     const taxBreakdown = getTaxBreakdownFromTaxableAmount(
-  invoice?.Tax_Type,
-  taxableAmount
-);
+      invoice?.Tax_Type,
+      taxableAmount
+    );
     return (
       <div
         style={{
@@ -1261,19 +1356,7 @@ const taxBreakdown = getTaxBreakdownFromTaxableAmount(
             : "1px solid #e5e7eb",
           transition: "all 0.2s ease",
         }}
-      // style={{
-      //   backgroundColor: isTakeawayOrDineInDelivered ? "#e9ffea" : "#ffa600",
-      //   borderRadius: "8px",
-      //   overflow: "hidden",
-      //   marginBottom: "10px",
 
-      //   // ✅ GREEN BORDER WHEN DELIVERED TAKEAWAY
-      //   border: isTakeawayOrDineInDelivered
-      //     ? "1px solid #22c55e"
-      //     : "1px solid #fff",
-
-      //   transition: "all 0.2s ease",
-      // }}
       >
         <div
           style={{
@@ -1576,7 +1659,8 @@ const taxBreakdown = getTaxBreakdownFromTaxableAmount(
                     color: "#ff0000",
                   }}
                 >
-                  ₹{parseFloat(data?.invoice?.Amount).toFixed(2)}
+                  {/* ₹{parseFloat(data?.invoice?.Amount).toFixed(2)} */}
+                  ₹{grandTotal.toFixed(2)}
                 </div>
                 <div style={{ fontSize: "12px", color: "#666" }}>
                   {data.items?.length || 0} items
@@ -1775,12 +1859,13 @@ const taxBreakdown = getTaxBreakdownFromTaxableAmount(
                     className="flex justify-between py-2 text-sm"
                   >
                     <span className="text-gray-600">{tax.label}:</span>
-                    <span>₹{tax.amount.toFixed(2)}</span>
+                    {/* <span>₹{tax.amount.toFixed(2)}</span> */}
+                    <span>₹{tax.amount.toFixed(3)}</span>
                   </div>
                 ))}
 
                 {/* TOTAL */}
-                <div
+                {/* <div
                   className="flex justify-between py-3 text-lg font-bold"
                   style={{
                     borderTop: "2px solid #ff0000",
@@ -1790,6 +1875,40 @@ const taxBreakdown = getTaxBreakdownFromTaxableAmount(
                   <span>Total:</span>
                   <span className="text-red-600">
                     ₹{Number(invoice?.Amount || 0).toFixed(2)}
+                  </span>
+                </div> */}
+                {/* TOTAL BEFORE ROUND OFF */}
+                <div className="flex justify-between py-2 text-sm font-semibold">
+                  <span>Total:</span>
+                  <span>₹{amountBeforeRoundOff.toFixed(2)}</span>
+                   {/* <span>₹{amountBeforeRoundOff.toFixed(3)}</span> */}
+                </div>
+
+                {/* ROUND OFF */}
+                {roundOff !== null && (
+                  <div className="flex justify-between py-2 text-sm">
+                    <span className="text-gray-600">Round Off:</span>
+                    <span>
+                      {roundOff < 0 ? "-₹" : "₹"}
+                      {Math.abs(roundOff).toFixed(2)}
+                      {/* {Math.abs(roundOff).toFixed(3)} */}
+                    </span>
+                  </div>
+                )}
+
+                {/* GRAND TOTAL */}
+                <div
+                  className="flex justify-between py-3 text-lg font-bold"
+                  style={{
+                    borderTop: "2px solid #ff0000",
+                    marginTop: "8px",
+                  }}
+                >
+                  <span>Grand Total:</span>
+                  <span className="text-red-600">
+                    ₹{grandTotal.toFixed(2)}
+
+                     
                   </span>
                 </div>
               </div>
