@@ -320,75 +320,41 @@ export default function AllOrdersDayWise() {
       Math.min(subTotal, Math.max(0, discountAmount))
     );
   };
-  const getInvoiceTaxableAmount = (invoice, order, orderType) => {
-    const subtotal = Number(
-      invoice?.Sub_Total ?? order?.Sub_Total ?? 0
-    );
+  const getSavedTaxDetails = (invoice) => {
+    const taxableAmount =
+      invoice?.Taxable_Amount != null
+        ? Number(invoice.Taxable_Amount)
+        : null;
 
-    const discountAmount = getActualDiscountAmount(
-      invoice,
-      subtotal
-    );
+    const cgstAmount =
+      invoice?.CGST_Amount != null
+        ? Number(invoice.CGST_Amount)
+        : null;
 
-    const couponDiscount = Number(
-      invoice?.Coupon_Discount_Amount || 0
-    );
+    const sgstAmount =
+      invoice?.SGST_Amount != null
+        ? Number(invoice.SGST_Amount)
+        : null;
 
-    const deliveryCharges =
-      orderType === "takeaway"
-        ? Number(invoice?.Delivery_Charges || 0)
-        : 0;
+    const taxAmount = Number(invoice?.Tax_Amount || 0);
 
-    // Actual calculated charge in rupees
-    const dineInCharge = Number(
-      invoice?.Service_Charge_Amount || 0
-    );
+    const taxBreakdown =
+      cgstAmount !== null && sgstAmount !== null && taxAmount > 0
+        ? [
+          { label: "CGST", amount: cgstAmount },
+          { label: "SGST", amount: sgstAmount },
+        ]
+        : [];
 
-    return roundMoney(
-      Math.max(
-        0,
-        subtotal -
-        discountAmount -
-        couponDiscount +
-        deliveryCharges +
-        dineInCharge
-      )
-    );
+    return {
+      taxableAmount,
+      cgstAmount,
+      sgstAmount,
+      taxAmount,
+      taxBreakdown,
+      hasGST: taxBreakdown.length > 0,
+    };
   };
-  const roundTax = (value) =>
-  Number(Number(value || 0).toFixed(3));
- const getTaxBreakdownFromTaxableAmount = (taxType, taxableAmount) => {
-  const type = String(taxType || "NONE").trim().toUpperCase();
-  const amount = roundMoney(Number(taxableAmount || 0));
-
-  if (type === "NONE" || amount <= 0) return [];
-
-  const gstMatch = type.match(/^GST\s*(\d+(?:\.\d+)?)\s*%?$/);
-
-  if (gstMatch) {
-    const rate = Number(gstMatch[1]);
-    const halfRate = rate / 2;
-
-    // Calculate CGST to 3 decimal places.
-    const cgst = roundTax((amount * halfRate) / 100);
-
-    // SGST must always equal CGST.
-    const sgst = cgst;
-
-    return [
-      {
-        label: `CGST (${halfRate}%)`,
-        amount: cgst,
-      },
-      {
-        label: `SGST (${halfRate}%)`,
-        amount: sgst,
-      },
-    ];
-  }
-
-  return [];
-};
   const printKOTViaCleanter = async (kitchens, orderType, tables) => {
     try {
       const getCurrentDate = () => new Date().toLocaleDateString("en-GB");
@@ -519,22 +485,11 @@ export default function AllOrdersDayWise() {
         : 0;
 
     // Common calculation for normal and pre-book bills
-    const taxableAmount = getInvoiceTaxableAmount(
-      invoice,
-      order,
-      orderType
-    );
-
-    const hasGST =
-  Boolean(invoice?.Tax_Type) &&
-  Number(invoice?.Tax_Amount || 0) > 0;
-
-const taxBreakdown = hasGST
-  ? getTaxBreakdownFromTaxableAmount(
-      invoice.Tax_Type,
-      taxableAmount
-    )
-  : [];
+    const {
+      taxableAmount,
+      taxBreakdown,
+      hasGST,
+    } = getSavedTaxDetails(invoice);
 
     const amountBeforeRoundOff = Number(
       invoice?.Amount ?? invoice?.Final_Amount ?? 0
@@ -683,7 +638,7 @@ const taxBreakdown = hasGST
       <div style="font-size:9px">
         FSSAI No: 12826019000014
       </div>
-      ${hasGST  ? `
+      ${hasGST ? `
   <div style="font-size:9px">
     GSTIN: 19XXXXXXXXXXXXX
   </div>
@@ -825,26 +780,22 @@ const taxBreakdown = hasGST
       }
 
       <!-- TAXABLE AMOUNT -->
-      <div class="summary-row">
-        <span>Taxable Amount</span>
-        <span>₹${taxableAmount.toFixed(2)}</span>
-      </div>
+      ${hasGST ? `
+  <div class="summary-row">
+    <span>Taxable Amount</span>
+    <span>₹${taxableAmount.toFixed(2)}</span>
+  </div>
 
-      <!-- CGST / SGST -->
-      ${taxBreakdown
-        .map(
-          (tax) => `
-        <div class="summary-row">
-          <span>${tax.label}</span>
-          <span>₹${tax.amount.toFixed(3)}</span>
-        </div>
-        `
-        )
-        .join("")}
+  ${taxBreakdown.map((tax) => `
+    <div class="summary-row">
+      <span>${tax.label}</span>
+      <span>₹${tax.amount.toFixed(3)}</span>
+    </div>
+  `).join("")}
+` : ""}
 
-      <!-- TOTAL -->
      <!-- TOTAL BEFORE ROUND OFF -->
-<!-- TOTAL -->
+
 <div class="summary-row ${!isNewBill ? "total" : ""}">
   <span>TOTAL</span>
    <span>₹${amountBeforeRoundOff.toFixed(2)}</span>
@@ -897,20 +848,7 @@ ${isNewBill
     setTimeout(() => document.body.removeChild(iframe), 1000);
   };
 
-  //    ${Number(invoice?.Discount || 0) > 0
-  //       ? `
-  // <div class="summary-row">
-  //   <span>Discount&nbsp;</span>
-  //   <span class="discount-percentage">
-  //     ${invoice?.Discount_Type === "percentage"
-  //           ? `${String(invoice.Discount).padStart(2, " ")}% ₹${invoice?.Discount_Amount?.toFixed(2)}`
-  //           : `₹${invoice?.Discount_Amount?.toFixed(2)}`
-  //         }
-  //   </span>
-  // </div>
-  // `
-  //         : ``
-  //       } 
+
 
 
   const printBillViaCleanter = async (data) => {
@@ -946,22 +884,11 @@ ${isNewBill
           ? Number(invoice?.Delivery_Charges || 0)
           : 0;
 
-      const taxableAmount = getInvoiceTaxableAmount(
-        invoice,
-        order,
-        orderType
-      );
-
-    const hasGST =
-  Boolean(invoice?.Tax_Type) &&
-  Number(invoice?.Tax_Amount || 0) > 0;
-
-const taxBreakdown = hasGST
-  ? getTaxBreakdownFromTaxableAmount(
-      invoice.Tax_Type,
-      taxableAmount
-    )
-  : [];
+      const {
+        taxableAmount,
+        taxBreakdown,
+        hasGST,
+      } = getSavedTaxDetails(invoice);
       const amountBeforeRoundOff = Number(
         invoice?.Amount ?? invoice?.Final_Amount ?? 0
       );
@@ -1021,7 +948,7 @@ const taxBreakdown = hasGST
         text: "FSSAI No: 12826019000014",
         align: "center",
       });
-       if (hasGST) {
+      if (hasGST) {
         content.push({
           type: "text",
           text: "GSTIN: 19XXXXXXXXXXXXX",
@@ -1157,20 +1084,21 @@ const taxBreakdown = hasGST
       }
 
       // TAXABLE AMOUNT
-      content.push({
-        type: "row",
-        left: "Taxable Amount",
-        right: `₹${taxableAmount.toFixed(2)}`,
-      });
-
-      // CGST / SGST
-      taxBreakdown.forEach((tax) => {
+      if (hasGST) {
         content.push({
           type: "row",
-          left: tax.label,
-          right: `₹${tax.amount.toFixed(2)}`,
+          left: "Taxable Amount",
+          right: `₹${taxableAmount.toFixed(2)}`,
         });
-      });
+
+        taxBreakdown.forEach((tax) => {
+          content.push({
+            type: "row",
+            left: tax.label,
+            right: `₹${tax.amount.toFixed(3)}`,
+          });
+        });
+      }
 
       // TOTAL
       // TOTAL
@@ -1180,7 +1108,7 @@ const taxBreakdown = hasGST
         type: "row",
         left: "TOTAL",
         right: `₹${amountBeforeRoundOff.toFixed(2)}`,
-      
+
         bold: !isNewBill,
       });
 
@@ -1191,14 +1119,14 @@ const taxBreakdown = hasGST
           left: "Round Off",
           right: `${roundOff < 0 ? "-₹" : "₹"}${Math.abs(roundOff).toFixed(2)}`,
 
-         
+
         });
 
         content.push({
           type: "row",
           left: "GRAND TOTAL",
           right: `₹${grandTotal.toFixed(2)}`,
-         
+
           bold: true,
         });
       }
@@ -1335,15 +1263,11 @@ const taxBreakdown = hasGST
       invoice?.Service_Charge_Amount || 0
     );
 
-    const taxableAmount = getInvoiceTaxableAmount(
-      invoice,
-      data?.order,
-      data?.orderType
-    );
-    const taxBreakdown = getTaxBreakdownFromTaxableAmount(
-      invoice?.Tax_Type,
-      taxableAmount
-    );
+    const {
+      taxableAmount,
+      taxBreakdown,
+      hasGST,
+    } = getSavedTaxDetails(invoice);
     return (
       <div
         style={{
@@ -1847,22 +1771,26 @@ const taxBreakdown = hasGST
                 )}
 
                 {/* TAXABLE AMOUNT */}
-                <div className="flex justify-between py-2 text-sm font-semibold border-t border-gray-200">
-                  <span>Taxable Amount:</span>
-                  <span>₹{taxableAmount.toFixed(2)}</span>
-                </div>
+                {hasGST && (
+                  <>
+                    {/* TAXABLE AMOUNT */}
+                    <div className="flex justify-between py-2 text-sm font-semibold border-t border-gray-200">
+                      <span>Taxable Amount:</span>
+                      <span>₹{taxableAmount.toFixed(2)}</span>
+                    </div>
 
-                {/* CGST / SGST */}
-                {taxBreakdown.map((tax) => (
-                  <div
-                    key={tax.label}
-                    className="flex justify-between py-2 text-sm"
-                  >
-                    <span className="text-gray-600">{tax.label}:</span>
-                    {/* <span>₹{tax.amount.toFixed(2)}</span> */}
-                    <span>₹{tax.amount.toFixed(3)}</span>
-                  </div>
-                ))}
+                    {/* CGST / SGST */}
+                    {taxBreakdown.map((tax) => (
+                      <div
+                        key={tax.label}
+                        className="flex justify-between py-2 text-sm"
+                      >
+                        <span className="text-gray-600">{tax.label}:</span>
+                        <span>₹{tax.amount.toFixed(3)}</span>
+                      </div>
+                    ))}
+                  </>
+                )}
 
                 {/* TOTAL */}
                 {/* <div
@@ -1881,7 +1809,7 @@ const taxBreakdown = hasGST
                 <div className="flex justify-between py-2 text-sm font-semibold">
                   <span>Total:</span>
                   <span>₹{amountBeforeRoundOff.toFixed(2)}</span>
-                   {/* <span>₹{amountBeforeRoundOff.toFixed(3)}</span> */}
+                  {/* <span>₹{amountBeforeRoundOff.toFixed(3)}</span> */}
                 </div>
 
                 {/* ROUND OFF */}
@@ -1908,7 +1836,7 @@ const taxBreakdown = hasGST
                   <span className="text-red-600">
                     ₹{grandTotal.toFixed(2)}
 
-                     
+
                   </span>
                 </div>
               </div>

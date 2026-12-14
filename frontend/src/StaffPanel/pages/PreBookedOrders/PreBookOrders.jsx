@@ -36,7 +36,7 @@ import { useGetActiveTaxTypeQuery, useGetAllCategoriesQuery } from "../../../red
 
 
 
-// const socket = io("http://192.168.1.45:4000", {
+// const socket = io("http://192.168.29.2:4000", {
 //   transports: ["websocket"],
 // });
 
@@ -146,7 +146,7 @@ export default function PreBookOrders() {
 
   useEffect(() => {
     // Create the socket when this component mounts.
-    const socket = io("http://192.168.1.45:4000", {
+    const socket = io("http://192.168.29.2:4000", {
       transports: ["websocket"],
     });
 
@@ -1077,7 +1077,7 @@ const showGST = hasGST(invoiceDetails);
           {item?.Item_Image && (
             <img
               loading="lazy"
-              src={`http://192.168.1.45:4000/uploads/food-item/${item.Item_Image}`}
+              src={`http://192.168.29.2:4000/uploads/food-item/${item.Item_Image}`}
               alt={item?.Item_Name}
               className="w-full h-full object-cover opacity-90"
             />

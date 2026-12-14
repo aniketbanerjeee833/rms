@@ -268,20 +268,20 @@ export default function OrdersTakeAway() {
     Number(Number(value || 0).toFixed(2));
   const roundTax = (value) =>
   Number(Number(value || 0).toFixed(3));
-  const getCgstSgstBreakdown = (amount) => {
-    // const totalTax = roundMoney((Number(amount || 0) * 5) / 100);
+//   const getCgstSgstBreakdown = (amount) => {
+//     // const totalTax = roundMoney((Number(amount || 0) * 5) / 100);
 
-    // const cgst = roundMoney(totalTax / 2);
-    // const sgst = roundMoney(totalTax - cgst);
-    const totalTax = roundTax(
-  (Number(amount || 0) * 5) / 100
-);
+//     // const cgst = roundMoney(totalTax / 2);
+//     // const sgst = roundMoney(totalTax - cgst);
+//     const totalTax = roundTax(
+//   (Number(amount || 0) * 5) / 100
+// );
 
-const cgst = roundTax(totalTax / 2);
-const sgst = cgst;
+// const cgst = roundTax(totalTax / 2);
+// const sgst = cgst;
 
-    return { cgst, sgst };
-  };
+//     return { cgst, sgst };
+//   };
   const calculateTakeawayTotals = ({
     subTotal,
     discountType,
@@ -321,21 +321,24 @@ const sgst = cgst;
       );
     }
 
-    // Delivery charges included in taxable value
-    const taxableAmount = roundMoney(
-      subTotal -
-      manualDiscount -
-      couponDiscount +
-      deliveryCharges
-    );
+   // GST-inclusive amount
+const grossAmount = roundMoney(
+  subTotal -
+  manualDiscount -
+  couponDiscount +
+  deliveryCharges
+);
 
-    // GST on taxable value
-    const { cgst, sgst } =
-      getCgstSgstBreakdown(taxableAmount);
+// Extract 5% GST from the inclusive amount
+const taxableAmount = roundMoney(grossAmount / 1.05);
 
-    const finalAmount = roundMoney(
-      taxableAmount + cgst + sgst
-    );
+const totalTax = roundTax(grossAmount - taxableAmount);
+
+const cgst = roundTax(totalTax / 2);
+const sgst = roundTax(totalTax - cgst);
+
+// Customer pays the inclusive amount
+const finalAmount = grossAmount;
 
     return {
       manualDiscount,
@@ -382,7 +385,7 @@ const sgst = cgst;
   const summaryItems = watch("items") || [];
 
   useEffect(() => {
-    const socket = io("http://192.168.1.45:4000", {
+    const socket = io("http://192.168.29.2:4000", {
       transports: ["websocket"],
     });
 
@@ -416,8 +419,7 @@ const sgst = cgst;
   );
 
   const {
-    manualDiscount,
-    couponDiscount,
+   
     taxableAmount,
     cgstAmount,
     sgstAmount,
@@ -621,33 +623,33 @@ const sgst = cgst;
 
 
 
-const getTaxBreakdown = (subtotal, taxType) => {
-  const amount = Number(subtotal || 0);
-  const type = String(taxType || "NONE").trim().toUpperCase();
+// const getTaxBreakdown = (subtotal, taxType) => {
+//   const amount = Number(subtotal || 0);
+//   const type = String(taxType || "NONE").trim().toUpperCase();
 
-  if (type === "NONE" || amount <= 0) return [];
+//   if (type === "NONE" || amount <= 0) return [];
 
-  const gstMatch = type.match(/^GST\s*(\d+(?:\.\d+)?)\s*%?$/);
+//   const gstMatch = type.match(/^GST\s*(\d+(?:\.\d+)?)\s*%?$/);
 
-  if (gstMatch) {
-    const taxRate = Number(gstMatch[1]);
-    const halfRate = taxRate / 2;
+//   if (gstMatch) {
+//     const taxRate = Number(gstMatch[1]);
+//     const halfRate = taxRate / 2;
 
-    const cgst = roundTax(
-      (amount * halfRate) / 100
-    );
+//     const cgst = roundTax(
+//       (amount * halfRate) / 100
+//     );
 
-    // Always exactly equal to CGST
-    const sgst = cgst;
+//     // Always exactly equal to CGST
+//     const sgst = cgst;
 
-    return [
-      { label: `CGST (${halfRate}%)`, amount: cgst },
-      { label: `SGST (${halfRate}%)`, amount: sgst },
-    ];
-  }
+//     return [
+//       { label: `CGST (${halfRate}%)`, amount: cgst },
+//       { label: `SGST (${halfRate}%)`, amount: sgst },
+//     ];
+//   }
 
-  return [];
-};
+//   return [];
+// };
   const getActualDiscountAmount = (invoice, subtotal) => {
     const discountValue = Number(invoice?.Discount || 0);
 
@@ -681,33 +683,33 @@ const getTaxBreakdown = (subtotal, taxType) => {
       Math.min(remainingAmount, Math.max(0, couponAmount)).toFixed(2)
     );
   };
-  const hasGST = (invoiceDetails) => {
-    const subtotal = Number(invoiceDetails?.Sub_Total || 0);
+  // const hasGST = (invoiceDetails) => {
+  //   const subtotal = Number(invoiceDetails?.Sub_Total || 0);
 
-    const discount = getActualDiscountAmount(
-      invoiceDetails,
-      subtotal
-    );
+  //   const discount = getActualDiscountAmount(
+  //     invoiceDetails,
+  //     subtotal
+  //   );
 
-    const couponDiscount = getActualCouponDiscountAmount(
-      invoiceDetails,
-      subtotal
-    );
+  //   const couponDiscount = getActualCouponDiscountAmount(
+  //     invoiceDetails,
+  //     subtotal
+  //   );
 
-    const delivery = Number(invoiceDetails?.Delivery_Charges || 0);
+  //   const delivery = Number(invoiceDetails?.Delivery_Charges || 0);
 
-    const taxableAmount = Math.max(
-      0,
-      subtotal - discount - couponDiscount + delivery
-    );
+  //   const taxableAmount = Math.max(
+  //     0,
+  //     subtotal - discount - couponDiscount + delivery
+  //   );
 
-    const breakdown = getTaxBreakdown(
-      taxableAmount,
-      invoiceDetails?.Tax_Type
-    );
+  //   const breakdown = getTaxBreakdown(
+  //     taxableAmount,
+  //     invoiceDetails?.Tax_Type
+  //   );
 
-    return breakdown.some((tax) => Number(tax.amount) > 0);
-  };
+  //   return breakdown.some((tax) => Number(tax.amount) > 0);
+  // };
   // Mobile-only: print takeaway bill through Cleanter.
   const printInvoiceViaCleanter = async (invoiceDetails, data) => {
     try {
@@ -721,7 +723,7 @@ const getTaxBreakdown = (subtotal, taxType) => {
         });
 
       const content = [];
-      const showGST = hasGST(invoiceDetails);
+      //const showGST = hasGST(invoiceDetails);
 
       const subtotal = Number(invoiceDetails?.Sub_Total || 0);
 
@@ -739,18 +741,22 @@ const getTaxBreakdown = (subtotal, taxType) => {
         invoiceDetails?.Delivery_Charges || 0
       );
 
-      const taxableAmount = Number(
-        (
-          subtotal -
-          actualDiscountAmount -
-          actualCouponDiscountAmount +
-          deliveryCharges
-        ).toFixed(2)
-      );
+      // const taxableAmount = Number(
+      //   (
+      //     subtotal -
+      //     actualDiscountAmount -
+      //     actualCouponDiscountAmount +
+      //     deliveryCharges
+      //   ).toFixed(2)
+      // );
 
-      const taxBreakdown = showGST
-        ? getTaxBreakdown(taxableAmount, invoiceDetails?.Tax_Type)
-        : [];
+      // const taxBreakdown = showGST
+      //   ? getTaxBreakdown(taxableAmount, invoiceDetails?.Tax_Type)
+      //   : [];
+      const taxableAmount = Number(invoiceDetails?.Taxable_Amount || 0);
+const cgstAmount = Number(invoiceDetails?.CGST_Amount || 0);
+const sgstAmount = Number(invoiceDetails?.SGST_Amount || 0);
+const showGST = Number(invoiceDetails?.Tax_Amount || 0) > 0;
       // Amount before round-off
       const amountBeforeRoundOff = Number(
         invoiceDetails?.Amount ?? 0
@@ -898,20 +904,40 @@ const getTaxBreakdown = (subtotal, taxType) => {
       }
 
       // TAXABLE AMOUNT
-      content.push({
-        type: "row",
-        left: "Taxable Amount",
-        right: `₹${taxableAmount.toFixed(2)}`,
-      });
+      // content.push({
+      //   type: "row",
+      //   left: "Taxable Amount",
+      //   right: `₹${taxableAmount.toFixed(2)}`,
+      // });
 
-      // CGST / SGST
-      taxBreakdown.forEach((tax) => {
-        content.push({
-          type: "row",
-          left: tax.label,
-          right: `₹${tax.amount.toFixed(3)}`,
-        });
-      });
+      // // CGST / SGST
+      // taxBreakdown.forEach((tax) => {
+      //   content.push({
+      //     type: "row",
+      //     left: tax.label,
+      //     right: `₹${tax.amount.toFixed(3)}`,
+      //   });
+      // });
+      // TAXABLE AMOUNT + GST
+if (showGST) {
+  content.push({
+    type: "row",
+    left: "Taxable Amount",
+    right: `₹${taxableAmount.toFixed(2)}`,
+  });
+
+  content.push({
+    type: "row",
+    left: "CGST (2.5%)",
+    right: `₹${cgstAmount.toFixed(3)}`,
+  });
+
+  content.push({
+    type: "row",
+    left: "SGST (2.5%)",
+    right: `₹${sgstAmount.toFixed(3)}`,
+  });
+}
 
       content.push({ type: "divider" });
 
@@ -1074,20 +1100,25 @@ const getTaxBreakdown = (subtotal, taxType) => {
       invoiceDetails?.Delivery_Charges || 0
     );
 
-    const taxableAmount = Number(
-      (
-        subtotal -
-        actualDiscountAmount -
-        actualCouponDiscountAmount +
-        deliveryCharges
-      ).toFixed(2)
-    );
+    // const taxableAmount = Number(
+    //   (
+    //     subtotal -
+    //     actualDiscountAmount -
+    //     actualCouponDiscountAmount +
+    //     deliveryCharges
+    //   ).toFixed(2)
+    // );
 
-    const showGST = hasGST(invoiceDetails);
+    // const showGST = hasGST(invoiceDetails);
 
-    const taxBreakdown = showGST
-      ? getTaxBreakdown(taxableAmount, invoiceDetails?.Tax_Type)
-      : [];
+    // const taxBreakdown = showGST
+    //   ? getTaxBreakdown(taxableAmount, invoiceDetails?.Tax_Type)
+    //   : [];
+
+    const taxableAmount = Number(invoiceDetails?.Taxable_Amount || 0);
+const cgstAmount = Number(invoiceDetails?.CGST_Amount || 0);
+const sgstAmount = Number(invoiceDetails?.SGST_Amount || 0);
+const showGST = Number(invoiceDetails?.Tax_Amount || 0) > 0;
 
     const html = `<!DOCTYPE html>
 <html>
@@ -1379,22 +1410,24 @@ const getTaxBreakdown = (subtotal, taxType) => {
         : ""
       }
 
+ 
+  
+  ${showGST ? `
   <div class="summary-row">
     <span>Taxable Amount</span>
     <span>₹${taxableAmount.toFixed(2)}</span>
   </div>
 
-  ${taxBreakdown
-        .map(
-          (tax) => `
-          <div class="summary-row">
-            <span>${tax.label}</span>
-            <span>₹${tax.amount.toFixed(3)}</span>
-          </div>
-        `
-        )
-        .join("")
-      }
+  <div class="summary-row">
+    <span>CGST (2.5%)</span>
+    <span>₹${cgstAmount.toFixed(3)}</span>
+  </div>
+
+  <div class="summary-row">
+    <span>SGST (2.5%)</span>
+    <span>₹${sgstAmount.toFixed(3)}</span>
+  </div>
+` : ""}
 
  <!-- TOTAL BEFORE ROUND OFF -->
 <div class="summary-row">
@@ -2364,7 +2397,7 @@ ${invoiceDetails?.Round_Off != null
                                 <div className="relative h-32 bg-gradient-to-br from-[#4CA1AF22] to-[#4CA1AF44]">
                                   {item?.Item_Image && (
                                     <img loading="lazy"
-                                      src={`http://192.168.1.45:4000/uploads/food-item/${item.Item_Image}`}
+                                      src={`http://192.168.29.2:4000/uploads/food-item/${item.Item_Image}`}
                                       alt={item?.Item_Name} className="w-full h-full object-cover opacity-90" />
                                   )}
                                   <div className="absolute inset-0 bg-gradient-to-t from-black/40 via-transparent to-transparent" />
@@ -2799,7 +2832,7 @@ ${invoiceDetails?.Round_Off != null
                               <div className="relative h-28 bg-gradient-to-br from-[#4CA1AF22] to-[#4CA1AF44]">
                                 {item?.Item_Image && (
                                   <img loading="lazy"
-                                    src={`http://192.168.1.45:4000/uploads/food-item/${item.Item_Image}`}
+                                    src={`http://192.168.29.2:4000/uploads/food-item/${item.Item_Image}`}
                                     alt={item?.Item_Name} className="w-full h-full object-cover opacity-90" />
                                 )}
                                 <div className="absolute inset-0 bg-gradient-to-t from-black/40 via-transparent to-transparent" />

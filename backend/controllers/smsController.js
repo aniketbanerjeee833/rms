@@ -327,7 +327,7 @@ async function generateNextInvoiceId(connection, prefix, column, table) {
 // // const invoiceLink = `https://ancoinnovation.com/b/${billNumber}`
 // //   const invoiceLink = `http://localhost:5173/${billNumber}`
 // // //  const invoiceLink = `${"http://localhost:5173"}/${billNumber}`
-// // // const invoiceLink = `http://192.168.1.45:4000/api/staff/order/${billNumber}`;
+// // // const invoiceLink = `http://192.168.29.2:4000/api/staff/order/${billNumber}`;
 // // // const invoiceLink = `${"http://localhost:5173"}/invoice/view/${billNumber}`;
 // // // const invoiceLink = `https://ancoinnovation.com/restaurant-mangement-system/invoice/view/${Public_Token}`
 // // // const smsMessage = `Hi, Your bill from Hello Guys Shakuntala Park : Total Rs.${totalAmount} (incl. Tax). Bill No. ${billNumber}. View full details: ${invoiceLink} CLPLSE.`;
@@ -1027,7 +1027,7 @@ const generateSms = async (req, res, next) => {
     const billNumber = Invoice_Id;
 
     const invoiceLink =
-      `http://192.168.1.45:5173/${billNumber}`;
+      `http://192.168.29.2:5173/${billNumber}`;
 
     // Keep the registered DLT template text unchanged.
     const smsMessage =
@@ -1924,7 +1924,7 @@ const getPublicInvoiceHtml = async (req, res, next) => {
 //  // const invoiceLink = `https://ancoinnovation.com/b/${billNumber}`
 // //   const invoiceLink = `http://localhost:5173/${billNumber}`
 // // //  const invoiceLink = `${"http://localhost:5173"}/${billNumber}`
-// // // const invoiceLink = `http://192.168.1.45:4000/api/staff/order/${billNumber}`;
+// // // const invoiceLink = `http://192.168.29.2:4000/api/staff/order/${billNumber}`;
 // // // const invoiceLink = `${"http://localhost:5173"}/invoice/view/${billNumber}`;
 // // // const invoiceLink = `https://ancoinnovation.com/restaurant-mangement-system/invoice/view/${Public_Token}`
 // // // const smsMessage = `Hi, Your bill from Hello Guys Shakuntala Park : Total Rs.${totalAmount} (incl. Tax). Bill No. ${billNumber}. View full details: ${invoiceLink} CLPLSE.`;
@@ -1955,8 +1955,10 @@ const getPublicInvoiceHtml = async (req, res, next) => {
 
 
 
+
 const generateSmsForTakeaway = async (req, res, next) => {
   let connection;
+  let transactionStarted = false;
 
   try {
     const {
@@ -1974,11 +1976,6 @@ const generateSmsForTakeaway = async (req, res, next) => {
       Coupon_Discount_Type,
       Coupon_Discount_Value,
     } = req.body;
-
-    const normalizedCustomerName =
-      Customer_Name && Customer_Name.trim() !== ""
-        ? Customer_Name.trim()
-        : null;
 
     // --------------------------------------------
     // VALIDATION
@@ -2022,29 +2019,36 @@ const generateSmsForTakeaway = async (req, res, next) => {
       });
     }
 
-    if (subTotal < 0 || deliveryCharges < 0) {
+    if (
+      subTotal < 0 ||
+      deliveryCharges < 0 ||
+      discountValue < 0 ||
+      couponDiscountValue < 0
+    ) {
       return res.status(400).json({
         success: false,
-        message: "Subtotal and delivery charges cannot be negative.",
+        message: "Amounts and discounts cannot be negative.",
       });
     }
 
     if (
       Discount_Type === "percentage" &&
-      (discountValue < 0 || discountValue > 100)
+      discountValue > 100
     ) {
       return res.status(400).json({
         success: false,
-        message: "Discount percentage must be between 0 and 100.",
+        message: "Discount percentage cannot exceed 100.",
       });
     }
 
-    if (discountValue < 0 || couponDiscountValue < 0) {
-      return res.status(400).json({
-        success: false,
-        message: "Discount values cannot be negative.",
-      });
-    }
+    const normalizedCustomerName =
+      Customer_Name?.trim() || null;
+
+    const normalizedPhone = Customer_Phone.trim();
+
+    const normalizedCouponDiscountType = String(
+      Coupon_Discount_Type || ""
+    ).toUpperCase();
 
     // --------------------------------------------
     // DB TRANSACTION
@@ -2052,6 +2056,7 @@ const generateSmsForTakeaway = async (req, res, next) => {
 
     connection = await db.getConnection();
     await connection.beginTransaction();
+    transactionStarted = true;
 
     // --------------------------------------------
     // GET ACTIVE TAX TYPE
@@ -2072,19 +2077,18 @@ const generateSmsForTakeaway = async (req, res, next) => {
       .trim()
       .match(/^GST\s*(\d+(?:\.\d+)?)\s*%?$/i);
 
-    const taxRate = taxMatch ? Number(taxMatch[1]) : 0;
+    const taxRate = taxMatch
+      ? Number(taxMatch[1])
+      : 0;
 
     // --------------------------------------------
     // COUPON VALIDATION
     // --------------------------------------------
 
-    const normalizedCouponDiscountType = String(
-      Coupon_Discount_Type || ""
-    ).toUpperCase();
-
     if (Coupon_Code || Coupon_Id) {
       if (!Coupon_Id || !Coupon_Code) {
         await connection.rollback();
+        transactionStarted = false;
 
         return res.status(400).json({
           success: false,
@@ -2107,6 +2111,7 @@ const generateSmsForTakeaway = async (req, res, next) => {
 
       if (coupon.length === 0) {
         await connection.rollback();
+        transactionStarted = false;
 
         return res.status(404).json({
           success: false,
@@ -2118,6 +2123,7 @@ const generateSmsForTakeaway = async (req, res, next) => {
 
       if (!dbCoupon.is_active) {
         await connection.rollback();
+        transactionStarted = false;
 
         return res.status(400).json({
           success: false,
@@ -2127,6 +2133,7 @@ const generateSmsForTakeaway = async (req, res, next) => {
 
       if (dbCoupon.code !== Coupon_Code) {
         await connection.rollback();
+        transactionStarted = false;
 
         return res.status(400).json({
           success: false,
@@ -2139,6 +2146,7 @@ const generateSmsForTakeaway = async (req, res, next) => {
         normalizedCouponDiscountType
       ) {
         await connection.rollback();
+        transactionStarted = false;
 
         return res.status(400).json({
           success: false,
@@ -2147,9 +2155,11 @@ const generateSmsForTakeaway = async (req, res, next) => {
       }
 
       if (
-        Number(dbCoupon.discount_value) !== couponDiscountValue
+        Number(dbCoupon.discount_value) !==
+        couponDiscountValue
       ) {
         await connection.rollback();
+        transactionStarted = false;
 
         return res.status(400).json({
           success: false,
@@ -2163,6 +2173,7 @@ const generateSmsForTakeaway = async (req, res, next) => {
       couponDiscountValue > 100
     ) {
       await connection.rollback();
+      transactionStarted = false;
 
       return res.status(400).json({
         success: false,
@@ -2171,7 +2182,7 @@ const generateSmsForTakeaway = async (req, res, next) => {
     }
 
     // --------------------------------------------
-    // MANUAL DISCOUNT (BEFORE GST)
+    // MANUAL DISCOUNT
     // --------------------------------------------
 
     const actualDiscountAmount = Number(
@@ -2191,7 +2202,7 @@ const generateSmsForTakeaway = async (req, res, next) => {
     );
 
     // --------------------------------------------
-    // COUPON DISCOUNT (BEFORE GST)
+    // COUPON DISCOUNT
     // --------------------------------------------
 
     let actualCouponDiscountAmount = 0;
@@ -2204,6 +2215,7 @@ const generateSmsForTakeaway = async (req, res, next) => {
         actualCouponDiscountAmount = couponDiscountValue;
       } else {
         await connection.rollback();
+        transactionStarted = false;
 
         return res.status(400).json({
           success: false,
@@ -2220,45 +2232,70 @@ const generateSmsForTakeaway = async (req, res, next) => {
     );
 
     // --------------------------------------------
-    // TAXABLE AMOUNT INCLUDING DELIVERY CHARGES
+    // DISCOUNTED GST-INCLUSIVE AMOUNT
     // --------------------------------------------
 
-    const taxableAmount = Number(
+    const amountAfterDiscounts = Number(
       (
-        amountAfterManualDiscount -
-        actualCouponDiscountAmount +
-        deliveryCharges
+        subTotal -
+        actualDiscountAmount -
+        actualCouponDiscountAmount
       ).toFixed(2)
     );
 
+    // Same assumption as takeawayAddOrders:
+    // Delivery charges are GST-inclusive and use the same GST rate.
+
+    const inclusiveAmount = Number(
+      (amountAfterDiscounts + deliveryCharges).toFixed(2)
+    );
+
     // --------------------------------------------
-    // GST ON TAXABLE AMOUNT
-    // CGST AND SGST MUST ALWAYS BE EQUAL
+    // EXTRACT GST FROM INCLUSIVE AMOUNT
+    // --------------------------------------------
+
+    const taxableAmount =
+      taxRate > 0
+        ? Number(
+            (
+              (inclusiveAmount * 100) /
+              (100 + taxRate)
+            ).toFixed(2)
+          )
+        : inclusiveAmount;
+
+    const taxAmount = Number(
+      (inclusiveAmount - taxableAmount).toFixed(3)
+    );
+
+    // --------------------------------------------
+    // CGST / SGST
     // --------------------------------------------
 
     const cgstAmount = Number(
-      ((taxableAmount * (taxRate / 2)) / 100).toFixed(3)
+      (taxAmount / 2).toFixed(3)
     );
 
-    const sgstAmount = cgstAmount;
-
-    const taxAmount = Number(
-      (cgstAmount + sgstAmount).toFixed(3)
+    const sgstAmount = Number(
+      (taxAmount - cgstAmount).toFixed(3)
     );
 
     // --------------------------------------------
-    // AMOUNT BEFORE ROUND OFF
+    // FINAL AMOUNT
     // --------------------------------------------
 
-    const amountBeforeRoundOff = Number(
-      (taxableAmount + taxAmount).toFixed(3)
-    );
+    // GST is already included in the item prices.
+    // Do not add GST again.
+
+    const amountBeforeRoundOff = inclusiveAmount;
 
     // --------------------------------------------
     // ROUND OFF
     // --------------------------------------------
 
-    const roundedFinalAmount = Math.round(amountBeforeRoundOff);
+    const roundedFinalAmount = Math.round(
+      amountBeforeRoundOff
+    );
 
     const roundOff = Number(
       (roundedFinalAmount - amountBeforeRoundOff).toFixed(3)
@@ -2275,7 +2312,7 @@ const generateSmsForTakeaway = async (req, res, next) => {
        FROM customers
        WHERE Customer_Phone = ?
        LIMIT 1`,
-      [Customer_Phone]
+      [normalizedPhone]
     );
 
     if (existingCustomer) {
@@ -2285,12 +2322,13 @@ const generateSmsForTakeaway = async (req, res, next) => {
         `INSERT INTO customers
          (Customer_Name, Customer_Phone)
          VALUES (?, ?)`,
-        [normalizedCustomerName, Customer_Phone]
+        [normalizedCustomerName, normalizedPhone]
       );
 
       const id = custRes.insertId;
 
-      Customer_Id = "CUST" + id.toString().padStart(5, "0");
+      Customer_Id =
+        "CUST" + id.toString().padStart(5, "0");
 
       await connection.execute(
         `UPDATE customers
@@ -2302,7 +2340,6 @@ const generateSmsForTakeaway = async (req, res, next) => {
 
     // --------------------------------------------
     // INSERT TAKEAWAY ORDER
-    // Amount = amount before round off
     // --------------------------------------------
 
     const [orderTakeawayResult] = await connection.query(
@@ -2337,7 +2374,7 @@ const generateSmsForTakeaway = async (req, res, next) => {
     );
 
     // --------------------------------------------
-    // GENERATE KOT ID & CREATE KITCHEN ORDER
+    // GENERATE KOT
     // --------------------------------------------
 
     const [kitchenResult] = await connection.query(
@@ -2349,7 +2386,8 @@ const generateSmsForTakeaway = async (req, res, next) => {
 
     const KOT_Num = kitchenResult.insertId;
 
-    const KOT_Id = "KOT" + KOT_Num.toString().padStart(5, "0");
+    const KOT_Id =
+      "KOT" + KOT_Num.toString().padStart(5, "0");
 
     await connection.query(
       `UPDATE kitchen_orders
@@ -2359,10 +2397,10 @@ const generateSmsForTakeaway = async (req, res, next) => {
     );
 
     // --------------------------------------------
-    // INSERT ITEMS (ORDER + KITCHEN)
+    // GET ITEM IDS
     // --------------------------------------------
 
-    const itemNames = items.map((i) => i.Item_Name);
+    const itemNames = items.map((item) => item.Item_Name);
 
     const [dbItems] = await connection.query(
       `SELECT Item_Id, Item_Name
@@ -2377,18 +2415,19 @@ const generateSmsForTakeaway = async (req, res, next) => {
       itemMap.set(item.Item_Name, item.Item_Id);
     });
 
+    // --------------------------------------------
+    // INSERT ORDER ITEMS AND KITCHEN ITEMS
+    // --------------------------------------------
+
     for (const item of items) {
       const quantity = Number(item.Item_Quantity);
       const itemPrice = Number(item.Item_Price);
       const itemAmount = Number(item.Amount);
 
       if (!Number.isFinite(quantity) || quantity <= 0) {
-        await connection.rollback();
-
-        return res.status(400).json({
-          success: false,
-          message: `Invalid quantity for item: ${item.Item_Name}`,
-        });
+        throw new Error(
+          `Invalid quantity for item: ${item.Item_Name}`
+        );
       }
 
       if (
@@ -2397,47 +2436,43 @@ const generateSmsForTakeaway = async (req, res, next) => {
         itemPrice < 0 ||
         itemAmount < 0
       ) {
-        await connection.rollback();
-
-        return res.status(400).json({
-          success: false,
-          message: `Invalid price or amount for item: ${item.Item_Name}`,
-        });
+        throw new Error(
+          `Invalid price or amount for item: ${item.Item_Name}`
+        );
       }
 
       const Item_Id = itemMap.get(item.Item_Name);
 
       if (!Item_Id) {
-        await connection.rollback();
-
-        return res.status(404).json({
-          success: false,
-          message: `Item not found: ${item.Item_Name}`,
-        });
+        throw new Error(
+          `Item not found: ${item.Item_Name}`
+        );
       }
 
       // INSERT ORDER ITEM
 
-      const [orderTakeawayItemsResult] = await connection.query(
-        `INSERT INTO order_takeaway_items
-         (
-           Takeaway_Order_Id,
-           Item_Id,
-           Quantity,
-           Price,
-           Amount
-         )
-         VALUES (?, ?, ?, ?, ?)`,
-        [
-          Takeaway_Order_Id,
-          Item_Id,
-          quantity,
-          itemPrice,
-          itemAmount,
-        ]
-      );
+      const [orderTakeawayItemsResult] =
+        await connection.query(
+          `INSERT INTO order_takeaway_items
+           (
+             Takeaway_Order_Id,
+             Item_Id,
+             Quantity,
+             Price,
+             Amount
+           )
+           VALUES (?, ?, ?, ?, ?)`,
+          [
+            Takeaway_Order_Id,
+            Item_Id,
+            quantity,
+            itemPrice,
+            itemAmount,
+          ]
+        );
 
-      const OrderItemNum = orderTakeawayItemsResult.insertId;
+      const OrderItemNum =
+        orderTakeawayItemsResult.insertId;
 
       const Order_Item_Id =
         "TKODRITM" + OrderItemNum.toString().padStart(5, "0");
@@ -2451,25 +2486,27 @@ const generateSmsForTakeaway = async (req, res, next) => {
 
       // INSERT KITCHEN ITEM
 
-      const [kitchenOrderItemsResult] = await connection.query(
-        `INSERT INTO kitchen_order_items
-         (
-           KOT_Id,
-           Item_Id,
-           Item_Name,
-           Quantity,
-           Item_Status
-         )
-         VALUES (?, ?, ?, ?, 'ready')`,
-        [
-          KOT_Id,
-          Item_Id,
-          item.Item_Name,
-          quantity,
-        ]
-      );
+      const [kitchenOrderItemsResult] =
+        await connection.query(
+          `INSERT INTO kitchen_order_items
+           (
+             KOT_Id,
+             Item_Id,
+             Item_Name,
+             Quantity,
+             Item_Status
+           )
+           VALUES (?, ?, ?, ?, 'ready')`,
+          [
+            KOT_Id,
+            Item_Id,
+            item.Item_Name,
+            quantity,
+          ]
+        );
 
-      const KOTItemNum = kitchenOrderItemsResult.insertId;
+      const KOTItemNum =
+        kitchenOrderItemsResult.insertId;
 
       const KOT_Item_Id =
         "KOTITM" + KOTItemNum.toString().padStart(5, "0");
@@ -2483,7 +2520,7 @@ const generateSmsForTakeaway = async (req, res, next) => {
     }
 
     // --------------------------------------------
-    // GENERATE INVOICE
+    // GET FINANCIAL YEAR
     // --------------------------------------------
 
     const [[fy]] = await connection.query(
@@ -2494,66 +2531,67 @@ const generateSmsForTakeaway = async (req, res, next) => {
     );
 
     if (!fy) {
-      await connection.rollback();
-
-      return res.status(400).json({
-        success: false,
-        message: "No active financial year found.",
-      });
+      throw new Error("No active financial year found.");
     }
 
     // --------------------------------------------
-    // INSERT INVOICE
-    // Amount = before round off
-    // Round_Off = adjustment
-    // Final_Amount = rounded grand total
+    // INSERT TAKEAWAY INVOICE
     // --------------------------------------------
 
-    const [takeawayInvoiceResult] = await connection.query(
-      `INSERT INTO takeaway_invoices
-       (
-         Takeaway_Order_Id,
-         Invoice_Date,
-         Financial_Year,
-         Amount,
-         Round_Off,
-         Final_Amount,
-         Customer_Name,
-         Customer_Phone,
-         Customer_Id,
-         Discount_Type,
-         Discount,
-         Delivery_Charges,
-         Payment_Type,
-         Coupon_Id,
-         Coupon_Code,
-         Coupon_Discount_Type,
-         Coupon_Discount_Value,
-         Tax_Type,
-         Tax_Amount
-       )
-       VALUES (?, NOW(), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [
-        Takeaway_Order_Id,
-        fy.Financial_Year,
-        amountBeforeRoundOff,
-        roundOff,
-        roundedFinalAmount,
-        normalizedCustomerName,
-        Customer_Phone,
-        Customer_Id,
-        Discount_Type ?? "percentage",
-        discountValue,
-        deliveryCharges,
-        Payment_Type ?? "cash",
-        Coupon_Id ?? null,
-        Coupon_Code ?? null,
-        Coupon_Discount_Type ?? null,
-        couponDiscountValue,
-        invoiceTaxType,
-        taxAmount,
-      ]
-    );
+    const [takeawayInvoiceResult] =
+      await connection.query(
+        `INSERT INTO takeaway_invoices
+         (
+           Takeaway_Order_Id,
+           Invoice_Date,
+           Financial_Year,
+           Amount,
+           Round_Off,
+           Final_Amount,
+           Customer_Name,
+           Customer_Phone,
+           Customer_Id,
+           Discount_Type,
+           Discount,
+           Delivery_Charges,
+           Payment_Type,
+           Coupon_Id,
+           Coupon_Code,
+           Coupon_Discount_Type,
+           Coupon_Discount_Value,
+           Tax_Type,
+           Taxable_Amount,
+           CGST_Amount,
+           SGST_Amount,
+           Tax_Amount
+         )
+         VALUES (
+           ?, NOW(), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+         )`,
+        [
+          Takeaway_Order_Id,
+          fy.Financial_Year,
+          amountBeforeRoundOff,
+          roundOff,
+          roundedFinalAmount,
+          normalizedCustomerName,
+          normalizedPhone,
+          Customer_Id,
+          Discount_Type ?? "percentage",
+          discountValue,
+          deliveryCharges,
+          Payment_Type ?? "cash",
+          Coupon_Id ?? null,
+          Coupon_Code ?? null,
+          Coupon_Discount_Type ?? null,
+          couponDiscountValue,
+          invoiceTaxType,
+          taxableAmount,
+          cgstAmount,
+          sgstAmount,
+          taxAmount,
+        ]
+      );
 
     const Invoice_Num = takeawayInvoiceResult.insertId;
 
@@ -2568,39 +2606,44 @@ const generateSmsForTakeaway = async (req, res, next) => {
     );
 
     // --------------------------------------------
-    // PUBLIC LINK
+    // PUBLIC INVOICE LINK
     // --------------------------------------------
 
     const Public_Token = crypto.randomBytes(24).toString("hex");
 
-    const [invoicePublicLinksResult] = await connection.query(
-      `INSERT INTO invoice_public_links
-       (
-         Invoice_Id,
-         Order_Id,
-         Customer_Id,
-         Public_Token
-       )
-       VALUES (?, ?, ?, ?)`,
-      [
-        Invoice_Id,
-        Takeaway_Order_Id,
-        Customer_Id,
-        Public_Token,
-      ]
-    );
+    const [invoicePublicLinksResult] =
+      await connection.query(
+        `INSERT INTO invoice_public_links
+         (
+           Invoice_Id,
+           Order_Id,
+           Customer_Id,
+           Public_Token
+         )
+         VALUES (?, ?, ?, ?)`,
+        [
+          Invoice_Id,
+          Takeaway_Order_Id,
+          Customer_Id,
+          Public_Token,
+        ]
+      );
 
     const Invoice_Public_Link_Num =
       invoicePublicLinksResult.insertId;
 
     const Invoice_Public_Link_Id =
-      "IPLK" + Invoice_Public_Link_Num.toString().padStart(5, "0");
+      "IPLK" +
+      Invoice_Public_Link_Num.toString().padStart(5, "0");
 
     await connection.query(
       `UPDATE invoice_public_links
        SET Invoice_Public_Link_Id = ?
        WHERE id = ?`,
-      [Invoice_Public_Link_Id, Invoice_Public_Link_Num]
+      [
+        Invoice_Public_Link_Id,
+        Invoice_Public_Link_Num,
+      ]
     );
 
     // --------------------------------------------
@@ -2608,22 +2651,32 @@ const generateSmsForTakeaway = async (req, res, next) => {
     // --------------------------------------------
 
     await connection.commit();
+    transactionStarted = false;
 
     // --------------------------------------------
-    // SMS
-    // Send rounded final amount
+    // SEND SMS
     // --------------------------------------------
 
     const totalAmount = roundedFinalAmount.toFixed(2);
 
     const billNumber = Invoice_Id;
 
-    const invoiceLink = `http://192.168.1.45:5173/${billNumber}`;
+    const invoiceLink =
+      `http://192.168.29.2:5173/${billNumber}`;
 
     const smsMessage =
       `Hi, Your bill from Hello Guys Shakuntala Park : Total Rs.${totalAmount} (incl. Tax). Bill No. ${billNumber} View full details: ${invoiceLink}. HloGuy`;
 
-    const smsSent = await sendSMS(Customer_Phone, smsMessage);
+    let smsSent = false;
+
+    try {
+      smsSent = await sendSMS(
+        normalizedPhone,
+        smsMessage
+      );
+    } catch (smsError) {
+      console.error("SMS sending failed:", smsError);
+    }
 
     // --------------------------------------------
     // RESPONSE
@@ -2634,16 +2687,57 @@ const generateSmsForTakeaway = async (req, res, next) => {
       message: smsSent
         ? "Invoice generated & SMS sent successfully"
         : "Invoice generated but SMS failed",
+
       Invoice_Id,
       smsSent,
+
+      invoice: {
+        Invoice_Id,
+        Takeaway_Order_Id,
+        Customer_Name: normalizedCustomerName,
+        Customer_Phone: normalizedPhone,
+        Customer_Id,
+
+        Sub_Total: subTotal,
+
+        Discount_Type: Discount_Type ?? "percentage",
+        Discount: discountValue,
+        Actual_Discount_Amount: actualDiscountAmount,
+
+        Coupon_Id: Coupon_Id ?? null,
+        Coupon_Code: Coupon_Code ?? null,
+        Coupon_Discount_Type: Coupon_Discount_Type ?? null,
+        Coupon_Discount_Value: couponDiscountValue,
+        Actual_Coupon_Discount_Amount: actualCouponDiscountAmount,
+
+        Delivery_Charges: deliveryCharges,
+
+        Tax_Type: invoiceTaxType,
+        Taxable_Amount: taxableAmount,
+        CGST_Amount: cgstAmount,
+        SGST_Amount: sgstAmount,
+        Tax_Amount: taxAmount,
+
+        Amount: amountBeforeRoundOff,
+        Round_Off: roundOff,
+        Final_Amount: roundedFinalAmount,
+
+        Payment_Type: Payment_Type ?? "cash",
+        Financial_Year: fy.Financial_Year,
+        Invoice_Date: new Date(),
+        Order_Type: "takeaway",
+      },
     });
 
   } catch (err) {
-    if (connection) {
+    if (connection && transactionStarted) {
       await connection.rollback();
     }
 
-    console.error("❌ Error generating SMS (takeaway):", err);
+    console.error(
+      "❌ Error generating SMS (takeaway):",
+      err
+    );
 
     next(err);
 
@@ -2653,6 +2747,7 @@ const generateSmsForTakeaway = async (req, res, next) => {
     }
   }
 };
+
 
 
 
@@ -3267,7 +3362,7 @@ if (
 
     // Replace with your actual deployed public invoice URL.
     //const invoiceLink =`http://localhost:5173/${billNumber}`;
-     const invoiceLink = `http://192.168.1.45:5173/${billNumber}`;
+     const invoiceLink = `http://192.168.29.2:5173/${billNumber}`;
     const smsMessage =
       `Hi, Your bill from Hello Guys Shakuntala Park : ` +
       `Total Rs.${totalAmount} (incl. Tax). ` +

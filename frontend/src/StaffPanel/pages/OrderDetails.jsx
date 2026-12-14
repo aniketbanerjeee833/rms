@@ -20,7 +20,7 @@ import { toast } from 'react-toastify';
 import { useGetAllTablesQuery } from '../../redux/api/tableApi';
 import Spinner from '../../components/Layout/Spinner';
 
-// const socket = io("http://192.168.1.45:4000", {
+// const socket = io("http://192.168.29.2:4000", {
 //   transports: ["websocket"],
 // });
 
@@ -105,7 +105,7 @@ export default function OrderDetails() {
   // SOCKET CONNECTION AND ALL SOCKET EVENT LISTENERS
   // ---------------------------------------------------------
   useEffect(() => {
-    const socket = io("http://192.168.1.45:4000", {
+    const socket = io("http://192.168.29.2:4000", {
       transports: ["websocket"],
     });
 

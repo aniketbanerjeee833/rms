@@ -19,7 +19,7 @@ import { useDispatch } from 'react-redux';
 import { toast } from 'react-toastify';
 import { useGetAllTablesQuery } from '../../redux/api/tableApi';
 
-const socket = io("http://192.168.1.45:4000", {
+const socket = io("http://192.168.29.2:4000", {
   transports: ["websocket"],
 });
 

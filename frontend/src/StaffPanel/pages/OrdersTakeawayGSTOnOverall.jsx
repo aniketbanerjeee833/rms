@@ -106,7 +106,7 @@ export default function OrdersTakeAway() {
     isFetching,
   } = useGetAllFoodItemsQuery({ orderType: "TAKEAWAY" });
   const items = menuItems?.foodItems;
-console.log(items)
+  console.log(items)
   //console.log(tables, isLoading, "tables", menuItems, isMenuItemsLoading);
   const [elligibleForKotPrint] = useCheckItemElligibleForKOTPrintMutation();
   const lastUpdatedItemRef = useRef(null);
@@ -117,7 +117,11 @@ console.log(items)
   //console.log(nextTakeawayInvoiceId,"nextTakeawayInvoiceId",nextTakeawayInvoiceNumber);
   const { data: coupon } = useGetAllCouponsQuery();
   //console.log(coupon, "coupon");
+  // const { data: activeTaxResponse } = useGetActiveTaxTypeQuery();
 
+  // const activeTaxType =
+  //   activeTaxResponse?.data?.tax_type ||
+  //   activeTaxResponse?.tax_type
   useEffect(() => {
     const handleClickOutside = (e) => {
       if (
@@ -257,81 +261,120 @@ console.log(items)
     }
   }, [filteredItems, activeCategory]);
 
-  //console.log(filteredItems, "filteredItems");
+  console.log(filteredItems, "filteredItems");
 
   const itemRowMap = useRef({});
+  const roundMoney = (value) =>
+    Number(Number(value || 0).toFixed(2));
+  const roundTax = (value) =>
+  Number(Number(value || 0).toFixed(3));
+  const getCgstSgstBreakdown = (amount) => {
+    // const totalTax = roundMoney((Number(amount || 0) * 5) / 100);
 
+    // const cgst = roundMoney(totalTax / 2);
+    // const sgst = roundMoney(totalTax - cgst);
+    const totalTax = roundTax(
+  (Number(amount || 0) * 5) / 100
+);
+
+const cgst = roundTax(totalTax / 2);
+const sgst = cgst;
+
+    return { cgst, sgst };
+  };
+  const calculateTakeawayTotals = ({
+    subTotal,
+    discountType,
+    discountValue,
+    selectedCoupon,
+    deliveryCharges,
+  }) => {
+    // Manual discount before GST
+    let manualDiscount =
+      discountType === "percentage"
+        ? (subTotal * discountValue) / 100
+        : discountValue;
+
+    manualDiscount = roundMoney(
+      Math.min(subTotal, Math.max(0, manualDiscount))
+    );
+
+    // Coupon discount after manual discount, before GST
+    const remainingAfterManual = roundMoney(
+      subTotal - manualDiscount
+    );
+
+    let couponDiscount = 0;
+
+    if (selectedCoupon) {
+      couponDiscount =
+        selectedCoupon.discount_type === "PERCENT"
+          ? (remainingAfterManual *
+            Number(selectedCoupon.discount_value)) / 100
+          : Number(selectedCoupon.discount_value);
+
+      couponDiscount = roundMoney(
+        Math.min(
+          remainingAfterManual,
+          Math.max(0, couponDiscount)
+        )
+      );
+    }
+
+    // Delivery charges included in taxable value
+    const taxableAmount = roundMoney(
+      subTotal -
+      manualDiscount -
+      couponDiscount +
+      deliveryCharges
+    );
+
+    // GST on taxable value
+    const { cgst, sgst } =
+      getCgstSgstBreakdown(taxableAmount);
+
+    const finalAmount = roundMoney(
+      taxableAmount + cgst + sgst
+    );
+
+    return {
+      manualDiscount,
+      couponDiscount,
+      taxableAmount,
+      cgstAmount: cgst,
+      sgstAmount: sgst,
+      deliveryCharges,
+      finalAmount,
+    };
+  };
   const updateTotals = () => {
     const itemsValues = watch("items") || [];
 
     let subTotal = 0;
 
     itemsValues.forEach((item) => {
-      const price = parseFloat(item.Item_Price) || 0;
-      const qty = parseInt(item.Item_Quantity) || 0;
+      const price = Number(item.Item_Price) || 0;
+      const qty = Number(item.Item_Quantity) || 0;
 
       subTotal += price * qty;
     });
 
+    subTotal = roundMoney(subTotal);
+
     setValue("Sub_Total", subTotal.toFixed(2));
 
-    // -----------------------------
-    // MANUAL DISCOUNT
-    // -----------------------------
-    const discountType = watch("Discount_Type");
+    const totals = calculateTakeawayTotals({
+      subTotal,
+      discountType: watch("Discount_Type"),
+      discountValue: Number(watch("Discount") || 0),
+      selectedCoupon,
+      deliveryCharges: Math.max(
+        0,
+        Number(watch("Delivery_Charges") || 0)
+      ),
+    });
 
-    const discountValue = Number(watch("Discount") || 0);
-
-    let manualDiscount = 0;
-
-    if (discountType === "percentage") {
-      manualDiscount = (subTotal * discountValue) / 100;
-    } else {
-      manualDiscount = discountValue;
-    }
-
-    // -----------------------------
-    // COUPON DISCOUNT
-    // -----------------------------
-    let couponDiscount = 0;
-
-    if (selectedCoupon) {
-      if (selectedCoupon.discount_type === "PERCENT") {
-        couponDiscount =
-          (subTotal * parseFloat(selectedCoupon.discount_value)) / 100;
-      } else {
-        couponDiscount = parseFloat(selectedCoupon.discount_value);
-      }
-    }
-
-    // -----------------------------
-    // TOTAL DISCOUNT
-    // -----------------------------
-    let totalDiscount = manualDiscount + couponDiscount;
-
-    // safety
-    if (totalDiscount > subTotal) {
-      totalDiscount = subTotal;
-    }
-
-    // -----------------------------
-    // FINAL AMOUNT
-    // -----------------------------
-    // const finalAmount = subTotal - totalDiscount;
-
-    // setValue("Amount", finalAmount.toFixed(2));
-    // Delivery charges
-    const deliveryCharges = Math.max(
-      0,
-      Number(watch("Delivery_Charges") || 0)
-    );
-
-    // Final amount = subtotal - discounts + delivery charges
-    const finalAmount = Number(
-      (subTotal - totalDiscount + deliveryCharges).toFixed(2)
-    );
-
-    setValue("Amount", finalAmount.toFixed(2));
+    setValue("Amount", totals.finalAmount.toFixed(2));
   };
 
   const totalItems = Object.values(cart).reduce((sum, qty) => sum + qty, 0);
@@ -339,7 +382,7 @@ console.log(items)
   const summaryItems = watch("items") || [];
 
   useEffect(() => {
-    const socket = io("http://192.168.1.45:4000", {
+    const socket = io("http://192.168.29.2:4000", {
       transports: ["websocket"],
     });
 
@@ -365,66 +408,32 @@ console.log(items)
   const subTotal = Number(watch("Sub_Total") || 0);
 
   const discountType = watch("Discount_Type");
-
   const discountValue = Number(watch("Discount") || 0);
 
-  // -----------------------------
-  // MANUAL DISCOUNT
-  // -----------------------------
-  let manualDiscount = 0;
-
-  if (discountType === "percentage") {
-    manualDiscount = (subTotal * discountValue) / 100;
-  } else {
-    manualDiscount = discountValue;
-  }
-
-  // -----------------------------
-  // COUPON DISCOUNT
-  // -----------------------------
-  let couponDiscount = 0;
-
-  if (selectedCoupon) {
-    if (selectedCoupon.discount_type === "PERCENT") {
-      couponDiscount = (subTotal * Number(selectedCoupon.discount_value)) / 100;
-    } else {
-      couponDiscount = Number(selectedCoupon.discount_value);
-    }
-  }
-
-  // -----------------------------
-  // TOTAL DISCOUNT
-  // -----------------------------
-  let totalDiscount = manualDiscount + couponDiscount;
-
-  // safety
-  if (totalDiscount > subTotal) {
-    totalDiscount = subTotal;
-  }
-
-  // round
-  totalDiscount = Number(totalDiscount.toFixed(2));
-
-  // -----------------------------
-  // FINAL AMOUNT
-  // -----------------------------
   const deliveryCharges = Math.max(
     0,
     Number(watch("Delivery_Charges") || 0)
   );
 
-  const finalAmount = Number(
-    (subTotal - totalDiscount + deliveryCharges).toFixed(2)
-  );
-  // const finalAmount = Number((subTotal - totalDiscount).toFixed(2));
+  const {
+    manualDiscount,
+    couponDiscount,
+    taxableAmount,
+    cgstAmount,
+    sgstAmount,
+    finalAmount,
+  } = calculateTakeawayTotals({
+    subTotal,
+    discountType,
+    discountValue,
+    selectedCoupon,
+    deliveryCharges,
+  });
 
-  // console.log("updateCart", cart);
   console.log("Current form values:", formValues);
   console.log("Form errors:", errors);
 
   const handleApplyCoupon = (couponItem) => {
-    const subTotal = parseFloat(watch("Sub_Total")) || 0;
-
     if (selectedCoupon?.id === couponItem.id) {
       setSelectedCoupon(null);
 
@@ -433,27 +442,12 @@ console.log(items)
       setValue("Coupon_Discount_Type", null);
       setValue("Coupon_Discount_Value", null);
 
-      // restore original amount
-      setValue("Amount", subTotal.toFixed(2));
-
       return;
     }
 
-    // APPLY NEW coupon
     setSelectedCoupon(couponItem);
 
-    let discountAmount = 0;
-
-    if (couponItem.discount_type === "PERCENT") {
-      discountAmount = (subTotal * parseFloat(couponItem.discount_value)) / 100;
-    } else {
-      discountAmount = parseFloat(couponItem.discount_value);
-    }
-
-    const finalAmount = subTotal - discountAmount;
-
     setValue("Coupon_Id", couponItem.id);
-
     setValue("Coupon_Code", couponItem.code);
 
     setValue(
@@ -462,8 +456,6 @@ console.log(items)
     );
 
     setValue("Coupon_Discount_Value", couponItem.discount_value);
-
-    setValue("Amount", finalAmount.toFixed(2));
   };
 
   const resetOrderForm = () => {
@@ -592,79 +584,132 @@ console.log(items)
         userId: user?.User_Id,
         items: data?.items,
         Sub_Total: data?.Sub_Total,
-        // Amount: data?.Sub_Total,
+        Delivery_Charges: Number(data?.Delivery_Charges || 0),
         Final_Amount: data?.Amount,
-        Customer_Name: data.Customer_Name,
-        Customer_Phone: data.Customer_Phone,
-        Discount: data.Discount,
-        Discount_Type: data.Discount_Type,
-        Payment_Type: data.Payment_Type,
+
+        Customer_Name: data?.Customer_Name,
+        Customer_Phone: data?.Customer_Phone,
+
+        Discount: data?.Discount,
+        Discount_Type: data?.Discount_Type,
+        Payment_Type: data?.Payment_Type,
+
         Coupon_Id: selectedCoupon?.id,
-
         Coupon_Code: selectedCoupon?.code,
-
         Coupon_Discount_Type: selectedCoupon?.discount_type,
-
         Coupon_Discount_Value: selectedCoupon?.discount_value,
       };
-      console.log(payload, "payload");
 
-      const response = await generateSmsForTakeaway({
+      await generateSmsForTakeaway({
         payload,
       }).unwrap();
 
-      toast.success(" Bill sent via SMS successfully");
-      console.log(response, "response");
+      toast.success("Bill sent via SMS successfully");
+
       resetOrderForm();
       resetCustomerUI();
+
       dispatch(kitchenStaffApi.util.invalidateTags(["Kitchen-Staff"]));
+      dispatch(orderApi.util.invalidateTags(["Order"]));
+      dispatch(foodItemApi.util.invalidateTags(["Daily-Food-Item-Stock"]));
+
     } catch (err) {
       console.error(err);
-      toast.warning(" SMS request processed.it may take time.", {
-        autoClose: 5000,
-      });
+      toast.error(err?.data?.message || "Failed to generate or send invoice.");
     }
   };
 
+
+
+const getTaxBreakdown = (subtotal, taxType) => {
+  const amount = Number(subtotal || 0);
+  const type = String(taxType || "NONE").trim().toUpperCase();
+
+  if (type === "NONE" || amount <= 0) return [];
+
+  const gstMatch = type.match(/^GST\s*(\d+(?:\.\d+)?)\s*%?$/);
+
+  if (gstMatch) {
+    const taxRate = Number(gstMatch[1]);
+    const halfRate = taxRate / 2;
+
+    const cgst = roundTax(
+      (amount * halfRate) / 100
+    );
+
+    // Always exactly equal to CGST
+    const sgst = cgst;
+
+    return [
+      { label: `CGST (${halfRate}%)`, amount: cgst },
+      { label: `SGST (${halfRate}%)`, amount: sgst },
+    ];
+  }
+
+  return [];
+};
+  const getActualDiscountAmount = (invoice, subtotal) => {
+    const discountValue = Number(invoice?.Discount || 0);
+
+    const discountAmount =
+      invoice?.Discount_Type === "percentage"
+        ? (subtotal * discountValue) / 100
+        : discountValue;
+
+    return Number(
+      Math.min(subtotal, Math.max(0, discountAmount)).toFixed(2)
+    );
+  };
+  const getActualCouponDiscountAmount = (invoice, subtotal) => {
+    const manualDiscount = getActualDiscountAmount(invoice, subtotal);
+
+    const remainingAmount = Math.max(
+      0,
+      Number(subtotal || 0) - manualDiscount
+    );
+
+    if (!invoice?.Coupon_Code) return 0;
+
+    const couponValue = Number(invoice?.Coupon_Discount_Value || 0);
+
+    const couponAmount =
+      String(invoice?.Coupon_Discount_Type).toUpperCase() === "PERCENT"
+        ? (remainingAmount * couponValue) / 100
+        : couponValue;
+
+    return Number(
+      Math.min(remainingAmount, Math.max(0, couponAmount)).toFixed(2)
+    );
+  };
+  const hasGST = (invoiceDetails) => {
+    const subtotal = Number(invoiceDetails?.Sub_Total || 0);
+
+    const discount = getActualDiscountAmount(
+      invoiceDetails,
+      subtotal
+    );
+
+    const couponDiscount = getActualCouponDiscountAmount(
+      invoiceDetails,
+      subtotal
+    );
+
+    const delivery = Number(invoiceDetails?.Delivery_Charges || 0);
+
+    const taxableAmount = Math.max(
+      0,
+      subtotal - discount - couponDiscount + delivery
+    );
+
+    const breakdown = getTaxBreakdown(
+      taxableAmount,
+      invoiceDetails?.Tax_Type
+    );
+
+    return breakdown.some((tax) => Number(tax.amount) > 0);
+  };
   // Mobile-only: print takeaway bill through Cleanter.
-//   const getItemTaxBreakdown = (item) => {
-//   const taxType = String(item?.Tax_Type || "").toUpperCase();
-//   const amount = Number(item?.Amount || 0);
-
-//   const match = taxType.match(/^(GST|IGST)(\d+(?:\.\d+)?)$/);
-
-//   if (!match || amount <= 0) return null;
-
-//   const taxName = match[1];
-//   const taxRate = Number(match[2]);
-
-//   // Amount already includes tax
-//   const totalTax = (amount * taxRate) / (100 + taxRate);
-
-//   if (taxName === "GST") {
-//     const halfRate = taxRate / 2;
-//     const halfTax = totalTax / 2;
-
-//     return [
-//       {
-//         label: `CGST (${halfRate}%)`,
-//         amount: halfTax.toFixed(2),
-//       },
-//       {
-//         label: `SGST (${halfRate}%)`,
-//         amount: halfTax.toFixed(2),
-//       },
-//     ];
-//   }
-
-//   return [
-//     {
-//       label: `IGST (${taxRate}%)`,
-//       amount: totalTax.toFixed(2),
-//     },
-//   ];
-// };
- const printInvoiceViaCleanter = async (invoiceDetails, data) => {
+  const printInvoiceViaCleanter = async (invoiceDetails, data) => {
     try {
       const getCurrentDate = () => new Date().toLocaleDateString("en-GB");
 
@@ -676,6 +721,50 @@ console.log(items)
         });
 
       const content = [];
+      const showGST = hasGST(invoiceDetails);
+
+      const subtotal = Number(invoiceDetails?.Sub_Total || 0);
+
+      const actualDiscountAmount = getActualDiscountAmount(
+        invoiceDetails,
+        subtotal
+      );
+
+      const actualCouponDiscountAmount = getActualCouponDiscountAmount(
+        invoiceDetails,
+        subtotal
+      );
+
+      const deliveryCharges = Number(
+        invoiceDetails?.Delivery_Charges || 0
+      );
+
+      const taxableAmount = Number(
+        (
+          subtotal -
+          actualDiscountAmount -
+          actualCouponDiscountAmount +
+          deliveryCharges
+        ).toFixed(2)
+      );
+
+      const taxBreakdown = showGST
+        ? getTaxBreakdown(taxableAmount, invoiceDetails?.Tax_Type)
+        : [];
+      // Amount before round-off
+      const amountBeforeRoundOff = Number(
+        invoiceDetails?.Amount ?? 0
+      );
+
+      // Round-off adjustment
+      const roundOff = Number(
+        invoiceDetails?.Round_Off ?? 0
+      );
+
+      // Final payable amount
+      const total = Number(
+        invoiceDetails?.Final_Amount ?? 0
+      );
 
       content.push({
         type: "text",
@@ -702,6 +791,13 @@ console.log(items)
         text: "FSSAI No: 12826019000014",
         align: "center",
       });
+      if (showGST) {
+        content.push({
+          type: "text",
+          text: "GSTIN: 19XXXXXXXXXXXXX",
+          align: "center",
+        });
+      }
 
       content.push({ type: "divider" });
 
@@ -755,58 +851,91 @@ console.log(items)
         content.push({
           type: "row",
           left: `${item?.Item_Name || ""} x${Number(item?.Item_Quantity || 0)}`,
-          right: `Rs.${Number(item?.Amount || 0).toFixed(2)}`,
+          right: `₹${Number(item?.Amount || 0).toFixed(2)}`,
         });
       });
 
       content.push({ type: "divider" });
 
+      // SUBTOTAL
       content.push({
         type: "row",
         left: "Subtotal",
-        right: `Rs.${Number(invoiceDetails?.Sub_Total || 0).toFixed(2)}`,
+        right: `₹${subtotal.toFixed(2)}`,
       });
 
-      if (invoiceDetails?.Discount) {
+      // MANUAL DISCOUNT
+      if (actualDiscountAmount > 0) {
         content.push({
           type: "row",
           left: "Discount",
           right:
-            invoiceDetails.Discount_Type === "percentage"
-              ? `${invoiceDetails.Discount}%`
-              : `Rs.${invoiceDetails.Discount}`,
+            invoiceDetails?.Discount_Type === "percentage"
+              ? `${invoiceDetails.Discount}% -₹${actualDiscountAmount.toFixed(2)}`
+              : `-₹${actualDiscountAmount.toFixed(2)}`,
         });
       }
 
-      if (invoiceDetails?.Coupon_Code) {
+      // COUPON DISCOUNT
+      if (actualCouponDiscountAmount > 0) {
         content.push({
           type: "row",
           left: "Coupon Discount",
           right:
-            invoiceDetails.Coupon_Discount_Type === "PERCENT"
-              ? `${invoiceDetails.Coupon_Discount_Value}%`
-              : `Rs.${invoiceDetails.Coupon_Discount_Value}`,
+            String(invoiceDetails?.Coupon_Discount_Type).toUpperCase() === "PERCENT"
+              ? `${invoiceDetails.Coupon_Discount_Value}% -₹${actualCouponDiscountAmount.toFixed(2)}`
+              : `-₹${actualCouponDiscountAmount.toFixed(2)}`,
         });
       }
-      const deliveryCharges = Number(invoiceDetails?.Delivery_Charges || 0);
 
+      // DELIVERY CHARGES
       if (deliveryCharges > 0) {
         content.push({
           type: "row",
           left: "Delivery Charges",
-          right: `Rs.${deliveryCharges.toFixed(2)}`,
+          right: `₹${deliveryCharges.toFixed(2)}`,
         });
       }
 
+      // TAXABLE AMOUNT
+      content.push({
+        type: "row",
+        left: "Taxable Amount",
+        right: `₹${taxableAmount.toFixed(2)}`,
+      });
+
+      // CGST / SGST
+      taxBreakdown.forEach((tax) => {
+        content.push({
+          type: "row",
+          left: tax.label,
+          right: `₹${tax.amount.toFixed(3)}`,
+        });
+      });
+
       content.push({ type: "divider" });
 
+      // TOTAL BEFORE ROUND OFF
       content.push({
         type: "row",
         left: "TOTAL",
-        right: `Rs.${Number(invoiceDetails?.Final_Amount || 0).toFixed(2)}`,
-        bold: true,
+        right: `₹${amountBeforeRoundOff.toFixed(2)}`,
       });
 
+      // ROUND OFF — show even when 0.00
+      content.push({
+        type: "row",
+        left: "Round Off",
+        right: `${roundOff < 0 ? "-₹" : "₹"}${Math.abs(roundOff).toFixed(2)}`,
+      });
+
+      // GRAND TOTAL
+      content.push({
+        type: "row",
+        left: "GRAND TOTAL",
+        right: `₹${total.toFixed(2)}`,
+        bold: true,
+      });
       content.push({ type: "divider" });
 
       content.push({
@@ -917,7 +1046,48 @@ console.log(items)
         minute: "2-digit",
         hour12: true,
       });
-    const total = invoiceDetails?.Final_Amount ?? 0;
+    // Amount before round-off
+    const amountBeforeRoundOff = Number(
+      invoiceDetails?.Amount ?? 0
+    );
+
+    // Round-off adjustment
+    const roundOff = Number(invoiceDetails?.Round_Off ?? 0);
+
+    // Final payable amount (legacy invoices fall back to Amount)
+    const total = Number(
+      invoiceDetails?.Final_Amount ?? 0
+    );
+    const subtotal = Number(invoiceDetails?.Sub_Total || 0);
+
+    const actualDiscountAmount = getActualDiscountAmount(
+      invoiceDetails,
+      subtotal
+    );
+
+    const actualCouponDiscountAmount = getActualCouponDiscountAmount(
+      invoiceDetails,
+      subtotal
+    );
+
+    const deliveryCharges = Number(
+      invoiceDetails?.Delivery_Charges || 0
+    );
+
+    const taxableAmount = Number(
+      (
+        subtotal -
+        actualDiscountAmount -
+        actualCouponDiscountAmount +
+        deliveryCharges
+      ).toFixed(2)
+    );
+
+    const showGST = hasGST(invoiceDetails);
+
+    const taxBreakdown = showGST
+      ? getTaxBreakdown(taxableAmount, invoiceDetails?.Tax_Type)
+      : [];
 
     const html = `<!DOCTYPE html>
 <html>
@@ -1037,6 +1207,9 @@ console.log(items)
       width: 8mm;
       text-align: right;
     }
+      .discount-percentage {
+  white-space: nowrap;
+}
 
     /* SUMMARY */
     .summary {
@@ -1095,6 +1268,11 @@ console.log(items)
       <div style="font-size:9px">
         FSSAI No: 12826019000014
       </div>
+ ${showGST ? `
+  <div style="font-size:9px">
+    GSTIN: 19XXXXXXXXXXXXX
+  </div>
+` : ""}
      
     </div>
 
@@ -1155,52 +1333,93 @@ console.log(items)
     <div class="line-solid"></div>
 
     <div class="summary">
-      <div class="summary-row">
-        <span>Subtotal</span>
-        <span>₹${Number(invoiceDetails?.Sub_Total).toFixed(2)}</span>
-      </div>
 
-      ${invoiceDetails?.Discount
+  <div class="summary-row">
+    <span>Subtotal</span>
+    <span>₹${subtotal.toFixed(2)}</span>
+  </div>
+
+  ${actualDiscountAmount > 0
         ? `
-      <div class="summary-row">
-        <span>Discount</span>
-        <span>
-          ${invoiceDetails.Discount_Type === "percentage"
-          ? invoiceDetails.Discount + "%"
-          : "₹" + invoiceDetails.Discount
+        <div class="summary-row">
+          <span>Discount</span>
+          <span>
+            ${invoiceDetails?.Discount_Type === "percentage"
+          ? `${Number(invoiceDetails.Discount).toFixed(2)}% -₹${actualDiscountAmount.toFixed(2)}`
+          : `-₹${actualDiscountAmount.toFixed(2)}`
         }
-        </span>
-      </div>`
-        : ``
+          </span>
+        </div>
+      `
+        : ""
       }
-      ${invoiceDetails?.Coupon_Code
+
+  ${actualCouponDiscountAmount > 0
         ? `
-      <div class="summary-row">
-        <span>Coupon Discount</span>
-        <span>
-          ${invoiceDetails.Coupon_Discount_Type === "PERCENT"
-          ? invoiceDetails.Coupon_Discount_Value + "%"
-          : "₹" + invoiceDetails.Coupon_Discount_Value
+        <div class="summary-row">
+          <span>Coupon Discount</span>
+          <span>
+            ${String(invoiceDetails?.Coupon_Discount_Type).toUpperCase() === "PERCENT"
+          ? `${invoiceDetails.Coupon_Discount_Value}% -₹${actualCouponDiscountAmount.toFixed(2)}`
+          : `-₹${actualCouponDiscountAmount.toFixed(2)}`
         }
-        </span>
-      </div>`
-        : ``
+          </span>
+        </div>
+      `
+        : ""
       }
-      ${Number(invoiceDetails?.Delivery_Charges || 0) > 0
+
+  ${deliveryCharges > 0
+        ? `
+        <div class="summary-row">
+          <span>Delivery Charges</span>
+          <span>₹${deliveryCharges.toFixed(2)}</span>
+        </div>
+      `
+        : ""
+      }
+
+  <div class="summary-row">
+    <span>Taxable Amount</span>
+    <span>₹${taxableAmount.toFixed(2)}</span>
+  </div>
+
+  ${taxBreakdown
+        .map(
+          (tax) => `
+          <div class="summary-row">
+            <span>${tax.label}</span>
+            <span>₹${tax.amount.toFixed(3)}</span>
+          </div>
+        `
+        )
+        .join("")
+      }
+
+ <!-- TOTAL BEFORE ROUND OFF -->
+<div class="summary-row">
+  <span>TOTAL</span>
+  <span>₹${amountBeforeRoundOff.toFixed(2)}</span>
+</div>
+
+<!-- ROUND OFF -->
+${invoiceDetails?.Round_Off != null
         ? `
       <div class="summary-row">
-        <span>Delivery Charges</span>
-        <span>₹${Number(invoiceDetails.Delivery_Charges).toFixed(2)}</span>
+        <span>Round Off</span>
+        <span>${roundOff < 0 ? "-" : ""}₹${Math.abs(roundOff).toFixed(2)}</span>
       </div>
     `
-        : ``
+        : ""
       }
 
-      <div class="summary-row total">
-        <span>TOTAL</span>
-        <span>₹${Number(total).toFixed(2)}</span>
-      </div>
-    </div>
+<!-- FINAL PAYABLE AMOUNT -->
+<div class="summary-row total">
+  <span>GRAND TOTAL</span>
+  <span>₹${total.toFixed(2)}</span>
+</div>
+
+</div>
 
     <div class="footer">
       <b>THANK YOU!</b><br>
@@ -1231,20 +1450,8 @@ console.log(items)
 
     setTimeout(() => document.body.removeChild(iframe), 1000);
   };
-  // ${(data?.items || [])
-    //     .map(
-    //       (it, i) => `
-    //   <div class="item-row">
-    //     <div class="col-no">${i + 1}</div>
-    //     <div class="item-name">${it.Item_Name}</div>
-    //     <div class="item-qty">${it.Item_Quantity}</div>
-    //     <div class="item-amount">₹${Number(it.Amount).toFixed(2)}</div>
-    //   </div>
-    // `,
-    //     )
-    //     .join("")}
   useEffect(() => {
-    setValue("Amount", finalAmount.toFixed(2));
+    setValue("Amount", finalAmount.toFixed(3));
   }, [finalAmount, setValue]);
 
   const printKOTInvoice = (kitchens) => {
@@ -1838,6 +2045,7 @@ console.log(items)
                         <div className="border-t px-4 py-3 space-y-2 bg-white">
 
                           <div className="flex flex-col gap-2">
+
                             <div className="flex items-center gap-3 sm:col-span-2 ">
                               {/* Label */}
                               <span className="text-sm font-medium whitespace-nowrap">
@@ -1888,54 +2096,7 @@ console.log(items)
                                 <option value="percentage">%</option>
                               </select>
                             </div>
-                            {/* <div className="flex justify-between items-center text-base font-bold text-gray-900">
-                              <span style={{ color: "green" }}>Coupon</span>
 
-                            </div>
-                            <div className="flex flex-wrap gap-2">
-                            {coupon?.data?.filter(item => item.is_active === 1)?.map(item => {
-                              const isSelected = selectedCoupon?.id === item.id;
-                              return (
-                                <button
-                                  key={item.id}
-                                  onClick={() => handleApplyCoupon(item)}
-                                  type="button"
-                                  className={`
-                                    w-[48%] px-2 py-1 rounded-lg text-sm font-semibold border
-                                    transition-all duration-200 shadow-sm flex items-center gap-1
-                                    ${isSelected
-                                      ? "bg-red-500 text-white border-red-600 hover:bg-red-600"
-                                      : "text-green-900 bg-green-100 border-green-300 hover:bg-green-200"
-                                    }
-        `}
-                                >
-                                  {isSelected && <span className="font-bold text-white">✓</span>}
-                                  {item.code} •{" "}
-                                  {item.discount_type === "PERCENT"
-                                    ? `${item.discount_value}% OFF`
-                                    : `₹${item.discount_value} OFF`}
-                                </button>
-                              );
-                            })}
-                          </div>
-
-                        
-                          {selectedCoupon && (
-                            <div className="mt-3">
-                              <p className="text-xs text-black mb-1">Applied coupon</p>
-                              <span
-                                onClick={() => handleApplyCoupon(selectedCoupon)}
-                                className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-semibold cursor-pointer
-                 bg-red-50 text-red-600 border border-red-300 hover:bg-red-100 transition-all"
-                              >
-                                {selectedCoupon.code} •{" "}
-                                {selectedCoupon.discount_type === "PERCENT"
-                                  ? `${selectedCoupon.discount_value}% OFF`
-                                  : `₹${selectedCoupon.discount_value} OFF`}
-                                <span className="text-red-400  text-lg font-bold leading-none ml-1">×</span>
-                              </span>
-                            </div>
-                          )} */}
                             {coupon?.data?.some(item => item.is_active === 1) && (
                               <>
                                 <div className="flex justify-between items-center text-base font-bold text-gray-900">
@@ -2028,6 +2189,20 @@ console.log(items)
                                 }}
                               />
                             </div>
+                            <div className="flex justify-between items-center text-sm text-gray-700">
+                              <span>Taxable Amount</span>
+                              <span>₹{taxableAmount.toFixed(2)}</span>
+                            </div>
+
+                            <div className="flex justify-between items-center text-sm text-gray-700">
+                              <span>CGST (2.5%)</span>
+                              <span>₹{cgstAmount.toFixed(3)}</span>
+                            </div>
+
+                            <div className="flex justify-between items-center text-sm text-gray-700">
+                              <span>SGST (2.5%)</span>
+                              <span>₹{sgstAmount.toFixed(3)}</span>
+                            </div>
 
                             <div className="flex justify-between font-bold text-gray-900">
                               <span>Total</span>
@@ -2061,23 +2236,7 @@ console.log(items)
 
                             </div>
                             <div className="flex gap-2 ">
-                              {/* <button
-                            type="button"
-                            onClick={() => setShowSummary(true)}
-                            className="w-full py-2.5 px-4 flex items-center justify-center gap-2 rounded-lg text-white font-bold shadow transition hover:opacity-90"
-                            style={{ backgroundColor: "black" }}
-                          >
-                            <span className="relative">
-                              <ShoppingCart size={20} className="text-white" />
-                              {totalItems > 0 && (
-                                <span className="absolute -top-2 -right-2 bg-white text-[#ff0000] text-[10px] font-bold w-4 h-4 flex items-center justify-center rounded-full">
-                                  {totalItems}
-                                </span>
-                              )}
-                            </span>
-                            View
-                            
-                          </button> */}
+
 
                             </div>
                             <div className=" flex flex-col gap-2 ">
@@ -2192,9 +2351,9 @@ console.log(items)
                                 }
                                 onClick={() => {
                                   if (unavailable) return; // 🚫 STOP HERE
-                                  updateCart(item.id, 1, index, item.Item_Name, item.Amount);
+                                  updateCart(item.id, 1, index, item.Item_Name, item.Item_Price);
                                 }}
-                              //onClick={()=> updateCart(item.id, 1, index, item.Item_Name, item.Amount)}
+                              //onClick={()=> updateCart(item.id, 1, index, item.Item_Name, item.Item_Price)}
                               >
                                 {unavailable && (
                                   <div className="absolute top-2 left-2 bg-red-600 
@@ -2205,7 +2364,7 @@ console.log(items)
                                 <div className="relative h-32 bg-gradient-to-br from-[#4CA1AF22] to-[#4CA1AF44]">
                                   {item?.Item_Image && (
                                     <img loading="lazy"
-                                      src={`http://192.168.1.45:4000/uploads/food-item/${item.Item_Image}`}
+                                      src={`http://192.168.29.2:4000/uploads/food-item/${item.Item_Image}`}
                                       alt={item?.Item_Name} className="w-full h-full object-cover opacity-90" />
                                   )}
                                   <div className="absolute inset-0 bg-gradient-to-t from-black/40 via-transparent to-transparent" />
@@ -2220,12 +2379,12 @@ console.log(items)
                                   <div className="flex justify-between items-center mb-2">
                                     <div>
                                       <div className="text-base font-semibold text-gray-800">₹{Number(item?.Item_Price || 0).toFixed(2)}</div>
-                                      <div className="text-[10px] text-gray-500">Tax: {TAX_RATES[item?.Tax_Type]}%</div>
+                                      {/* <div className="text-[10px] text-gray-500">Tax: {TAX_RATES[item?.Tax_Type]}%</div> */}
                                     </div>
-                                    <div className="text-right">
+                                    {/* <div className="text-right">
                                       <div className="text-sm font-bold text-[#ff0000]">₹{Number(item?.Amount || 0).toFixed(2)}</div>
                                       <div className="text-[10px] text-gray-500">Total</div>
-                                    </div>
+                                    </div> */}
                                   </div>
                                   {/* <div className="flex items-center justify-between bg-[#4CA1AF10] rounded-md p-1.5">
                         <button
@@ -2242,7 +2401,7 @@ console.log(items)
                           style={{ backgroundColor: "#ff0000" }}
                           type="button"
                           disabled={unavailable}
-                          onClick={() => !unavailable && updateCart(item.id, 1, index, item.Item_Name, item.Amount)}
+                          onClick={() => !unavailable && updateCart(item.id, 1, index, item.Item_Name, item.Item_Price)}
                           className={`w-7 h-7 flex items-center justify-center rounded-md shadow transition ${unavailable ? "bg-gray-300 text-gray-500 cursor-not-allowed" : "bg-[#ff0000] text-white hover:bg-[#3a8c98]"}`}
                         >
                           <Plus className="w-3 h-3" />
@@ -2332,6 +2491,7 @@ console.log(items)
                       <div className="border-t bg-white px-4 py-3 space-y-3 flex-shrink-0">
 
                         <div className="flex flex-col gap-2">
+
                           <div className="flex items-center gap-3 sm:col-span-2 ">
                             {/* Label */}
                             <span className="text-sm font-medium whitespace-nowrap">
@@ -2382,54 +2542,7 @@ console.log(items)
                               <option value="percentage">%</option>
                             </select>
                           </div>
-                          {/* <div className="flex justify-between items-center text-base font-bold text-gray-900">
-                            <span style={{ color: "green" }}>Coupon</span>
 
-                          </div>
-                          <div className="flex flex-wrap gap-2">
-                            {coupon?.data?.filter(item => item.is_active === 1)?.map(item => {
-                              const isSelected = selectedCoupon?.id === item.id;
-                              return (
-                                <button
-                                  key={item.id}
-                                  onClick={() => handleApplyCoupon(item)}
-                                  type="button"
-                                  className={`
-          w-[48%] px-2 py-1 rounded-lg text-sm font-semibold border
-          transition-all duration-200 shadow-sm flex items-center gap-1
-          ${isSelected
-                                      ? "bg-red-500 text-white border-red-600 hover:bg-red-600"
-                                      : "text-green-900 bg-green-100 border-green-300 hover:bg-green-200"
-                                    }
-        `}
-                                >
-                                  {isSelected && <span className="font-bold text-white">✓</span>}
-                                  {item.code} •{" "}
-                                  {item.discount_type === "PERCENT"
-                                    ? `${item.discount_value}% OFF`
-                                    : `₹${item.discount_value} OFF`}
-                                </button>
-                              );
-                            })}
-                          </div>
-
-                         
-                          {selectedCoupon && (
-                            <div className="mt-3">
-                              <p className="text-xs text-black mb-1">Applied coupon</p>
-                              <span
-                                onClick={() => handleApplyCoupon(selectedCoupon)}
-                                className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-semibold cursor-pointer
-                 bg-red-50 text-red-600 border border-red-300 hover:bg-red-100 transition-all"
-                              >
-                                {selectedCoupon.code} •{" "}
-                                {selectedCoupon.discount_type === "PERCENT"
-                                  ? `${selectedCoupon.discount_value}% OFF`
-                                  : `₹${selectedCoupon.discount_value} OFF`}
-                                <span className="text-red-400 font-bold text-lg leading-none ml-1">×</span>
-                              </span>
-                            </div>
-                          )} */}
                           {coupon?.data?.filter(item => Number(item.is_active) === 1).length > 0 && (
                             <>
                               <div className="flex justify-between items-center text-base font-bold text-gray-900">
@@ -2493,28 +2606,7 @@ console.log(items)
                           )}
 
                           {/* Selected chips shown below */}
-                          {/* {selectedCoupon && (
-                            <div className="flex flex-wrap gap-2 mt-3">
-                              <span
-                                onClick={() => handleApplyCoupon(selectedCoupon)}
-                                className="
-        inline-flex items-center gap-1 px-3 py-1 rounded-full
-        text-xs font-semibold cursor-pointer
-        bg-red-50 text-red-600 border border-red-300
-        hover:bg-red-100 transition-all
-      "
-                              >
-                                {selectedCoupon.code} •{" "}
-                                {selectedCoupon.discount_type === "PERCENT"
-                                  ? `${selectedCoupon.discount_value}% OFF`
-                                  : `₹${selectedCoupon.discount_value} OFF`}
 
-                                <span className="text-red-500 font-bold text-sm leading-none">
-                                  ×
-                                </span>
-                              </span>
-                            </div>
-                          )} */}
                           <div className="flex items-center gap-3">
                             <span className="text-sm font-medium whitespace-nowrap">
                               Delivery Charges
@@ -2547,6 +2639,20 @@ console.log(items)
                                 });
                               }}
                             />
+                          </div>
+                          <div className="flex justify-between items-center text-sm text-gray-700">
+                            <span>Taxable Amount</span>
+                            <span>₹{taxableAmount.toFixed(2)}</span>
+                          </div>
+
+                          <div className="flex justify-between items-center text-sm text-gray-700">
+                            <span>CGST (2.5%)</span>
+                            <span>₹{cgstAmount.toFixed(3)}</span>
+                          </div>
+
+                          <div className="flex justify-between items-center text-sm text-gray-700">
+                            <span>SGST (2.5%)</span>
+                            <span>₹{sgstAmount.toFixed(3)}</span>
                           </div>
                           <div className="flex justify-between items-center text-base font-bold text-gray-900">
                             <span>Total</span>
@@ -2681,9 +2787,9 @@ console.log(items)
                        `}
                               onClick={() => {
                                 if (unavailable) return; // 🚫 STOP HERE
-                                updateCart(item.id, 1, index, item.Item_Name, item.Amount);
+                                updateCart(item.id, 1, index, item.Item_Name, item.Item_Price);
                               }}
-                            //onClick={()=> updateCart(item.id, 1, index, item.Item_Name, item.Amount)}
+                            //onClick={()=> updateCart(item.id, 1, index, item.Item_Name, item.Item_Price)}
                             >
                               {unavailable && (
                                 <div className="absolute top-2 left-2 bg-red-600 text-white text-[10px] px-2 py-1 rounded shadow z-10">
@@ -2693,7 +2799,7 @@ console.log(items)
                               <div className="relative h-28 bg-gradient-to-br from-[#4CA1AF22] to-[#4CA1AF44]">
                                 {item?.Item_Image && (
                                   <img loading="lazy"
-                                    src={`http://192.168.1.45:4000/uploads/food-item/${item.Item_Image}`}
+                                    src={`http://192.168.29.2:4000/uploads/food-item/${item.Item_Image}`}
                                     alt={item?.Item_Name} className="w-full h-full object-cover opacity-90" />
                                 )}
                                 <div className="absolute inset-0 bg-gradient-to-t from-black/40 via-transparent to-transparent" />
@@ -2706,12 +2812,12 @@ console.log(items)
                                 <div className="flex justify-between items-center mb-1.5">
                                   <div>
                                     <div className="text-sm font-semibold text-gray-800">₹{Number(item?.Item_Price || 0).toFixed(2)}</div>
-                                    <div className="text-[9px] text-gray-500">Tax: {TAX_RATES[item?.Tax_Type]}%</div>
+                                    {/* <div className="text-[9px] text-gray-500">Tax: {TAX_RATES[item?.Tax_Type]}%</div> */}
                                   </div>
-                                  <div className="text-right">
+                                  {/* <div className="text-right">
                                     <div className="text-xs font-bold text-[#ff0000]">₹{Number(item?.Amount || 0).toFixed(2)}</div>
                                     <div className="text-[9px] text-gray-500">Total</div>
-                                  </div>
+                                  </div> */}
                                 </div>
                                 {/* <div className="flex items-center justify-between bg-[#4CA1AF10] rounded-md p-1">
                       <button
@@ -2727,7 +2833,7 @@ console.log(items)
                         style={{ backgroundColor: "#ff0000" }}
                         type="button"
                         disabled={unavailable}
-                        onClick={() => !unavailable && updateCart(item.id, 1, index, item.Item_Name, item.Amount)}
+                        onClick={() => !unavailable && updateCart(item.id, 1, index, item.Item_Name, item.Item_Price)}
                         className={`w-6 h-6 flex items-center justify-center rounded-md shadow transition ${unavailable ? "bg-gray-300 text-gray-500 cursor-not-allowed" : "bg-[#ff0000] text-white"}`}
                       >
                         <Plus className="w-3 h-3" />

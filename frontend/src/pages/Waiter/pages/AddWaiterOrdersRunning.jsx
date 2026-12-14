@@ -1322,7 +1322,7 @@ console.log(summaryItems,"summaryItems");
         <img
           src={
             item?.Item_Image
-              ? `http://192.168.1.45:4000/uploads/food-item/${item.Item_Image}`
+              ? `http://192.168.29.2:4000/uploads/food-item/${item.Item_Image}`
               : ""
           }
           alt={item.Item_Name}

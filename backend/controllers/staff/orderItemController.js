@@ -3503,6 +3503,710 @@ const getNextTakeawayInvoiceId = async (req, res, next) => {
     if (connection) connection.release();
   }
 };
+//OLD
+// const takeawayAddOrdersAndGenerateInvoices = async (req, res, next) => {
+//   let connection;
+// const stockDate = new Date()
+//   .toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+// // YYYY-MM-DD
+
+//   try {
+    
+//     const {
+//       userId,
+//       items,
+//       Sub_Total,
+//       Final_Amount,          // ✅ FINAL AMOUNT FROM FRONTEND
+//       Customer_Name,
+//       Customer_Phone,
+//       Discount_Type,
+//       Discount,
+//       Delivery_Charges,
+//       Payment_Type,
+//       Coupon_Id,
+//       Coupon_Code,
+//       Coupon_Discount_Type,
+//       Coupon_Discount_Value
+//     } = req.body;
+
+//     console.log("req.body", req.body);
+
+//     // ---------------- VALIDATION ----------------
+//     if (!userId) {
+//       return res.status(400).json({ message: "User ID is required." });
+//     }
+
+//     if (!items || !items.length) {
+//       return res.status(400).json({ message: "At least one item is required." });
+//     }
+
+//     if (Sub_Total == null || Final_Amount == null) {
+//       return res.status(400).json({
+//         message: "Sub Total and Final Amount are required.",
+//       });
+//     }
+
+    
+//     const subTotal = Number(Sub_Total);
+// const finalAmount = Number(Final_Amount);
+// const discountValue = Number(Discount || 0);
+// const couponDiscountValue = Number(Coupon_Discount_Value || 0);
+// const deliveryCharges = Number(Delivery_Charges || 0);
+
+// if (
+//   !Number.isFinite(subTotal) ||
+//   !Number.isFinite(finalAmount) ||
+//   !Number.isFinite(deliveryCharges) ||
+//   !Number.isFinite(discountValue) ||
+//   !Number.isFinite(couponDiscountValue)
+// ) {
+//   return res.status(400).json({
+//     message: "Invalid amount values.",
+//   });
+// }
+
+// if (subTotal < 0 || deliveryCharges < 0) {
+//   return res.status(400).json({
+//     message: "Subtotal and delivery charges cannot be negative.",
+//   });
+// }
+
+// // Final amount cannot exceed subtotal + delivery charges.
+// // if (finalAmount > subTotal + deliveryCharges) {
+// //   return res.status(400).json({
+// //     message: "Final amount cannot exceed subtotal plus delivery charges.",
+// //   });
+// // }
+
+// if (finalAmount < 0) {
+//   return res.status(400).json({
+//     message: "Final amount cannot be negative.",
+//   });
+// }
+
+//     if (Discount_Type === "percentage" && discountValue > 100) {
+//       return res.status(400).json({
+//         message: "Discount percentage cannot exceed 100.",
+//       });
+//     }
+ 
+   
+
+//     const normalizedCustomerName =
+//       Customer_Name && Customer_Name.trim() !== ""
+//         ? Customer_Name.trim()
+//         : null;
+
+//     // ---------------- DB TRANSACTION ----------------
+//     connection = await db.getConnection();
+//     await connection.beginTransaction();
+//     // Get active tax type for this takeaway invoice
+// const [activeTaxRows] = await connection.execute(
+//   `SELECT tax_type
+//    FROM tax_settings
+//    WHERE is_active = 1
+//    LIMIT 1`
+// );
+
+// const invoiceTaxType = activeTaxRows.length
+//   ? activeTaxRows[0].tax_type
+//   : null;
+
+//   const taxMatch = String(invoiceTaxType || "").match(/^GST(\d+(?:\.\d+)?)$/);
+//   const taxRate = taxMatch ? Number(taxMatch[1]) : 0;
+
+// // Add this BEFORE: if (Coupon_Code || Coupon_Id)
+// const normalizedCouponDiscountType = String(
+//   Coupon_Discount_Type || ""
+// ).toUpperCase();
+
+//       if (Coupon_Code || Coupon_Id) {
+
+//   const [coupon] = await connection.query(
+//     `
+//     SELECT
+//       id,
+//       code,
+//       discount_type,
+//       discount_value,
+//       is_active
+//     FROM coupons
+//     WHERE id = ?
+//     `,
+//     [Coupon_Id]
+//   );
+
+//   // coupon exists?
+//   if (coupon.length === 0) {
+//      await connection.rollback()
+//     return res.status(404).json({
+//       success: false,
+//       message: "Coupon not found"
+//     });
+//   }
+
+//   const dbCoupon = coupon[0];
+
+//   // active check
+//   if (!dbCoupon.is_active) {
+//      await connection.rollback()
+//     return res.status(400).json({
+//       success: false,
+//       message: "Coupon is inactive"
+//     });
+//   }
+
+//   // code validation
+//   if (dbCoupon.code !== Coupon_Code) {
+//      await connection.rollback()
+//     return res.status(400).json({
+//       success: false,
+//       message: "Invalid coupon code"
+//     });
+//   }
+
+//   // type validation
+//   // if (
+//   //   dbCoupon.discount_type !==
+//   //   Coupon_Discount_Type
+//   // ) {
+//   //    await connection.rollback()
+//   //   return res.status(400).json({
+//   //     success: false,
+//   //     message: "Coupon type mismatch"
+//   //   });
+//   // }
+//   if (
+//   String(dbCoupon.discount_type).toUpperCase() !==
+//   normalizedCouponDiscountType
+// ) {
+//   await connection.rollback();
+
+//   return res.status(400).json({
+//     success: false,
+//     message: "Coupon type mismatch"
+//   });
+// }
+
+//   // value validation
+//   if (
+//     Number(dbCoupon.discount_value) !==
+//     Number(Coupon_Discount_Value)
+//   ) {
+//     await connection.rollback()
+//     return res.status(400).json({
+//       success: false,
+//       message: "Coupon value mismatch"
+//     });
+//   }
+// }
+// if (
+//   normalizedCouponDiscountType === "PERCENT" &&
+//   couponDiscountValue > 100
+// ) {
+//   await connection.rollback();
+
+//   return res.status(400).json({
+//     success: false,
+//     message: "Coupon percentage cannot exceed 100."
+//   });
+// }
+// // ---------------- DISCOUNT CALCULATION ----------------
+
+
+// // ---------------- GST ON FULL SUBTOTAL ----------------
+
+// // const taxAmount = Number(
+// //   ((subTotal * taxRate) / 100).toFixed(2)
+// // );
+
+// // const amountAfterGST = Number(
+// //   (subTotal + taxAmount).toFixed(2)
+// // );
+
+
+
+
+// // ---------------- MANUAL DISCOUNT (BEFORE GST) ----------------
+
+// const actualDiscountAmount = Number(
+//   Math.min(
+//     subTotal,
+//     Math.max(
+//       0,
+//       Discount_Type === "percentage"
+//         ? (subTotal * discountValue) / 100
+//         : discountValue
+//     )
+//   ).toFixed(2)
+// );
+
+// const amountAfterManualDiscount = Number(
+//   (subTotal - actualDiscountAmount).toFixed(2)
+// );
+
+// // ---------------- COUPON DISCOUNT (BEFORE GST) ----------------
+
+// let actualCouponDiscountAmount = 0;
+
+// if (Coupon_Id || Coupon_Code) {
+//   if (normalizedCouponDiscountType === "PERCENT") {
+//     actualCouponDiscountAmount =
+//       (amountAfterManualDiscount * couponDiscountValue) / 100;
+//   } else if (normalizedCouponDiscountType === "FLAT") {
+//     actualCouponDiscountAmount = couponDiscountValue;
+//   } else {
+//     await connection.rollback();
+
+//     return res.status(400).json({
+//       success: false,
+//       message: "Invalid coupon type. Use FLAT or PERCENT.",
+//     });
+//   }
+// }
+
+// actualCouponDiscountAmount = Number(
+//   Math.min(
+//     amountAfterManualDiscount,
+//     Math.max(0, actualCouponDiscountAmount)
+//   ).toFixed(2)
+// );
+
+// // ---------------- TAXABLE AMOUNT INCLUDING DELIVERY ----------------
+
+// const taxableAmount = Number(
+//   (
+//     amountAfterManualDiscount -
+//     actualCouponDiscountAmount +
+//     deliveryCharges
+//   ).toFixed(2)
+// );
+
+// // ---------------- GST ON TAXABLE AMOUNT ----------------
+// // Calculate CGST
+// const cgstAmount = Number(
+//   ((taxableAmount * (taxRate / 2)) / 100).toFixed(3)
+// );
+
+// // SGST must always equal CGST
+// const sgstAmount = cgstAmount;
+
+// // const taxAmount = Number(
+// //   ((taxableAmount * taxRate) / 100).toFixed(2)
+// // );
+// const taxAmount = Number(
+//   (cgstAmount + sgstAmount).toFixed(3)
+// );
+
+// // ---------------- FINAL AMOUNT ----------------
+
+// const calculatedFinalAmount = Number(
+//   (taxableAmount + taxAmount).toFixed(3)
+// );
+
+// // ---------------- ROUND OFF ----------------
+
+// // Amount before rounding
+// const amountBeforeRoundOff = calculatedFinalAmount;
+
+// // Round to nearest whole rupee
+// const roundedFinalAmount = Math.round(amountBeforeRoundOff);
+
+// // Difference caused by rounding
+// const roundOff = Number(
+//   (roundedFinalAmount - amountBeforeRoundOff).toFixed(3)
+// );
+
+
+//     // ---------------- CUSTOMER (OPTIONAL) ----------------
+//     let Customer_Id = null;
+
+//     // Only process customer if phone is provided
+//     if (Customer_Phone && Customer_Phone.trim() !== "") {
+//       const [existingCustomer] = await connection.execute(
+//         `SELECT Customer_Id FROM customers WHERE Customer_Phone = ? LIMIT 1`,
+//         [Customer_Phone]
+//       );
+
+//       if (existingCustomer.length > 0) {
+//         Customer_Id = existingCustomer[0].Customer_Id;
+//       } else {
+        
+//           const [custRes] = await connection.execute(
+//           `INSERT INTO customers (Customer_Name, Customer_Phone)
+//            VALUES (?, ?)`,
+//           [Customer_Name?.trim() || null, Customer_Phone]
+//         );
+
+//         const id = custRes.insertId;
+//          Customer_Id = "CUST" + id.toString().padStart(5, "0");
+
+//         // ✅ UPDATE WITH FORMATTED ID
+//         await connection.execute(
+//           `UPDATE customers SET Customer_Id = ? WHERE id = ?`,
+//           [Customer_Id, id]
+//         );
+//       }
+//     }
+
+//     // ---------------- ORDER ----------------
+
+        
+//           //Takeaway_Order_Id = await generateNextId(connection, "TKODR", "Takeaway_Order_Id", "orders_takeaway");
+
+        
+//         const [takeawayResult] = await connection.execute(
+//   `INSERT INTO orders_takeaway
+//    (User_Id, Customer_Id, Status, Sub_Total, Amount, Payment_Status, Delivery_Status)
+//    VALUES (?, ?, 'completed', ?, ?, 'completed', 'pending')`,
+//   [userId, Customer_Id, subTotal, calculatedFinalAmount]
+// );
+//           const takeawayNum=takeawayResult.insertId
+//           const Takeaway_Order_Id="TKODR" + takeawayNum.toString().padStart(5,"0")
+//             await connection.execute(
+//               `UPDATE 
+//               orders_takeaway SET Takeaway_Order_Id = ? WHERE id = ?`, 
+//               [Takeaway_Order_Id, takeawayNum]
+//             );
+          
+        
+
+
+//     // ---------------- KOT ----------------
+ 
+
+//          const [kotResult]= await connection.execute(
+//             `INSERT INTO kitchen_orders ( Order_Id, Status)
+//              VALUES (?, 'ready')`,
+//             [Takeaway_Order_Id]
+//           );
+//           const kotNum=kotResult.insertId
+//           const KOT_Id="KOT" + kotNum.toString().padStart(5,"0")
+//             await connection.execute(`UPDATE kitchen_orders SET KOT_Id = ? WHERE id = ?`, 
+//               [KOT_Id, kotNum]);
+          
+        
+      
+
+//     // ---------------- ITEMS ----------------
+//     for (const item of items) {
+//       // if (!item.Item_Quantity || item.Item_Quantity <= 0) {
+//       //   await connection.rollback();
+//       //   return res.status(400).json({
+//       //     message: `Invalid quantity for item: ${item.Item_Name}`,
+//       //   });
+//       // }
+//       if (!item.Item_Quantity || item.Item_Quantity <= 0) {
+//         throw new Error(`Invalid quantity for item: ${item.Item_Name}`);
+//       }
+//       // const [itemRow] = await connection.execute(
+//       //   `SELECT Item_Id FROM add_food_item WHERE Item_Name = ? LIMIT 1`,
+//       //   [item.Item_Name]  afi.Tax_Type AS Item_Tax_Type,
+//     //fp.Tax_Type AS Price_Tax_Type
+//       // );
+//       const [itemRow] = await connection.execute(
+//   `
+//   SELECT
+//     afi.Item_Id
+   
+//   FROM add_food_item afi
+//   LEFT JOIN food_item_price fp
+//     ON fp.Item_Id = afi.Item_Id
+//     AND fp.Order_Type = 'TAKEAWAY'
+//   WHERE afi.Item_Name = ?
+//   LIMIT 1
+//   `,
+//   [item.Item_Name]
+// );
+//       if (!itemRow.length) {
+//        throw new Error(`Item not found: ${item.Item_Name}`);
+//         }
+//       // if (!itemRow.length) {
+//       //   await connection.rollback();
+//       //   return res.status(404).json({ message: "Item not found." });
+//       // }
+
+//       const Item_Id = itemRow[0].Item_Id;
+//       item.Tax_Type =
+//   itemRow[0].Price_Tax_Type ||
+//   itemRow[0].Item_Tax_Type ||
+//   "None";
+
+   
+//         // ✅ INSERT FIRST
+// const [orderItemRes] = await connection.execute(
+//   `INSERT INTO order_takeaway_items
+//    (Takeaway_Order_Id, Item_Id, Quantity, Price, Amount)
+//    VALUES (?, ?, ?, ?, ?)`,
+//   [
+//     Takeaway_Order_Id,
+//     Item_Id,
+//     item.Item_Quantity,
+//     item.Item_Price,
+//     item.Amount,
+//   ]
+// );
+
+// // ✅ generate ID
+// const orderItemId = orderItemRes.insertId;
+// const Order_Item_Id =
+//   "TKODRITM" + orderItemId.toString().padStart(5, "0");
+
+// // ✅ update
+// await connection.execute(
+//   `UPDATE order_takeaway_items 
+//    SET Takeaway_Order_Item_Id = ? 
+//    WHERE id = ?`,
+//   [Order_Item_Id, orderItemId]
+// );
+     
+//         // ✅ INSERT FIRST
+// const [kotRes] = await connection.execute(
+//   `INSERT INTO kitchen_order_items
+//    (KOT_Id, Item_Id, Item_Name, Quantity, Item_Status)
+//    VALUES (?, ?, ?, ?, 'ready')`,
+//   [KOT_Id, Item_Id, item.Item_Name, item.Item_Quantity]
+// );
+
+// // ✅ generate ID
+// const kotId = kotRes.insertId;
+// const KOT_Item_Id = "KOTITM" + kotId.toString().padStart(5, "0");
+
+// // ✅ update
+// await connection.execute(
+//   `UPDATE kitchen_order_items SET KOT_Item_Id = ? WHERE id = ?`,
+//   [KOT_Item_Id, kotId]
+// );
+//    // Ensure today's stock row exists
+// /* ================= DAILY STOCK UPDATE ================= */
+
+
+// await connection.execute(
+//         `
+//         INSERT INTO daily_food_stock
+//           (Item_Id, Stock_Date,
+//            Opening_Quantity, Added_Quantity,
+//            Sold_Quantity, Closing_Quantity)
+//         VALUES (?, ?, 0, 0, 0, 0)
+//         ON DUPLICATE KEY UPDATE
+//           Stock_Date = daily_food_stock.Stock_Date
+//         `,
+//         [Item_Id, stockDate]
+//       );
+
+//       // 2️⃣ Update sold quantity
+//       await connection.execute(
+//         `
+//         UPDATE daily_food_stock
+//         SET
+//           Sold_Quantity = Sold_Quantity + ?,
+//           Closing_Quantity = Closing_Quantity - ?
+//         WHERE Item_Id = ?
+//           AND Stock_Date = ?
+//         `,
+//         [
+//           item.Item_Quantity,
+//           item.Item_Quantity,
+//           Item_Id,
+//           stockDate,
+//         ]
+//       );
+
+//       // 3️⃣ Movement entry
+//       await connection.execute(
+//         `
+//         INSERT INTO food_stock_movements
+//           (Item_Id, Stock_Date, Movement_Type, Quantity, Ref_Id, User_Id)
+//         VALUES (?, ?, 'TAKEAWAY', ?, ?, ?)
+//         `,
+//         [
+//           Item_Id,
+//           stockDate,
+//           item.Item_Quantity,
+//           Takeaway_Order_Id,
+//           userId,
+//         ]
+//       )
+
+//     }
+
+//     // ---------------- INVOICE ----------------
+  
+//     const [fy] = await connection.execute(
+//   `SELECT Financial_Year
+//    FROM financial_year
+//    WHERE Current_Financial_Year = 1
+//    LIMIT 1`
+// );
+
+// if (!fy.length) {
+//   return res.status(400).json({ message: "No active financial year found." });
+// }
+
+// const activeFY = fy[0].Financial_Year;
+
+
+
+// //  INSERT FIRST
+
+// // const [invoiceRes] = await connection.execute(
+// //  `INSERT INTO takeaway_invoices
+// // (
+// //   Takeaway_Order_Id,
+// //   Invoice_Date,
+// //   Financial_Year,
+// //   Amount,
+// //   Customer_Name,
+// //   Customer_Phone,
+// //   Customer_Id,
+// //   Discount_Type,
+// //   Discount,
+// //   Delivery_Charges,
+// //   Payment_Type,
+// //   Coupon_Id,
+// //   Coupon_Code,
+// //   Coupon_Discount_Type,
+// //   Coupon_Discount_Value,
+// //   Tax_Type,
+// //   Tax_Amount
+// // )
+// // VALUES (?, NOW(), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+// // [
+// //   Takeaway_Order_Id,
+// //   activeFY,
+// //   calculatedFinalAmount,
+// //   normalizedCustomerName,
+// //   Customer_Phone || null,
+// //   Customer_Id,
+// //   Discount_Type ?? "percentage",
+// //   discountValue,
+// //   deliveryCharges,
+// //   Payment_Type ?? "Cash",
+// //   Coupon_Id ?? null,
+// //   Coupon_Code ?? null,
+// //   Coupon_Discount_Type ?? null,
+// //   couponDiscountValue,
+// //   invoiceTaxType,
+// //   taxAmount,
+// // ]
+// // );
+// const [invoiceRes] = await connection.execute(
+//   `INSERT INTO takeaway_invoices
+//   (
+//     Takeaway_Order_Id,
+//     Invoice_Date,
+//     Financial_Year,
+//     Amount,
+//     Round_Off,
+//     Final_Amount,
+//     Customer_Name,
+//     Customer_Phone,
+//     Customer_Id,
+//     Discount_Type,
+//     Discount,
+//     Delivery_Charges,
+//     Payment_Type,
+//     Coupon_Id,
+//     Coupon_Code,
+//     Coupon_Discount_Type,
+//     Coupon_Discount_Value,
+//     Tax_Type,
+//     Tax_Amount
+//   )
+//   VALUES (?, NOW(), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+//   [
+//     Takeaway_Order_Id,
+//     activeFY,
+//     amountBeforeRoundOff,
+//     roundOff,
+//     roundedFinalAmount,
+//     normalizedCustomerName,
+//     Customer_Phone || null,
+//     Customer_Id,
+//     Discount_Type ?? "percentage",
+//     discountValue,
+//     deliveryCharges,
+//     Payment_Type ?? "Cash",
+//     Coupon_Id ?? null,
+//     Coupon_Code ?? null,
+//     Coupon_Discount_Type ?? null,
+//     couponDiscountValue,
+//     invoiceTaxType,
+//     taxAmount,
+//   ]
+// );
+
+// // ✅ generate ID
+// const invoiceNum = invoiceRes.insertId;
+// const Invoice_Id = "TKINV" + invoiceNum.toString().padStart(5, "0");
+
+// // ✅ update
+// await connection.execute(
+//   `UPDATE takeaway_invoices SET Invoice_Id = ? WHERE id = ?`,
+//   [Invoice_Id, invoiceNum]
+// );
+//     await connection.commit();
+//     // Notify all connected cashier/staff screens.
+// const eventPayload = {
+//   Takeaway_Order_Id,
+//   Invoice_Id,
+//   Source: "staff",
+//   message: `Takeaway order ${Takeaway_Order_Id} completed and paid.`,
+//   at: new Date().toISOString(),
+// };
+
+// io.to("staff").emit(
+//   "takeaway_order_completed",
+//   eventPayload
+// );
+
+// console.log(
+//   "🔔 Takeaway completion notification sent:",
+//   eventPayload
+// );
+
+//     // ---------------- RESPONSE ----------------
+//     return res.status(200).json({
+//       success: true,
+//       message: "Order completed successfully.",
+//       invoice: {
+//         Invoice_Id,
+//         Invoice_Number: Invoice_Id,
+//         Takeaway_Order_Id,
+//         Customer_Name: normalizedCustomerName,
+//         Customer_Phone,
+//         Delivery_Charges: deliveryCharges,
+//         Sub_Total: subTotal,
+//         Discount: discountValue,
+//         Discount_Type,
+//          Amount: amountBeforeRoundOff,
+//          Round_Off: roundOff,
+//          Final_Amount: roundedFinalAmount,
+//         Payment_Type,
+//         Invoice_Date: new Date(),
+//         Financial_Year: activeFY,
+//         Order_Type: "takeaway",
+//         Coupon_Code,
+//         Coupon_Discount_Type,
+//         Coupon_Discount_Value:couponDiscountValue,
+//         Tax_Type: invoiceTaxType,
+//         Tax_Amount: taxAmount,
+//       },
+//       items,
+//     });
+
+//   }
+//    catch (err) {
+//     if (connection) await connection.rollback();
+//     console.error("❌ Error:", err);
+//     next(err);
+//   } 
+
+  
+//   finally {
+//     if (connection) connection.release();
+//   }
+// };
 const takeawayAddOrdersAndGenerateInvoices = async (req, res, next) => {
   let connection;
 const stockDate = new Date()
@@ -3771,47 +4475,61 @@ actualCouponDiscountAmount = Number(
   ).toFixed(2)
 );
 
-// ---------------- TAXABLE AMOUNT INCLUDING DELIVERY ----------------
 
-const taxableAmount = Number(
+
+// ---------------- DISCOUNTED GST-INCLUSIVE AMOUNT ----------------
+
+// Item prices already include GST.
+// Apply manual discount and coupon discount to inclusive prices.
+
+const amountAfterDiscounts = Number(
   (
-    amountAfterManualDiscount -
-    actualCouponDiscountAmount +
-    deliveryCharges
+    subTotal -
+    actualDiscountAmount -
+    actualCouponDiscountAmount
   ).toFixed(2)
 );
 
-// ---------------- GST ON TAXABLE AMOUNT ----------------
-// Calculate CGST
-const cgstAmount = Number(
-  ((taxableAmount * (taxRate / 2)) / 100).toFixed(3)
+// Assumption: delivery charge is also GST-inclusive
+// and has the same GST rate.
+
+const inclusiveAmount = Number(
+  (amountAfterDiscounts + deliveryCharges).toFixed(2)
 );
 
-// SGST must always equal CGST
-const sgstAmount = cgstAmount;
+// ---------------- EXTRACT GST ----------------
 
-// const taxAmount = Number(
-//   ((taxableAmount * taxRate) / 100).toFixed(2)
-// );
+const taxableAmount =
+  taxRate > 0
+    ? Number(
+        (inclusiveAmount * 100 / (100 + taxRate)).toFixed(2)
+      )
+    : inclusiveAmount;
+
 const taxAmount = Number(
-  (cgstAmount + sgstAmount).toFixed(3)
+  (inclusiveAmount - taxableAmount).toFixed(3)
+);
+
+// ---------------- CGST / SGST ----------------
+
+const cgstAmount = Number((taxAmount / 2).toFixed(3));
+
+const sgstAmount = Number(
+  (taxAmount - cgstAmount).toFixed(3)
 );
 
 // ---------------- FINAL AMOUNT ----------------
 
-const calculatedFinalAmount = Number(
-  (taxableAmount + taxAmount).toFixed(3)
-);
+// GST is already included. Do not add GST again.
+
+const calculatedFinalAmount = inclusiveAmount;
 
 // ---------------- ROUND OFF ----------------
 
-// Amount before rounding
 const amountBeforeRoundOff = calculatedFinalAmount;
 
-// Round to nearest whole rupee
 const roundedFinalAmount = Math.round(amountBeforeRoundOff);
 
-// Difference caused by rounding
 const roundOff = Number(
   (roundedFinalAmount - amountBeforeRoundOff).toFixed(3)
 );
@@ -4048,47 +4766,7 @@ const activeFY = fy[0].Financial_Year;
 
 //  INSERT FIRST
 
-// const [invoiceRes] = await connection.execute(
-//  `INSERT INTO takeaway_invoices
-// (
-//   Takeaway_Order_Id,
-//   Invoice_Date,
-//   Financial_Year,
-//   Amount,
-//   Customer_Name,
-//   Customer_Phone,
-//   Customer_Id,
-//   Discount_Type,
-//   Discount,
-//   Delivery_Charges,
-//   Payment_Type,
-//   Coupon_Id,
-//   Coupon_Code,
-//   Coupon_Discount_Type,
-//   Coupon_Discount_Value,
-//   Tax_Type,
-//   Tax_Amount
-// )
-// VALUES (?, NOW(), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-// [
-//   Takeaway_Order_Id,
-//   activeFY,
-//   calculatedFinalAmount,
-//   normalizedCustomerName,
-//   Customer_Phone || null,
-//   Customer_Id,
-//   Discount_Type ?? "percentage",
-//   discountValue,
-//   deliveryCharges,
-//   Payment_Type ?? "Cash",
-//   Coupon_Id ?? null,
-//   Coupon_Code ?? null,
-//   Coupon_Discount_Type ?? null,
-//   couponDiscountValue,
-//   invoiceTaxType,
-//   taxAmount,
-// ]
-// );
+
 const [invoiceRes] = await connection.execute(
   `INSERT INTO takeaway_invoices
   (
@@ -4110,9 +4788,12 @@ const [invoiceRes] = await connection.execute(
     Coupon_Discount_Type,
     Coupon_Discount_Value,
     Tax_Type,
+    Taxable_Amount,
+    CGST_Amount,
+    SGST_Amount,
     Tax_Amount
   )
-  VALUES (?, NOW(), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  VALUES (?, NOW(), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   [
     Takeaway_Order_Id,
     activeFY,
@@ -4131,9 +4812,13 @@ const [invoiceRes] = await connection.execute(
     Coupon_Discount_Type ?? null,
     couponDiscountValue,
     invoiceTaxType,
-    taxAmount,
+    taxableAmount,
+    cgstAmount,
+    sgstAmount,
+    taxAmount
   ]
 );
+
 
 // ✅ generate ID
 const invoiceNum = invoiceRes.insertId;
@@ -4189,7 +4874,10 @@ console.log(
         Coupon_Discount_Type,
         Coupon_Discount_Value:couponDiscountValue,
         Tax_Type: invoiceTaxType,
-        Tax_Amount: taxAmount,
+        Taxable_Amount: taxableAmount,
+        CGST_Amount: cgstAmount,
+       SGST_Amount: sgstAmount,
+      Tax_Amount: taxAmount,
       },
       items,
     });
@@ -4206,7 +4894,6 @@ console.log(
     if (connection) connection.release();
   }
 };
-
 //NEW
 const getAllInvoicesAndOrdersEachDay = async (req, res, next) => {
   let connection;
@@ -4312,8 +4999,13 @@ const [dineInvoices] = await connection.query(
       Coupon_Discount_Type,
       Coupon_Discount_Value,
       Tax_Type,
-      Tax_Amount,
+    
+     Tax_Amount,
+      NULL AS Taxable_Amount,
+      NULL AS CGST_Amount,
+    NULL AS SGST_Amount,
       created_at AS sort_time,
+      
       Invoice_Date,
       'dine' AS orderType
     FROM invoices
@@ -4341,6 +5033,10 @@ const [dineInvoices] = await connection.query(
       0.00 AS Coupon_Discount_Value,
       pbo.Tax_Type,
       pbo.Tax_Amount,
+      NULL AS Taxable_Amount,
+      NULL AS CGST_Amount,
+       NULL AS SGST_Amount,
+
       inv.Pre_Book_Invoice_Date AS sort_time,
       inv.Pre_Book_Invoice_Date AS Invoice_Date,
       'pre-book' AS orderType
@@ -4387,9 +5083,12 @@ const [sideInvoices] = await connection.query(
       Coupon_Code,
       Coupon_Discount_Type,
       Coupon_Discount_Value,
-      Tax_Type,
-      Tax_Amount,
-      created_at AS sort_time,
+     Tax_Type,
+     Taxable_Amount,
+      CGST_Amount,
+      SGST_Amount,
+       Tax_Amount,
+       created_at AS sort_time,
       Invoice_Date,
       'takeaway' AS orderType
     FROM takeaway_invoices
@@ -4417,6 +5116,10 @@ const [sideInvoices] = await connection.query(
       0.00 AS Coupon_Discount_Value,
       pbo.Tax_Type,
       pbo.Tax_Amount,
+      NULL AS Taxable_Amount,
+      NULL AS CGST_Amount,
+       NULL AS SGST_Amount,
+
       inv.Pre_Book_Invoice_Date AS sort_time,
       inv.Pre_Book_Invoice_Date AS Invoice_Date,
       'pre-book' AS orderType
