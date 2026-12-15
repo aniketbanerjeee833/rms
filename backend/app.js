@@ -132,7 +132,7 @@ const allowedOrigins = [
   // process.env.CLIENT_URL,               // e.g. http://localhost:5173
   "http://localhost:5173", 
   "http://localhost:5174",              // second allowed origin
-"http://192.168.29.2:5173",
+"http://192.168.1.45:5173",
 
 
 ];

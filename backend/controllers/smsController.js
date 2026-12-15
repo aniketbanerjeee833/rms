@@ -327,7 +327,7 @@ async function generateNextInvoiceId(connection, prefix, column, table) {
 // // const invoiceLink = `https://ancoinnovation.com/b/${billNumber}`
 // //   const invoiceLink = `http://localhost:5173/${billNumber}`
 // // //  const invoiceLink = `${"http://localhost:5173"}/${billNumber}`
-// // // const invoiceLink = `http://192.168.29.2:4000/api/staff/order/${billNumber}`;
+// // // const invoiceLink = `http://192.168.1.45:4000/api/staff/order/${billNumber}`;
 // // // const invoiceLink = `${"http://localhost:5173"}/invoice/view/${billNumber}`;
 // // // const invoiceLink = `https://ancoinnovation.com/restaurant-mangement-system/invoice/view/${Public_Token}`
 // // // const smsMessage = `Hi, Your bill from Hello Guys Shakuntala Park : Total Rs.${totalAmount} (incl. Tax). Bill No. ${billNumber}. View full details: ${invoiceLink} CLPLSE.`;
@@ -1027,7 +1027,7 @@ const generateSms = async (req, res, next) => {
     const billNumber = Invoice_Id;
 
     const invoiceLink =
-      `http://192.168.29.2:5173/${billNumber}`;
+      `http://192.168.1.45:5173/${billNumber}`;
 
     // Keep the registered DLT template text unchanged.
     const smsMessage =
@@ -1924,7 +1924,7 @@ const getPublicInvoiceHtml = async (req, res, next) => {
 //  // const invoiceLink = `https://ancoinnovation.com/b/${billNumber}`
 // //   const invoiceLink = `http://localhost:5173/${billNumber}`
 // // //  const invoiceLink = `${"http://localhost:5173"}/${billNumber}`
-// // // const invoiceLink = `http://192.168.29.2:4000/api/staff/order/${billNumber}`;
+// // // const invoiceLink = `http://192.168.1.45:4000/api/staff/order/${billNumber}`;
 // // // const invoiceLink = `${"http://localhost:5173"}/invoice/view/${billNumber}`;
 // // // const invoiceLink = `https://ancoinnovation.com/restaurant-mangement-system/invoice/view/${Public_Token}`
 // // // const smsMessage = `Hi, Your bill from Hello Guys Shakuntala Park : Total Rs.${totalAmount} (incl. Tax). Bill No. ${billNumber}. View full details: ${invoiceLink} CLPLSE.`;
@@ -2662,7 +2662,7 @@ const generateSmsForTakeaway = async (req, res, next) => {
     const billNumber = Invoice_Id;
 
     const invoiceLink =
-      `http://192.168.29.2:5173/${billNumber}`;
+      `http://192.168.1.45:5173/${billNumber}`;
 
     const smsMessage =
       `Hi, Your bill from Hello Guys Shakuntala Park : Total Rs.${totalAmount} (incl. Tax). Bill No. ${billNumber} View full details: ${invoiceLink}. HloGuy`;
@@ -3362,7 +3362,7 @@ if (
 
     // Replace with your actual deployed public invoice URL.
     //const invoiceLink =`http://localhost:5173/${billNumber}`;
-     const invoiceLink = `http://192.168.29.2:5173/${billNumber}`;
+     const invoiceLink = `http://192.168.1.45:5173/${billNumber}`;
     const smsMessage =
       `Hi, Your bill from Hello Guys Shakuntala Park : ` +
       `Total Rs.${totalAmount} (incl. Tax). ` +

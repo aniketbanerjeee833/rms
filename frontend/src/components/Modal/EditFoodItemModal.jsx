@@ -136,7 +136,7 @@ export default function EditFoodItemModal({ onClose, foodItem, editingFoodItem }
     });
     setPreview(
       foodItem.Item_Image
-        ? `http://192.168.29.2:4000/uploads/food-item/${foodItem.Item_Image}`
+        ? `http://192.168.1.45:4000/uploads/food-item/${foodItem.Item_Image}`
         : null
     );
   }, [foodItem, reset]);

@@ -1193,7 +1193,7 @@ io.emit("food_item_availability_changed", {
 //       newImage = req.file.filename;
 
 //       if (oldImage) {
-//         const oldPath = `.http://192.168.29.2:4000/uploads/food-item/${oldImage}`;
+//         const oldPath = `.http://192.168.1.45:4000/uploads/food-item/${oldImage}`;
 //         if (fs.existsSync(oldPath)) {
 //           fs.unlinkSync(oldPath);
 //         }

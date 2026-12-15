@@ -67,7 +67,7 @@ export default function InvoicePublicView() {
     const fetchInvoice = async () => {
       try {
         const res = await axios.get(
-          `http://192.168.29.2:4000/api/staff/order/${Invoice_Id}`
+          `http://192.168.1.45:4000/api/staff/order/${Invoice_Id}`
         );
 
         setInvoice(res.data.invoice);

@@ -5,7 +5,7 @@ export default function FoodItemModal({
   editingFoodItem,
 }) {
   const imageUrl = foodItem?.Item_Image
-    ? `http://192.168.29.2:4000/uploads/food-item/${foodItem.Item_Image}`
+    ? `http://192.168.1.45:4000/uploads/food-item/${foodItem.Item_Image}`
     : null;
 
   return (
