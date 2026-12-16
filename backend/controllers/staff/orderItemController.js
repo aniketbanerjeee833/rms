@@ -368,8 +368,8 @@ const stockDate = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolka
       userId,
       Table_Names,
       items,
-      Sub_Total,
-      Amount,
+      //Sub_Total,
+      //Amount,
     } = req.body;
 
     const normalizedCustomerName =
@@ -479,60 +479,44 @@ const tablePlaceholders = Table_Names.map(() => "?").join(", ");
         );
       }
     }
+ const round2 = (value) => Number(value.toFixed(2));
 
+    let calculatedSubTotal = 0;
+
+    for (const item of items) {
+      const price = Number(item.Item_Price_Without_GST);
+      const quantity = Number(item.Item_Quantity);
+
+      if (
+        !Number.isFinite(price) ||
+        price <= 0 ||
+        !Number.isFinite(quantity) ||
+        quantity <= 0
+      ) {
+        throw new Error(`Invalid price or quantity: ${item.Item_Name}`);
+      }
+
+      item.Item_Price = price;
+      item.Amount = round2(price * quantity);
+
+      calculatedSubTotal += item.Amount;
+    }
+
+    calculatedSubTotal = round2(calculatedSubTotal);
     /* ---------------- ORDER ---------------- */
-    // const Order_Id = await generateNextId(
-    //   connection,
-    //   "ODR",
-    //   "Order_Id",
-    //   "orders"
-    // );
+   
 
-    // await connection.execute(
-    //   `INSERT INTO orders
-    //    (Order_Id, User_Id, Customer_Id, Status, Sub_Total, Discount, Amount, Payment_Status)
-    //    VALUES (?, ?, ?, 'hold', ?, 0, ?, 'pending')`,
-    //   [Order_Id, userId, Customer_Id, Sub_Total, Amount]
-    // );
-// let Order_Id;
-
-// for (let i = 0; i < 3; i++) {
-//   try {
-//     Order_Id = await generateNextId(
-//       connection,
-//       "ODR",
-//       "Order_Id",
-//       "orders"
-//     );
-
-//     await connection.execute(
-//       `INSERT INTO orders
-//        (Order_Id, User_Id, Customer_Id, Status, Sub_Total, Discount, Amount, Payment_Status)
-//        VALUES (?, ?, ?, 'hold', ?, 0, ?, 'pending')`,
-//       [Order_Id, userId, Customer_Id, Sub_Total, Amount]
-//     );
-
-//     break;
-
-//   } catch (err) {
-//     if (err.code === "ER_DUP_ENTRY" && i < 2) continue;
-//     throw err;
-//   }
-// }
-
-
-    // Order_Id = await generateNextId(
-    //   connection,
-    //   "ODR",
-    //   "Order_Id",
-    //   "orders"
-    // );
-
-   const [orderResult]= await connection.execute(
+  //  const [orderResult]= await connection.execute(
+  //     `INSERT INTO orders
+  //      ( User_Id, Customer_Id, Status, Sub_Total, Discount, Amount, Payment_Status)
+  //      VALUES ( ?, ?, 'hold', ?, 0, ?, 'pending')`,
+  //     [ userId, Customer_Id, Sub_Total, Amount]
+  //   );
+    const [orderResult] = await connection.execute(
       `INSERT INTO orders
-       ( User_Id, Customer_Id, Status, Sub_Total, Discount, Amount, Payment_Status)
-       VALUES ( ?, ?, 'hold', ?, 0, ?, 'pending')`,
-      [ userId, Customer_Id, Sub_Total, Amount]
+       (User_Id, Customer_Id, Status, Sub_Total, Discount, Amount, Payment_Status)
+       VALUES (?, ?, 'hold', ?, 0, ?, 'pending')`,
+      [userId, Customer_Id, calculatedSubTotal, calculatedSubTotal]
     );
     const orderNum=orderResult.insertId;
     const Order_Id="ODR"+orderNum.toString().padStart(5,"0");
@@ -640,13 +624,7 @@ if (tbl.Status === "occupied") {
 
       const Item_Id = dbItem.Item_Id;
 
-      // const Order_Item_Id = await generateNextId(
-      //   connection,
-      //   "ODRITM",
-      //   "Order_Item_Id",
-      //   "order_items"
-      // );
-
+     
       const [orderItemResult] = await connection.execute(
         `INSERT INTO order_items
          ( Order_Id, Item_Id, Quantity, Price, Amount)
@@ -672,18 +650,7 @@ if (tbl.Status === "occupied") {
       //   "KOT_Item_Id",
       //   "kitchen_order_items"
       // );
-// await connection.execute(
-//   `INSERT INTO kitchen_order_items
-//    (KOT_Item_Id, KOT_Id, Item_Id, Item_Name, Quantity, Printed_Quantity, Item_Status)
-//    VALUES (?, ?, ?, ?, ?, 0, 'pending')`,
-//   [
-//     KOT_Item_Id,
-//     KOT_Id,
-//     Item_Id,
-//     item.Item_Name,
-//     item.Item_Quantity
-//   ]
-// );
+
 
      const [kotResult] =await connection.execute(
         `INSERT INTO kitchen_order_items
@@ -696,87 +663,6 @@ if (tbl.Status === "occupied") {
       await connection.execute(`UPDATE kitchen_order_items
         SET KOT_Item_Id=? WHERE id=?`,[KOT_Item_Id,kotItemNum]);
 
-// 1️⃣ Ensure today's stock row exists
-// await connection.execute(
-//   `
-//   INSERT IGNORE INTO daily_food_stock
-//     (Item_Id, Stock_Date, Opening_Quantity, Added_Quantity, Sold_Quantity, Closing_Quantity)
-//   VALUES (?, ?, 0, 0, 0, 0)
-//   `,
-//   [Item_Id, stockDate]
-// );
-
-// // 2️⃣ Lock today's stock row
-// const [[stock]] = await connection.execute(
-//   `
-//   SELECT id
-//   FROM daily_food_stock
-//   WHERE Item_Id = ?
-//     AND Stock_Date = ?
-//   FOR UPDATE
-//   `,
-//   [Item_Id, stockDate]
-// );
-
-// if (!stock) {
-//   await connection.rollback();
-//   return res.status(400).json({
-//     success: false,
-//     message: `Stock row missing for item ${item.Item_Name}`,
-//   });
-// }
-
-// // 3️⃣ Reduce stock (sale)
-// await connection.execute(
-//   `
-//   UPDATE daily_food_stock
-//   SET
-//     Sold_Quantity = Sold_Quantity + ?,
-//     Closing_Quantity = Closing_Quantity - ?
-//   WHERE id = ?
-//   `,
-//   [
-//     item.Item_Quantity,
-//     item.Item_Quantity,
-//     stock.id,
-//   ]
-// );
-
-// /* ================= STOCK HISTORY (DINE-IN SALE) ================= */
-// await connection.execute(
-//   `
-//   INSERT INTO food_stock_movements
-//     (Item_Id, Stock_Date, Movement_Type, Quantity, Ref_Id, User_Id)
-//   VALUES (?,  ?, 'DINE_IN', ?, ?, ?)
-//   `,
-//   [
-//     Item_Id,
-    
-//     stockDate,
-//     item.Item_Quantity,
-//     Order_Id,
-//     userId,
-//   ]
-// );
-
-// await connection.execute(
-//   `
-//   INSERT INTO food_stock_movements
-//     (Item_Id, Item_Name, Stock_Date, Quantity, User_Id)
-//   VALUES (?, ?, ?,?, ?)
-//   `,
-//   [
-//     Item_Id,
-//     item.Item_Name,
-//     stockDate,
-//     item.Item_Quantity, // sold qty
-//     userId,             // waiter / cashier
-//   ]
-// );
-/* ================= FIXED DAILY STOCK UPDATE (DINE-IN) ================= */
-
-// Ensure stock row exists for today
-/* ================= FIXED DAILY STOCK UPDATE (DINE-IN) ================= */
 
 // 1️⃣ Ensure stock row exists (SAFE UPSERT)
 await connection.execute(
@@ -854,21 +740,8 @@ await connection.execute(
     });
 
     await connection.commit();
-//     io.to("all_waiters").emit("tables_occupied", {
-//   Order_Id,
-//   Table_Ids: tableIds, // better to send actual Table_Ids if available
-//   Table_Names,
-// });
-//     // 🔔 CASHIER / FRONTDESK
-// io.to("staff").emit("waiter_order", {
-//   Order_Id,
-//   KOT_Id,
-//   Table_Names,
-//   User_Id: userId,
-//   Source: "waiter",
-//   at: new Date().toISOString(),
-// });
-await connection.commit();
+
+
 
 io.to("all_waiters").emit("tables_occupied", {
   Order_Id,
@@ -1657,130 +1530,7 @@ WHERE oti.Takeaway_Order_Id IN (?)
 //     }
 // };
 
-// const getTableOrderDetails = async (req, res, next) => {
-//   let connection;
 
-//   try {
-//     const { Order_Id } = req.params;
-//         if(!Order_Id){
-//             return res.status(400).json({
-//                 success: false,
-//                 message: "Order ID is required."
-//             });
-//         }
-//     connection = await db.getConnection();
-
-//     // 1️⃣ FETCH ORDER
-//     const [orderResult] = await connection.query(
-//       `SELECT * FROM orders WHERE Order_Id = ?`,
-//       [Order_Id]
-//     );
-
-//     if (orderResult.length === 0) {
-//       return res.status(404).json({ message: "Order not found" });
-//     }
-
-//     const order = orderResult[0];
-
-//     // 2️⃣ FETCH TABLES FOR THIS ORDER
-//     // const [tables] = await connection.query(
-//     //   `
-//     //   SELECT t.Table_Name 
-//     //   FROM order_tables ot
-//     //   JOIN add_table t ON t.Table_Id = ot.Table_Id
-//     //   WHERE ot.Order_Id = ?
-//     //   `,
-//     //   [Order_Id]
-//     // );
-//             const [tables] = await connection.query(
-//             `SELECT t.Table_Id, t.Table_Name, t.Start_Time AS Table_Start_Time
-//              FROM order_tables ot
-//              JOIN add_table t ON t.Table_Id = ot.Table_Id
-//              WHERE ot.Order_Id = ?`,
-//             [Order_Id]
-//         );
-
-//     // 3️⃣ FETCH ORDER ITEMS
-//     const [orderItems] = await connection.query(
-//       `
-//       SELECT 
-//         oi.Order_Item_Id,
-//         oi.Item_Id,
-//                          fi.Item_Name,
-//                  fi.Item_Image,
-//                 fi.Item_Category,
-//                  fi.Tax_Type,
-//                  fi.Item_Price AS Food_Item_Price,
-//                  fi.id,
-//                  fi.Amount,
-//         oi.Quantity,
-//         oi.Price,
-//         oi.Amount
-//       FROM order_items oi
-//       LEFT JOIN add_food_item fi ON fi.Item_Id = oi.Item_Id
-//       WHERE oi.Order_Id = ?
-//       `,
-//       [Order_Id]
-//     );
-
-//     // 4️⃣ FETCH KITCHEN ORDER MAPPING (KOT)
-//     const [kitchenOrder] = await connection.query(
-//       `SELECT KOT_Id FROM kitchen_orders WHERE Order_Id = ? LIMIT 1`,
-//       [Order_Id]
-//     );
-
-//     let KOT_Id = null;
-//     let kitchenItems = [];
-
-//     if (kitchenOrder.length > 0) {
-//       KOT_Id = kitchenOrder[0].KOT_Id;
-
-//       // 5️⃣ FETCH KITCHEN ITEM STATUS FOR EACH ORDER ITEM
-//       const [kotItems] = await connection.query(
-//         `
-//         SELECT 
-//           KOT_Item_Id,
-//           Item_Id,
-//           Item_Name,
-//           Quantity,
-//           Item_Status
-//         FROM kitchen_order_items
-//         WHERE KOT_Id = ?
-//         `,
-//         [KOT_Id]
-//       );
-
-//       kitchenItems = kotItems;
-//     }
-
-//     // 6️⃣ MERGE kitchen status into order items
-//     const mergedItems = orderItems.map((item) => {
-//       const kitchenMatch = kitchenItems.find(
-//         (k) => k.Item_Id === item.Item_Id
-//       );
-
-//       return {
-//         ...item,
-//         Item_Status: kitchenMatch ? kitchenMatch.Item_Status : "pending",
-//         KOT_Item_Id: kitchenMatch?.KOT_Item_Id || null,
-//         KOT_Id: KOT_Id,
-//       };
-//     });
-
-//     return res.json({
-//       success: true,
-//       Order_Id,
-//       tables: tables.map((t) => t.Table_Name),
-//       items: mergedItems,
-//       KOT_Id,
-//     });
-//   } catch (err) {
-//     console.error("❌ Error fetching table order:", err);
-//     next(err);
-//   } finally {
-//     if (connection) connection.release();
-//   }
-// };
 const getTableOrderDetails = async (req, res, next) => {
   let connection;
 
@@ -1840,24 +1590,60 @@ const getTableOrderDetails = async (req, res, next) => {
     );
 
     /* ---------------- 4️⃣ ORDER ITEMS ----------------   fi.Tax_Type,*/
-    const [orderItems] = await connection.query(
-      `
-      SELECT 
-        oi.Order_Item_Id,
-        oi.Item_Id,
-        fi.Item_Name,
-        fi.Item_Image,
-        fi.Item_Category,
+    // const [orderItems] = await connection.query(
+    //   `
+    //   SELECT 
+    //     oi.Order_Item_Id,
+    //     oi.Item_Id,
+    //     fi.Item_Name,
+    //     fi.Item_Image,
+    //     fi.Item_Category,
        
-        oi.Quantity,
-        oi.Price,
-        oi.Amount
-      FROM order_items oi
-      JOIN add_food_item fi ON fi.Item_Id = oi.Item_Id
-      WHERE oi.Order_Id = ?
-      `,
-      [Order_Id]
-    );
+    //     oi.Quantity,
+    //     oi.Price,
+    //     oi.Amount
+    //   FROM order_items oi
+    //   JOIN add_food_item fi ON fi.Item_Id = oi.Item_Id
+    //   WHERE oi.Order_Id = ?
+    //   `,
+    //   [Order_Id]
+    // );
+const [orderItems] = await connection.query(
+  `
+  SELECT 
+    oi.Order_Item_Id,
+    oi.Item_Id,
+    fi.Item_Name,
+    fi.Item_Image,
+    fi.Item_Category,
+
+    oi.Quantity,
+
+    -- Actual price saved in order_items
+    oi.Price AS Price,
+
+    -- Current GST-inclusive price
+    fp.Item_Price AS Item_Price,
+
+    -- Current GST-exclusive price
+    fp.Item_Price_Without_GST AS Item_Price_Without_GST,
+
+    -- Actual line amount saved in order_items
+    oi.Amount
+
+  FROM order_items oi
+
+  JOIN add_food_item fi
+    ON fi.Item_Id = oi.Item_Id
+
+  LEFT JOIN food_item_price fp
+    ON fp.Item_Id = oi.Item_Id
+    AND fp.Order_Type = 'DINE_IN'
+
+  WHERE oi.Order_Id = ?
+  `,
+  [Order_Id]
+);
 
     /* ---------------- 5️⃣ FETCH KOT ---------------- */
     const [[kot]] = await connection.query(
@@ -1918,7 +1704,44 @@ const updateOrder = async (req, res, next) => {
   try {
     const { Order_Id } = req.params;
     // const { items, Sub_Total, Amount} = req.body;
-const { items, Sub_Total, Amount } = req.body;
+const { items, 
+  //Sub_Total, 
+  // //Amount 
+  } = req.body;
+  
+
+if (!Array.isArray(items) || items.length === 0) {
+  return res.status(400).json({
+    success: false,
+    message: "At least one item is required",
+  });
+}
+
+const round2 = (value) => Number(value.toFixed(2));
+
+let calculatedSubTotal = 0;
+
+for (const item of items) {
+  const price = Number(item.Item_Price_Without_GST);
+  const quantity = Number(item.Item_Quantity);
+
+  if (
+    !Number.isFinite(price) ||
+    price <= 0 ||
+    !Number.isFinite(quantity) ||
+    quantity <= 0
+  ) {
+    throw new Error(`Invalid price or quantity: ${item.Item_Name}`);
+  }
+
+  // Same calculation as Add Order
+  item.Item_Price = price;
+  item.Amount = round2(price * quantity);
+
+  calculatedSubTotal += item.Amount;
+}
+
+calculatedSubTotal = round2(calculatedSubTotal);
 const userId = req.user?.User_Id;
 
     if (!Order_Id) {
@@ -1963,12 +1786,18 @@ const waiterUserId = originalOrder?.User_Id;
     /* ---------------------------------------------------
        1️⃣ UPDATE ORDER TOTALS
     --------------------------------------------------- */
+    // await connection.execute(
+    //   `UPDATE orders 
+    //    SET Sub_Total = ?, Amount = ? 
+    //    WHERE Order_Id = ?`,
+    //   [Sub_Total, Amount, Order_Id]
+    // );
     await connection.execute(
-      `UPDATE orders 
-       SET Sub_Total = ?, Amount = ? 
-       WHERE Order_Id = ?`,
-      [Sub_Total, Amount, Order_Id]
-    );
+  `UPDATE orders
+   SET Sub_Total = ?, Amount = ?
+   WHERE Order_Id = ?`,
+  [calculatedSubTotal, calculatedSubTotal, Order_Id]
+);
 
     /* ---------------------------------------------------
        2️⃣ FETCH OR CREATE KOT
@@ -2236,24 +2065,7 @@ if (actorRole === "waiter") {
     );
   }
 }
-// const actorRole = String(
-//   req.user?.role || ""
-// )
-//   .trim()
-//   .toLowerCase();
 
-// const eventPayload = {
-//   Order_Id,
-//   KOT_Id,
-//   Source: actorRole || "staff",
-//   at: new Date().toISOString(),
-// };
-
-// if (actorRole === "waiter") {
-//   io.to("staff").emit("waiter_order_update", eventPayload);
-// } else {
-//   io.to("staff").emit("order_updated", eventPayload);
-// }
 
     return res.status(200).json({
       success: true,
@@ -2940,6 +2752,7 @@ if (!Number.isFinite(subTotal) || subTotal < 0) {
 
 
 
+
 /* =========================================
    FETCH ACTIVE TAX TYPE
 ========================================= */
@@ -2962,21 +2775,19 @@ const taxMatch = String(invoiceTaxType || "")
 
 const taxRate = taxMatch ? Number(taxMatch[1]) : 0;
 
-/* =========================================
-   1. SUBTOTAL
-========================================= */
 
-const subtotal = Number(subTotal);
 
-/* =========================================
-   2. MANUAL DISCOUNT
-========================================= */
 
+const round2 = (value) => Number(Number(value).toFixed(2));
+
+/* 1. SUBTOTAL */
+const calculatedSubTotal = round2(subTotal);
+
+/* 2. MANUAL DISCOUNT */
 const discountValue = Number(Discount || 0);
 
 if (!Number.isFinite(discountValue) || discountValue < 0) {
   await connection.rollback();
-
   return res.status(400).json({
     success: false,
     message: "Invalid discount value",
@@ -2985,33 +2796,29 @@ if (!Number.isFinite(discountValue) || discountValue < 0) {
 
 if (Discount_Type === "percentage" && discountValue > 100) {
   await connection.rollback();
-
   return res.status(400).json({
     success: false,
     message: "Discount percentage cannot exceed 100",
   });
 }
 
-const actualDiscountAmount = Number(
+const actualDiscountAmount = round2(
   Math.min(
-    subtotal,
+    calculatedSubTotal,
     Math.max(
       0,
       Discount_Type === "percentage"
-        ? (subtotal * discountValue) / 100
+        ? (calculatedSubTotal * discountValue) / 100
         : discountValue
     )
-  ).toFixed(2)
+  )
 );
 
-const amountAfterManualDiscount = Number(
-  (subtotal - actualDiscountAmount).toFixed(2)
+const amountAfterManualDiscount = round2(
+  calculatedSubTotal - actualDiscountAmount
 );
 
-/* =========================================
-   3. COUPON DISCOUNT
-========================================= */
-
+/* 3. COUPON DISCOUNT */
 const couponDiscountValue = Number(Coupon_Discount_Value || 0);
 
 let actualCouponDiscountAmount = 0;
@@ -3022,7 +2829,6 @@ if (Coupon_Id || Coupon_Code) {
     couponDiscountValue < 0
   ) {
     await connection.rollback();
-
     return res.status(400).json({
       success: false,
       message: "Invalid coupon discount value",
@@ -3030,24 +2836,12 @@ if (Coupon_Id || Coupon_Code) {
   }
 
   if (normalizedCouponDiscountType === "PERCENT") {
-    if (couponDiscountValue > 100) {
-      await connection.rollback();
-
-      return res.status(400).json({
-        success: false,
-        message: "Coupon percentage cannot exceed 100",
-      });
-    }
-
     actualCouponDiscountAmount =
       (amountAfterManualDiscount * couponDiscountValue) / 100;
-
   } else if (normalizedCouponDiscountType === "FLAT") {
     actualCouponDiscountAmount = couponDiscountValue;
-
   } else {
     await connection.rollback();
-
     return res.status(400).json({
       success: false,
       message: "Invalid coupon type. Use FLAT or PERCENT",
@@ -3055,32 +2849,22 @@ if (Coupon_Id || Coupon_Code) {
   }
 }
 
-actualCouponDiscountAmount = Number(
+actualCouponDiscountAmount = round2(
   Math.min(
     amountAfterManualDiscount,
     Math.max(0, actualCouponDiscountAmount)
-  ).toFixed(2)
+  )
 );
 
-const amountAfterCoupon = Number(
-  (
-    amountAfterManualDiscount -
-    actualCouponDiscountAmount
-  ).toFixed(2)
+const amountAfterCoupon = round2(
+  amountAfterManualDiscount - actualCouponDiscountAmount
 );
 
-/* =========================================
-   4. SERVICE CHARGE
-========================================= */
-
+/* 4. SERVICE CHARGE */
 const serviceChargeValue = Number(Service_Charge || 0);
 
-if (
-  !Number.isFinite(serviceChargeValue) ||
-  serviceChargeValue < 0
-) {
+if (!Number.isFinite(serviceChargeValue) || serviceChargeValue < 0) {
   await connection.rollback();
-
   return res.status(400).json({
     success: false,
     message: "Invalid service charge",
@@ -3099,7 +2883,6 @@ if (
 ) {
   if (serviceChargeValue > 100) {
     await connection.rollback();
-
     return res.status(400).json({
       success: false,
       message: "Service charge percentage cannot exceed 100",
@@ -3108,45 +2891,42 @@ if (
 
   actualServiceCharge =
     (amountAfterCoupon * serviceChargeValue) / 100;
-
 } else {
-  // Flat service charge
   actualServiceCharge = serviceChargeValue;
 }
 
-actualServiceCharge = Number(
-  actualServiceCharge.toFixed(2)
+actualServiceCharge = round2(actualServiceCharge);
+
+/* 5. TAXABLE AMOUNT */
+const taxableAmount = round2(
+  Math.max(0, amountAfterCoupon + actualServiceCharge)
 );
 
-/* =========================================
-   5. TAXABLE AMOUNT
-   Subtotal - Discount - Coupon + Service Charge
-========================================= */
-
-const taxableAmount = Number(
-  (
-    amountAfterCoupon +
-    actualServiceCharge
-  ).toFixed(2)
+/* 6. GST */
+const cgstAmount = round2(
+  (taxableAmount * (taxRate / 2)) / 100
 );
 
-/* =========================================
-   6. GST ON TAXABLE AMOUNT
-========================================= */
-
-const taxAmount = Number(
-  ((taxableAmount * taxRate) / 100).toFixed(2)
+const sgstAmount = round2(
+  (taxableAmount * (taxRate / 2)) / 100
 );
 
-/* =========================================
-   7. FINAL AMOUNT
-========================================= */
+const taxAmount = round2(cgstAmount + sgstAmount);
 
-const calculatedFinalAmount = Number(
-  (taxableAmount + taxAmount).toFixed(2)
+/* 7. AMOUNT BEFORE ROUND OFF */
+const amountBeforeRoundOff = round2(
+  taxableAmount + taxAmount
 );
 
+/* 8. ROUND OFF */
+const roundedFinalAmount = Math.round(amountBeforeRoundOff);
 
+const roundOff = round2(
+  roundedFinalAmount - amountBeforeRoundOff
+);
+
+/* 9. FINAL AMOUNT */
+const calculatedFinalAmount = roundedFinalAmount;
 
     /* ---------------------------------------
      2⃣ CUSTOMER (OPTIONAL — SAFE)
@@ -3213,6 +2993,7 @@ const calculatedFinalAmount = Number(
           CREATE DINE-IN INVOICE
       ========================================= */
 
+
 const [invoiceResult] = await connection.execute(
   `INSERT INTO invoices
   (
@@ -3224,6 +3005,9 @@ const [invoiceResult] = await connection.execute(
     Customer_Id,
 
     Tax_Type,
+    Taxable_Amount,
+    CGST_Amount,
+    SGST_Amount,
     Tax_Amount,
 
     Discount_Type,
@@ -3233,6 +3017,9 @@ const [invoiceResult] = await connection.execute(
     Service_Charge_Type,
 
     Amount,
+    Round_Off,
+    Final_Amount,
+
     Payment_Type,
 
     Coupon_Id,
@@ -3242,10 +3029,11 @@ const [invoiceResult] = await connection.execute(
   )
   VALUES (
     ?, NOW(), ?, ?, ?, ?,
+    ?, ?, ?, ?, ?,
     ?, ?,
     ?, ?,
-    ?, ?,
-    ?, ?,
+    ?, ?, ?,
+    ?,
     ?, ?, ?, ?
   )`,
   [
@@ -3256,6 +3044,9 @@ const [invoiceResult] = await connection.execute(
     Customer_Id,
 
     invoiceTaxType,
+    taxableAmount,
+    cgstAmount,
+    sgstAmount,
     taxAmount,
 
     Discount_Type ?? "percentage",
@@ -3267,7 +3058,10 @@ const [invoiceResult] = await connection.execute(
       ? "percentage"
       : "amount",
 
+    amountBeforeRoundOff,
+    roundOff,
     calculatedFinalAmount,
+
     Payment_Type,
 
     Coupon_Id ?? null,
@@ -3276,6 +3070,7 @@ const [invoiceResult] = await connection.execute(
     couponDiscountValue,
   ]
 );
+
 
 
 
@@ -3403,45 +3198,68 @@ io.to("all_waiters").emit("table_ready_for_order", {
     //   message: "Invoice generated. Order completed.",
     //   Invoice_Id,
     // });
-    return res.status(200).json({
+ 
+return res.status(200).json({
   success: true,
   message: "Invoice generated. Order completed.",
 
-  invoice: {
-    Invoice_Id: InvoiceNum,
-    Invoice_Number: InvoiceNum,
+  
+invoice: {
+  Invoice_Id: InvoiceNum,
+  Invoice_Number: InvoiceNum,
+  Order_Id,
 
-    Order_Id,
+  Customer_Name: normalizedCustomerName,
+  Customer_Phone: Customer_Phone || null,
+  Customer_Id,
 
-    Customer_Name: normalizedCustomerName,
-    Customer_Phone,
+  Order_Type: "dine-in",
 
-    Service_Charge: actualServiceCharge,
-    Service_Charge_Type,
+  // Subtotal
+  Sub_Total: calculatedSubTotal,
 
-    Sub_Total: subTotal,
+  // Manual discount
+  Discount: discountValue,
+  Discount_Type: Discount_Type ?? "percentage",
+  Discount_Amount: actualDiscountAmount,
 
-    Discount: discountValue,
-    Discount_Type: Discount_Type,
+  // Coupon discount
+  Coupon_Id: Coupon_Id ?? null,
+  Coupon_Code: Coupon_Code ?? null,
+  Coupon_Discount_Type: Coupon_Discount_Type ?? null,
+  Coupon_Discount_Value: couponDiscountValue,
+  Coupon_Discount_Amount: actualCouponDiscountAmount,
 
-    Final_Amount: calculatedFinalAmount,
+  // Service charge
+  Service_Charge: actualServiceCharge,
+  Service_Charge_Type:
+    normalizedServiceChargeType === "PERCENTAGE" ||
+    normalizedServiceChargeType === "PERCENT"
+      ? "percentage"
+      : "amount",
 
-    Payment_Type,
+  // GST breakdown
+  Tax_Type: invoiceTaxType,
+  Taxable_Amount: taxableAmount,
+  CGST_Amount: cgstAmount,
+  SGST_Amount: sgstAmount,
+  Tax_Amount: taxAmount,
 
-    Invoice_Date: new Date(),
-    Financial_Year: activeFY,
+  // Final calculation
+  Amount: amountBeforeRoundOff,
+  Round_Off: roundOff,
+  Final_Amount: calculatedFinalAmount,
 
-    Order_Type: "dine-in",
+  Payment_Type,
+  Invoice_Date: new Date(),
+  Financial_Year: activeFY,
 
-    Coupon_Id,
-    Coupon_Code,
-    Coupon_Discount_Type,
-    Coupon_Discount_Value: couponDiscountValue,
+  Table_Ids: tableIds,
+  Table_Names: tableNames,
+},
 
-    Tax_Type: invoiceTaxType,
-    Tax_Amount: taxAmount,
-  },
 });
+
   } catch (err) {
     if (connection) await connection.rollback();
     console.error("❌ Confirm Bill Error:", err);
@@ -3503,6 +3321,9 @@ const getNextTakeawayInvoiceId = async (req, res, next) => {
     if (connection) connection.release();
   }
 };
+
+
+
 //OLD
 // const takeawayAddOrdersAndGenerateInvoices = async (req, res, next) => {
 //   let connection;
@@ -3772,47 +3593,61 @@ const getNextTakeawayInvoiceId = async (req, res, next) => {
 //   ).toFixed(2)
 // );
 
-// // ---------------- TAXABLE AMOUNT INCLUDING DELIVERY ----------------
 
-// const taxableAmount = Number(
+
+// // ---------------- DISCOUNTED GST-INCLUSIVE AMOUNT ----------------
+
+// // Item prices already include GST.
+// // Apply manual discount and coupon discount to inclusive prices.
+
+// const amountAfterDiscounts = Number(
 //   (
-//     amountAfterManualDiscount -
-//     actualCouponDiscountAmount +
-//     deliveryCharges
+//     subTotal -
+//     actualDiscountAmount -
+//     actualCouponDiscountAmount
 //   ).toFixed(2)
 // );
 
-// // ---------------- GST ON TAXABLE AMOUNT ----------------
-// // Calculate CGST
-// const cgstAmount = Number(
-//   ((taxableAmount * (taxRate / 2)) / 100).toFixed(3)
+// // Assumption: delivery charge is also GST-inclusive
+// // and has the same GST rate.
+
+// const inclusiveAmount = Number(
+//   (amountAfterDiscounts + deliveryCharges).toFixed(2)
 // );
 
-// // SGST must always equal CGST
-// const sgstAmount = cgstAmount;
+// // ---------------- EXTRACT GST ----------------
 
-// // const taxAmount = Number(
-// //   ((taxableAmount * taxRate) / 100).toFixed(2)
-// // );
+// const taxableAmount =
+//   taxRate > 0
+//     ? Number(
+//         (inclusiveAmount * 100 / (100 + taxRate)).toFixed(2)
+//       )
+//     : inclusiveAmount;
+
 // const taxAmount = Number(
-//   (cgstAmount + sgstAmount).toFixed(3)
+//   (inclusiveAmount - taxableAmount).toFixed(3)
+// );
+
+// // ---------------- CGST / SGST ----------------
+
+// const cgstAmount = Number((taxAmount / 2).toFixed(3));
+
+// const sgstAmount = Number(
+//   (taxAmount - cgstAmount).toFixed(3)
 // );
 
 // // ---------------- FINAL AMOUNT ----------------
 
-// const calculatedFinalAmount = Number(
-//   (taxableAmount + taxAmount).toFixed(3)
-// );
+// // GST is already included. Do not add GST again.
+
+// const calculatedFinalAmount = inclusiveAmount;
 
 // // ---------------- ROUND OFF ----------------
 
-// // Amount before rounding
 // const amountBeforeRoundOff = calculatedFinalAmount;
 
-// // Round to nearest whole rupee
 // const roundedFinalAmount = Math.round(amountBeforeRoundOff);
 
-// // Difference caused by rounding
 // const roundOff = Number(
 //   (roundedFinalAmount - amountBeforeRoundOff).toFixed(3)
 // );
@@ -4049,47 +3884,7 @@ const getNextTakeawayInvoiceId = async (req, res, next) => {
 
 // //  INSERT FIRST
 
-// // const [invoiceRes] = await connection.execute(
-// //  `INSERT INTO takeaway_invoices
-// // (
-// //   Takeaway_Order_Id,
-// //   Invoice_Date,
-// //   Financial_Year,
-// //   Amount,
-// //   Customer_Name,
-// //   Customer_Phone,
-// //   Customer_Id,
-// //   Discount_Type,
-// //   Discount,
-// //   Delivery_Charges,
-// //   Payment_Type,
-// //   Coupon_Id,
-// //   Coupon_Code,
-// //   Coupon_Discount_Type,
-// //   Coupon_Discount_Value,
-// //   Tax_Type,
-// //   Tax_Amount
-// // )
-// // VALUES (?, NOW(), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-// // [
-// //   Takeaway_Order_Id,
-// //   activeFY,
-// //   calculatedFinalAmount,
-// //   normalizedCustomerName,
-// //   Customer_Phone || null,
-// //   Customer_Id,
-// //   Discount_Type ?? "percentage",
-// //   discountValue,
-// //   deliveryCharges,
-// //   Payment_Type ?? "Cash",
-// //   Coupon_Id ?? null,
-// //   Coupon_Code ?? null,
-// //   Coupon_Discount_Type ?? null,
-// //   couponDiscountValue,
-// //   invoiceTaxType,
-// //   taxAmount,
-// // ]
-// // );
+
 // const [invoiceRes] = await connection.execute(
 //   `INSERT INTO takeaway_invoices
 //   (
@@ -4111,9 +3906,12 @@ const getNextTakeawayInvoiceId = async (req, res, next) => {
 //     Coupon_Discount_Type,
 //     Coupon_Discount_Value,
 //     Tax_Type,
+//     Taxable_Amount,
+//     CGST_Amount,
+//     SGST_Amount,
 //     Tax_Amount
 //   )
-//   VALUES (?, NOW(), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+//   VALUES (?, NOW(), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 //   [
 //     Takeaway_Order_Id,
 //     activeFY,
@@ -4132,9 +3930,13 @@ const getNextTakeawayInvoiceId = async (req, res, next) => {
 //     Coupon_Discount_Type ?? null,
 //     couponDiscountValue,
 //     invoiceTaxType,
-//     taxAmount,
+//     taxableAmount,
+//     cgstAmount,
+//     sgstAmount,
+//     taxAmount
 //   ]
 // );
+
 
 // // ✅ generate ID
 // const invoiceNum = invoiceRes.insertId;
@@ -4190,7 +3992,10 @@ const getNextTakeawayInvoiceId = async (req, res, next) => {
 //         Coupon_Discount_Type,
 //         Coupon_Discount_Value:couponDiscountValue,
 //         Tax_Type: invoiceTaxType,
-//         Tax_Amount: taxAmount,
+//         Taxable_Amount: taxableAmount,
+//         CGST_Amount: cgstAmount,
+//        SGST_Amount: sgstAmount,
+//       Tax_Amount: taxAmount,
 //       },
 //       items,
 //     });
@@ -4207,6 +4012,7 @@ const getNextTakeawayInvoiceId = async (req, res, next) => {
 //     if (connection) connection.release();
 //   }
 // };
+
 const takeawayAddOrdersAndGenerateInvoices = async (req, res, next) => {
   let connection;
 const stockDate = new Date()
@@ -4243,11 +4049,11 @@ const stockDate = new Date()
       return res.status(400).json({ message: "At least one item is required." });
     }
 
-    if (Sub_Total == null || Final_Amount == null) {
-      return res.status(400).json({
-        message: "Sub Total and Final Amount are required.",
-      });
-    }
+    // if (Sub_Total == null || Final_Amount == null) {
+    //   return res.status(400).json({
+    //     message: "Sub Total and Final Amount are required.",
+    //   });
+    // }
 
     
     const subTotal = Number(Sub_Total);
@@ -4417,38 +4223,49 @@ if (
 // ---------------- DISCOUNT CALCULATION ----------------
 
 
-// ---------------- GST ON FULL SUBTOTAL ----------------
+const round2 = (value) => Number(Number(value).toFixed(2));
 
-// const taxAmount = Number(
-//   ((subTotal * taxRate) / 100).toFixed(2)
-// );
+// 1. SUBTOTAL: Reduce GST percentage from each item price
+// 1. SUBTOTAL: Frontend already sends the price without GST.
+// Do NOT reduce the GST percentage again.
+let calculatedSubTotal = 0;
 
-// const amountAfterGST = Number(
-//   (subTotal + taxAmount).toFixed(2)
-// );
+for (const item of items) {
+  const price = Number(
+    item.Item_Price_Without_GST
+  );
+  const quantity = Number(item.Item_Quantity);
 
+  if (!Number.isFinite(price) || price <= 0) {
+    throw new Error(`Invalid price for item: ${item.Item_Name}`);
+  }
 
+  if (!Number.isFinite(quantity) || quantity <= 0) {
+    throw new Error(`Invalid quantity for item: ${item.Item_Name}`);
+  }
 
+  item.Item_Price = price;
+  item.Item_Price_Without_GST = price;
+  item.Amount = round2(price * quantity);
 
-// ---------------- MANUAL DISCOUNT (BEFORE GST) ----------------
+  calculatedSubTotal += item.Amount;
+}
 
-const actualDiscountAmount = Number(
-  Math.min(
-    subTotal,
-    Math.max(
-      0,
-      Discount_Type === "percentage"
-        ? (subTotal * discountValue) / 100
-        : discountValue
-    )
-  ).toFixed(2)
+calculatedSubTotal = round2(calculatedSubTotal);
+
+// 2. MANUAL DISCOUNT
+let actualDiscountAmount =
+  Discount_Type === "percentage"
+    ? (calculatedSubTotal * discountValue) / 100
+    : discountValue;
+
+actualDiscountAmount = round2(
+  Math.min(calculatedSubTotal, Math.max(0, actualDiscountAmount))
 );
 
-const amountAfterManualDiscount = Number(
-  (subTotal - actualDiscountAmount).toFixed(2)
+const amountAfterManualDiscount = round2(
+  calculatedSubTotal - actualDiscountAmount
 );
-
-// ---------------- COUPON DISCOUNT (BEFORE GST) ----------------
 
 let actualCouponDiscountAmount = 0;
 
@@ -4460,7 +4277,6 @@ if (Coupon_Id || Coupon_Code) {
     actualCouponDiscountAmount = couponDiscountValue;
   } else {
     await connection.rollback();
-
     return res.status(400).json({
       success: false,
       message: "Invalid coupon type. Use FLAT or PERCENT.",
@@ -4468,72 +4284,47 @@ if (Coupon_Id || Coupon_Code) {
   }
 }
 
-actualCouponDiscountAmount = Number(
+actualCouponDiscountAmount = round2(
   Math.min(
     amountAfterManualDiscount,
     Math.max(0, actualCouponDiscountAmount)
-  ).toFixed(2)
+  )
 );
 
-
-
-// ---------------- DISCOUNTED GST-INCLUSIVE AMOUNT ----------------
-
-// Item prices already include GST.
-// Apply manual discount and coupon discount to inclusive prices.
-
-const amountAfterDiscounts = Number(
-  (
-    subTotal -
-    actualDiscountAmount -
-    actualCouponDiscountAmount
-  ).toFixed(2)
+// 4. TAXABLE AMOUNT
+const taxableAmount = round2(
+  Math.max(
+    0,
+    amountAfterManualDiscount -
+      actualCouponDiscountAmount +
+      deliveryCharges
+  )
 );
 
-// Assumption: delivery charge is also GST-inclusive
-// and has the same GST rate.
-
-const inclusiveAmount = Number(
-  (amountAfterDiscounts + deliveryCharges).toFixed(2)
+// 5. GST
+const cgstAmount = round2(
+  (taxableAmount * (taxRate / 2)) / 100
 );
 
-// ---------------- EXTRACT GST ----------------
-
-const taxableAmount =
-  taxRate > 0
-    ? Number(
-        (inclusiveAmount * 100 / (100 + taxRate)).toFixed(2)
-      )
-    : inclusiveAmount;
-
-const taxAmount = Number(
-  (inclusiveAmount - taxableAmount).toFixed(3)
+const sgstAmount = round2(
+  (taxableAmount * (taxRate / 2)) / 100
 );
 
-// ---------------- CGST / SGST ----------------
+const taxAmount = round2(cgstAmount + sgstAmount);
 
-const cgstAmount = Number((taxAmount / 2).toFixed(3));
-
-const sgstAmount = Number(
-  (taxAmount - cgstAmount).toFixed(3)
+// 6. AMOUNT BEFORE ROUND OFF
+const amountBeforeRoundOff = round2(
+  taxableAmount + taxAmount
 );
 
-// ---------------- FINAL AMOUNT ----------------
-
-// GST is already included. Do not add GST again.
-
-const calculatedFinalAmount = inclusiveAmount;
-
-// ---------------- ROUND OFF ----------------
-
-const amountBeforeRoundOff = calculatedFinalAmount;
-
+// 7. ROUND OFF
 const roundedFinalAmount = Math.round(amountBeforeRoundOff);
 
-const roundOff = Number(
-  (roundedFinalAmount - amountBeforeRoundOff).toFixed(3)
+const roundOff = round2(
+  roundedFinalAmount - amountBeforeRoundOff
 );
 
+const calculatedFinalAmount = amountBeforeRoundOff;
 
     // ---------------- CUSTOMER (OPTIONAL) ----------------
     let Customer_Id = null;
@@ -4576,7 +4367,7 @@ const roundOff = Number(
   `INSERT INTO orders_takeaway
    (User_Id, Customer_Id, Status, Sub_Total, Amount, Payment_Status, Delivery_Status)
    VALUES (?, ?, 'completed', ?, ?, 'completed', 'pending')`,
-  [userId, Customer_Id, subTotal, calculatedFinalAmount]
+  [userId, Customer_Id, calculatedSubTotal, calculatedFinalAmount]
 );
           const takeawayNum=takeawayResult.insertId
           const Takeaway_Order_Id="TKODR" + takeawayNum.toString().padStart(5,"0")
@@ -4860,9 +4651,11 @@ console.log(
         Customer_Name: normalizedCustomerName,
         Customer_Phone,
         Delivery_Charges: deliveryCharges,
-        Sub_Total: subTotal,
+        Sub_Total: calculatedSubTotal,
         Discount: discountValue,
         Discount_Type,
+        Discount_Amount: actualDiscountAmount,
+      Coupon_Discount_Amount: actualCouponDiscountAmount,
          Amount: amountBeforeRoundOff,
          Round_Off: roundOff,
          Final_Amount: roundedFinalAmount,
@@ -4893,7 +4686,7 @@ console.log(
   finally {
     if (connection) connection.release();
   }
-};
+}
 //NEW
 const getAllInvoicesAndOrdersEachDay = async (req, res, next) => {
   let connection;
@@ -5299,61 +5092,134 @@ const [
     : [[]],
 
   // 5. Normal dine-in items
-  dineOrderIds.length
-    ? connection.query(
-        `
-        SELECT
-          oi.Order_Id,
-          oi.Quantity,
-          oi.Amount,
-          oi.Price,
-          f.Item_Name
-        FROM order_items oi
-        JOIN add_food_item f
-          ON f.Item_Id = oi.Item_Id
-        WHERE oi.Order_Id IN (?)
-        `,
-        [dineOrderIds]
-      )
-    : [[]],
+ 
+dineOrderIds.length
+  ? connection.query(
+      `
+      SELECT
+        oi.Order_Id,
+        oi.Item_Id,
+        oi.Quantity,
+        oi.Amount,
+        oi.Price,
+        f.Item_Name,
+        fip.Item_Price
+
+      FROM order_items oi
+
+      JOIN add_food_item f
+        ON f.Item_Id = oi.Item_Id
+
+      LEFT JOIN food_item_price fip
+        ON fip.Item_Id = oi.Item_Id
+       AND fip.Order_Type = 'DINE_IN'
+
+      WHERE oi.Order_Id IN (?)
+      `,
+      [dineOrderIds]
+    )
+  : [[]],
 
   // 6. Normal takeaway items
-  sideOrderIds.length
-    ? connection.query(
-        `
-        SELECT
-          oi.Takeaway_Order_Id,
-          oi.Quantity,
-          oi.Amount,
-          oi.Price,
-          f.Item_Name
-        FROM order_takeaway_items oi
-        JOIN add_food_item f
-          ON f.Item_Id = oi.Item_Id
-        WHERE oi.Takeaway_Order_Id IN (?)
-        `,
-        [sideOrderIds]
-      )
-    : [[]],
+  // sideOrderIds.length
+  //   ? connection.query(
+  //       `
+  //       SELECT
+  //         oi.Takeaway_Order_Id,
+  //         oi.Quantity,
+  //         oi.Amount,
+  //         oi.Price,
+  //         f.Item_Name
+  //       FROM order_takeaway_items oi
+  //       JOIN add_food_item f
+  //         ON f.Item_Id = oi.Item_Id
+  //       WHERE oi.Takeaway_Order_Id IN (?)
+  //       `,
+  //       [sideOrderIds]
+  //     )
+  //   : [[]],
+  // 6. Normal takeaway items
+sideOrderIds.length
+  ? connection.query(
+      `
+      SELECT
+        oi.Takeaway_Order_Id,
+        oi.Item_Id,
+        oi.Quantity,
+        oi.Amount,
+        oi.Price,
+        f.Item_Name,
+        fip.Item_Price
+
+      FROM order_takeaway_items oi
+
+      JOIN add_food_item f
+        ON f.Item_Id = oi.Item_Id
+
+      LEFT JOIN food_item_price fip
+        ON fip.Item_Id = oi.Item_Id
+       AND fip.Order_Type = 'TAKEAWAY'
+
+      WHERE oi.Takeaway_Order_Id IN (?)
+      `,
+      [sideOrderIds]
+    )
+  : [[]],
 
   // 7. Pre-book items
-  preBookOrderIds.length
-    ? connection.query(
-        `
-        SELECT
-          oi.Pre_Booked_Order_Id,
-          oi.Quantity,
-          oi.Amount,
-          oi.Price,
-          f.Item_Name
-        FROM pre_booked_order_items oi
-        JOIN add_food_item f
-          ON f.Item_Id = oi.Item_Id
-        WHERE oi.Pre_Booked_Order_Id IN (?)
-        `,
-        [preBookOrderIds]
-      )
-    : [[]],
+  // preBookOrderIds.length
+  //   ? connection.query(
+  //       `
+  //       SELECT
+  //         oi.Pre_Booked_Order_Id,
+  //         oi.Quantity,
+  //         oi.Amount,
+  //         oi.Price,
+  //         f.Item_Name
+  //       FROM pre_booked_order_items oi
+  //       JOIN add_food_item f
+  //         ON f.Item_Id = oi.Item_Id
+  //       WHERE oi.Pre_Booked_Order_Id IN (?)
+  //       `,
+  //       [preBookOrderIds]
+  //     )
+  //   : [[]],
+  // 7. Pre-book items
+// 7. Pre-book items
+preBookOrderIds.length
+  ? connection.query(
+      `
+      SELECT
+        oi.Pre_Booked_Order_Id,
+        oi.Item_Id,
+        oi.Quantity,
+        oi.Amount,
+        oi.Price,
+        f.Item_Name,
+        fip.Item_Price
+
+      FROM pre_booked_order_items oi
+
+      JOIN add_food_item f
+        ON f.Item_Id = oi.Item_Id
+
+      LEFT JOIN food_item_price fip
+        ON fip.Item_Id = oi.Item_Id
+       AND fip.Order_Type = CASE
+         WHEN EXISTS (
+           SELECT 1
+           FROM pre_booked_order_tables pbot
+           WHERE pbot.Pre_Booked_Order_Id = oi.Pre_Booked_Order_Id
+         )
+         THEN 'DINE_IN'
+         ELSE 'TAKEAWAY'
+       END
+
+      WHERE oi.Pre_Booked_Order_Id IN (?)
+      `,
+      [preBookOrderIds]
+    )
+  : [[]],
 
   // 8. Normal dine-in tables
   dineOrderIds.length
@@ -5482,39 +5348,13 @@ const subTotal = orderItems.reduce(
                                                                                                                                                                                                                                                                                                                                                                                                                                                                         
                                                                                                                                                                                                                                                                                                                                                                                                                                                                       
 
-// let serviceChargeAmount = 0;
-// let couponDiscountAmount=0
-// let discountAmount = 0;
 
-// if (inv.Service_Charge_Type === "percentage") {
-// serviceChargeAmount = (subTotal * Number(inv.Service_Charge || 0)) / 100;
-// } else {
-// serviceChargeAmount = Number(inv.Service_Charge || 0);
-// }
 
-// if (inv.Discount_Type === "percentage") {
-// discountAmount = (subTotal * Number(inv.Discount || 0)) / 100;
-// } else {
-// discountAmount = Number(inv.Discount || 0);
-// }
-// if (inv.Coupon_Discount_Type === "PERCENT") {
-// couponDiscountAmount = (subTotal * Number(inv.Coupon_Discount_Value || 0)) / 100;
-// } else {
-// couponDiscountAmount = Number(inv.Coupon_Discount_Value || 0);
-// }
 let serviceChargeAmount = 0;
 let couponDiscountAmount = 0;
 let discountAmount = 0;
 
-// GST amount saved in invoice
-const taxAmount = Number(inv.Tax_Amount || 0);
-
-// Subtotal + GST
-const amountAfterGST = Number(
-  (subTotal + taxAmount).toFixed(2)
-);
-
-// Service charge (keeping your existing calculation)
+// Service charge
 if (inv.Service_Charge_Type === "percentage") {
   serviceChargeAmount =
     (subTotal * Number(inv.Service_Charge || 0)) / 100;
@@ -5522,27 +5362,26 @@ if (inv.Service_Charge_Type === "percentage") {
   serviceChargeAmount = Number(inv.Service_Charge || 0);
 }
 
-// 1. Manual discount AFTER GST
+serviceChargeAmount = Number(serviceChargeAmount.toFixed(2));
+
+// Manual discount BEFORE GST
 if (inv.Discount_Type === "percentage") {
   discountAmount =
-    (amountAfterGST * Number(inv.Discount || 0)) / 100;
+    (subTotal * Number(inv.Discount || 0)) / 100;
 } else {
   discountAmount = Number(inv.Discount || 0);
 }
 
 discountAmount = Number(
-  Math.min(
-    amountAfterGST,
-    Math.max(0, discountAmount)
-  ).toFixed(2)
+  Math.min(subTotal, Math.max(0, discountAmount)).toFixed(2)
 );
 
-// 2. Remaining amount after manual discount
+// Remaining subtotal after manual discount
 const amountAfterManualDiscount = Number(
-  (amountAfterGST - discountAmount).toFixed(2)
+  (subTotal - discountAmount).toFixed(2)
 );
 
-// 3. Coupon discount AFTER manual discount
+// Coupon discount BEFORE GST
 if (inv.Coupon_Discount_Type === "PERCENT") {
   couponDiscountAmount =
     (amountAfterManualDiscount *
@@ -5559,6 +5398,8 @@ couponDiscountAmount = Number(
     Math.max(0, couponDiscountAmount)
   ).toFixed(2)
 );
+
+
    
     /* ================= KOT ================= */
 
@@ -5572,6 +5413,7 @@ couponDiscountAmount = Number(
     return {
       invoice: {
         ...inv,
+        Sub_Total: subTotal,
         Service_Charge_Amount: serviceChargeAmount,
         Discount_Amount: discountAmount,
         Coupon_Discount_Amount:couponDiscountAmount

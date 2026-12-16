@@ -304,57 +304,57 @@ export default function AllOrdersDayWise() {
 
     setTimeout(() => document.body.removeChild(iframe), 1000);
   };
-  const roundMoney = (value) =>
-    Number(Number(value || 0).toFixed(2));
+  // const roundMoney = (value) =>
+  //   Number(Number(value || 0).toFixed(2));
 
-  const getActualDiscountAmount = (invoice, subtotal) => {
-    const subTotal = Number(subtotal || 0);
-    const discountValue = Number(invoice?.Discount || 0);
+  // const getActualDiscountAmount = (invoice, subtotal) => {
+  //   const subTotal = Number(subtotal || 0);
+  //   const discountValue = Number(invoice?.Discount || 0);
 
-    const discountAmount =
-      invoice?.Discount_Type === "percentage"
-        ? (subTotal * discountValue) / 100
-        : discountValue;
+  //   const discountAmount =
+  //     invoice?.Discount_Type === "percentage"
+  //       ? (subTotal * discountValue) / 100
+  //       : discountValue;
 
-    return roundMoney(
-      Math.min(subTotal, Math.max(0, discountAmount))
-    );
-  };
-  const getSavedTaxDetails = (invoice) => {
-    const taxableAmount =
-      invoice?.Taxable_Amount != null
-        ? Number(invoice.Taxable_Amount)
-        : null;
+  //   return roundMoney(
+  //     Math.min(subTotal, Math.max(0, discountAmount))
+  //   );
+  // };
+const getSavedTaxDetails = (invoice) => {
+  const taxableAmount =
+    invoice?.Taxable_Amount != null
+      ? Number(invoice.Taxable_Amount)
+      : null;
 
-    const cgstAmount =
-      invoice?.CGST_Amount != null
-        ? Number(invoice.CGST_Amount)
-        : null;
+  const cgstAmount =
+    invoice?.CGST_Amount != null
+      ? Number(invoice.CGST_Amount)
+      : null;
 
-    const sgstAmount =
-      invoice?.SGST_Amount != null
-        ? Number(invoice.SGST_Amount)
-        : null;
+  const sgstAmount =
+    invoice?.SGST_Amount != null
+      ? Number(invoice.SGST_Amount)
+      : null;
 
-    const taxAmount = Number(invoice?.Tax_Amount || 0);
+  const taxAmount = Number(invoice?.Tax_Amount || 0);
 
-    const taxBreakdown =
-      cgstAmount !== null && sgstAmount !== null && taxAmount > 0
-        ? [
-          { label: "CGST", amount: cgstAmount },
-          { label: "SGST", amount: sgstAmount },
+  const taxBreakdown =
+    cgstAmount !== null && sgstAmount !== null && taxAmount > 0
+      ? [
+          { label: "CGST (2.5%)", amount: cgstAmount },
+          { label: "SGST (2.5%)", amount: sgstAmount },
         ]
-        : [];
+      : [];
 
-    return {
-      taxableAmount,
-      cgstAmount,
-      sgstAmount,
-      taxAmount,
-      taxBreakdown,
-      hasGST: taxBreakdown.length > 0,
-    };
+  return {
+    taxableAmount,
+    cgstAmount,
+    sgstAmount,
+    taxAmount,
+    taxBreakdown,
+    hasGST: taxBreakdown.length > 0,
   };
+};
   const printKOTViaCleanter = async (kitchens, orderType, tables) => {
     try {
       const getCurrentDate = () => new Date().toLocaleDateString("en-GB");
@@ -466,14 +466,17 @@ export default function AllOrdersDayWise() {
 
     console.log(data, "datainvoice", invoice);
 
-    const subtotal = Number(
-      invoice?.Sub_Total ?? order?.Sub_Total ?? 0
-    );
+    // const subtotal = Number(
+    //   invoice?.Sub_Total ?? order?.Sub_Total ?? 0
+    // );
 
-    const discountAmount = getActualDiscountAmount(
-      invoice,
-      subtotal
-    );
+    // const discountAmount = getActualDiscountAmount(
+    //   invoice,
+    //   subtotal
+    // );
+    const subtotal = Number(invoice?.Sub_Total || 0);
+
+    const discountAmount = Number(invoice?.Discount_Amount || 0);
 
     const couponDiscount = Number(
       invoice?.Coupon_Discount_Amount || 0
@@ -789,7 +792,7 @@ export default function AllOrdersDayWise() {
   ${taxBreakdown.map((tax) => `
     <div class="summary-row">
       <span>${tax.label}</span>
-      <span>₹${tax.amount.toFixed(3)}</span>
+      <span>₹${tax.amount.toFixed(2)}</span>
     </div>
   `).join("")}
 ` : ""}
@@ -866,14 +869,17 @@ ${isNewBill
         originalOrderType,
       } = data;
 
-      const subtotal = Number(
-        invoice?.Sub_Total ?? order?.Sub_Total ?? 0
-      );
+      // const subtotal = Number(
+      //   invoice?.Sub_Total ?? order?.Sub_Total ?? 0
+      // );
 
-      const discountAmount = getActualDiscountAmount(
-        invoice,
-        subtotal
-      );
+      // const discountAmount = getActualDiscountAmount(
+      //   invoice,
+      //   subtotal
+      // );
+      const subtotal = Number(invoice?.Sub_Total || 0);
+
+      const discountAmount = Number(invoice?.Discount_Amount || 0);
 
       const couponDiscount = Number(
         invoice?.Coupon_Discount_Amount || 0
@@ -1095,7 +1101,7 @@ ${isNewBill
           content.push({
             type: "row",
             left: tax.label,
-            right: `₹${tax.amount.toFixed(3)}`,
+            right: `₹${tax.amount.toFixed(2)}`,
           });
         });
       }
@@ -1215,7 +1221,7 @@ ${isNewBill
   const InvoiceCard = memo(({ data }) => {
     // const isTakeawayOrDineInDelivered =
     //   data?.order?.Delivery_Status?.toLowerCase() === "delivered";
-
+    console.log(data, "invoice card memo")
     const isTakeaway = data?.orderType === "takeaway";
 
     const deliveryStatus =
@@ -1241,14 +1247,17 @@ ${isNewBill
     const grandTotal = Number(
       invoice?.Final_Amount ?? invoice?.Amount ?? 0
     );
-    const subtotal = Number(
-      invoice?.Sub_Total ?? data?.order?.Sub_Total ?? 0
-    );
+    // const subtotal = Number(
+    //   invoice?.Sub_Total ?? data?.order?.Sub_Total ?? 0
+    // );
 
-    const discountAmount = getActualDiscountAmount(
-      invoice,
-      subtotal
-    );
+    // const discountAmount = getActualDiscountAmount(
+    //   invoice,
+    //   subtotal
+    // );
+    const subtotal = Number(invoice?.Sub_Total || 0);
+
+    const discountAmount = Number(invoice?.Discount_Amount || 0);
 
     const couponDiscount = Number(
       invoice?.Coupon_Discount_Amount || 0
@@ -1673,31 +1682,51 @@ ${isNewBill
                     </tr>
                   </thead>
                   <tbody>
-                    {data?.items?.map((item, idx) => (
-                      <tr
-                        key={idx}
-                        style={{ borderBottom: "1px solid #f0f0f0" }}
-                      >
-                        <td style={{ padding: "12px", fontWeight: "500" }}>
-                          {item?.Item_Name}
-                        </td>
-                        <td style={{ padding: "12px", textAlign: "center" }}>
-                          {item?.Quantity}
-                        </td>
-                        <td style={{ padding: "12px", textAlign: "right" }}>
-                          ₹{parseFloat(item?.Price).toFixed(2)}
-                        </td>
-                        <td
-                          style={{
-                            padding: "12px",
-                            textAlign: "right",
-                            fontWeight: "bold",
-                          }}
+                    {data?.items?.map((item, idx) => {
+                      const itemPrice = Number(item?.Price || 0);
+                      const quantity = Number(item?.Quantity || 0);
+
+                      const priceIncludingGST =
+                        item?.Item_Price != null
+                          ? Number(item.Item_Price)
+                          : null;
+
+
+                      return (
+                        <tr
+                          key={idx}
+                          style={{ borderBottom: "1px solid #f0f0f0" }}
                         >
-                          ₹{parseFloat(item?.Amount).toFixed(2)}
-                        </td>
-                      </tr>
-                    ))}
+                          <td style={{ padding: "12px", fontWeight: "500" }}>
+                            {item?.Item_Name}
+                          </td>
+
+                          <td style={{ padding: "12px", textAlign: "center" }}>
+                            {quantity}
+                          </td>
+
+                          <td style={{ padding: "12px", textAlign: "right" }}>
+                            ₹{itemPrice.toFixed(2)}
+
+                            {hasGST && (
+                              <div style={{ fontSize: "11px", color: "#16a34a" }}>
+                                Incl. GST: ₹{priceIncludingGST.toFixed(2)}
+                              </div>
+                            )}
+                          </td>
+
+                          <td
+                            style={{
+                              padding: "12px",
+                              textAlign: "right",
+                              fontWeight: "bold",
+                            }}
+                          >
+                            ₹{Number(item?.Amount || 0).toFixed(2)}
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
@@ -1786,7 +1815,7 @@ ${isNewBill
                         className="flex justify-between py-2 text-sm"
                       >
                         <span className="text-gray-600">{tax.label}:</span>
-                        <span>₹{tax.amount.toFixed(3)}</span>
+                        <span>₹{tax.amount.toFixed(2)}</span>
                       </div>
                     ))}
                   </>

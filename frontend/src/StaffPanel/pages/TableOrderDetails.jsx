@@ -106,267 +106,127 @@ export default function TableOrderDetails() {
   const lastCategoryRef = useRef(activeCategory);
 
   const [kotNotifications, setKotNotifications] = useState([]);
-    const socketRef = useRef(null);
-const currentKotIdRef = useRef(null);
+  const socketRef = useRef(null);
+  const currentKotIdRef = useRef(null);
 
-currentKotIdRef.current = tableOrderDetails?.KOT_Id;
-  // useEffect(() => {
-  //   socket.emit("join_staff_room");
+  currentKotIdRef.current = tableOrderDetails?.KOT_Id;
 
-  //   return () => {
-  //     socket.emit("leave_staff_room");
-  //   };
-  // }, []);
-  // useEffect(() => {
-  //   const handleAvailabilityChange = (data) => {
-  //     console.log("📢 Food status changed:", data);
-
-  //     // Force RTK Query to refetch
-  //     dispatch(
-  //       foodItemApi.util.invalidateTags([{ type: "Food-Item", id: "LIST" }]),
-  //     );
-  //   };
-
-  //   socket.on("food_item_availability_changed", handleAvailabilityChange);
-
-  //   return () => {
-  //     socket.off("food_item_availability_changed", handleAvailabilityChange);
-  //   };
-  // }, []);
-
-  // // Join the Socket.IO room for this order
-  // useEffect(() => {
-  //   if (!tableOrderDetails?.KOT_Id) return;
-
-  //   const room = `order_${tableOrderDetails.KOT_Id}`;
-
-  //   console.log("Joining room:", room);
-  //   socket.emit("join_order_room", tableOrderDetails.KOT_Id);
-
-  //   return () => {
-  //     console.log("Leaving room:", room);
-  //     socket.emit("leave_order_room", tableOrderDetails.KOT_Id);
-  //   };
-  // }, [tableOrderDetails?.KOT_Id]);
-
-  // useEffect(() => {
-  //   if (!tableOrderDetails?.kitchenItems) return;
-
-  //   // full reset when refreshing page
-  //   const fresh = tableOrderDetails.kitchenItems.map((it) => ({
-  //     KOT_Id: tableOrderDetails.KOT_Id,
-  //     KOT_Item_Id: it.KOT_Item_Id,
-  //     itemName: it.Item_Name,
-  //     status: it.Item_Status,
-  //     time: it.updated_at,
-  //     quantity: it.Quantity,
-  //     // time: null,
-  //   }));
-
-  //   setKotNotifications(fresh);
-  // }, [tableOrderDetails]);
-  // useEffect(() => {
-  //   const handleCustomerOrder = (data) => {
-  //     console.log("📢 Customer order received:", data);
-
-  //     // Only handle this if it is the order currently open
-  //     if (String(data.Order_Id) !== String(Order_Id)) {
-  //       return;
-  //     }
-
-  //     toast.info(`New items added to ${data.Table_Name} by customer`);
-
-  //     // Get latest order data
-  //     refetchTableOrderDetails();
-  //   };
-
-  //   socket.on("customer_order", handleCustomerOrder);
-
-  //   return () => {
-  //     socket.off("customer_order", handleCustomerOrder);
-  //   };
-  // }, [Order_Id, refetchTableOrderDetails]);
-
-  // useEffect(() => {
-  //   const handleOrderUpdated = (data) => {
-  //     if (String(data.Order_Id) !== String(Order_Id)) {
-  //       return;
-  //     }
-
-  //     refetchTableOrderDetails();
-  //   };
-
-  //   socket.on("order_updated", handleOrderUpdated);
-
-  //   return () => {
-  //     socket.off("order_updated", handleOrderUpdated);
-  //   };
-  // }, [Order_Id, refetchTableOrderDetails]);
-  // useEffect(() => {
-  //   const handleKotUpdate = (data) => {
-  //     console.log("📢 Frontend received KOT update:", data);
-  //     toast.info(`${data.itemName} → ${data.status}`);
-
-  //     setKotNotifications((prev) => {
-  //       const index = prev.findIndex(
-  //         (n) => String(n.KOT_Item_Id) === String(data.KOT_Item_Id),
-  //       );
-
-  //       // 🟢 1. If item already exists → update status/time
-  //       if (index !== -1) {
-  //         const updated = [...prev];
-  //         updated[index] = {
-  //           ...updated[index],
-  //           status: data.status,
-  //           time: data.updated_at, // ✅ FIXED
-
-  //           // time: data.time,
-  //         };
-  //         return updated;
-  //       }
-
-  //       // 🟢 2. If the row is NEW (e.g., new biriyani added), append it
-  //       return [
-  //         ...prev,
-  //         {
-  //           KOT_Id: data.KOT_Id,
-  //           KOT_Item_Id: data.KOT_Item_Id,
-  //           itemName: data.itemName,
-  //           status: data.status,
-  //           time: data.updated_at,
-
-  //           // time: data.time,
-  //         },
-  //       ];
-  //     });
-  //   };
-  //   dispatch(orderApi.util.invalidateTags(["Order"]));
-
-  //   socket.on("frontend_kot_update", handleKotUpdate);
-
-  //   return () => {
-  //     socket.off("frontend_kot_update", handleKotUpdate);
-  //   };
-  // }, []);
-useEffect(() => {
-  const socket = io("http://192.168.1.45:4000", {
-      transports: ["websocket"],
+  useEffect(() => {
+    const socket = io("http://192.168.1.45:4000", {
+      transports: ["polling", "websocket"],
     });
 
-  socketRef.current = socket;
+    socketRef.current = socket;
 
-  const joinRooms = () => {
-    socket.emit("join_staff_room");
+    const joinRooms = () => {
+      socket.emit("join_staff_room");
 
-    if (currentKotIdRef.current) {
-      socket.emit("join_order_room", currentKotIdRef.current);
-    }
-  };
-
-  const handleAvailabilityChange = (data) => {
-    console.log("📢 Food status changed:", data);
-
-    dispatch(
-      foodItemApi.util.invalidateTags([
-        { type: "Food-Item", id: "LIST" },
-      ])
-    );
-  };
-
-  const handleCustomerOrder = (data) => {
-    if (String(data.Order_Id) !== String(Order_Id)) return;
-
-    toast.info(`New items added to ${data.Table_Name} by customer`);
-    refetchTableOrderDetails();
-  };
-
-  // const handleOrderUpdated = (data) => {
-  //   if (String(data.Order_Id) !== String(Order_Id)) return;
-
-  //   refetchTableOrderDetails();
-  // };
-  // Another staff member updated this order
-const handleOrderUpdated = (data) => {
-  if (String(data.Order_Id) !== String(Order_Id)) return;
-
-  console.log("Order updated by staff:", data);
-
-  refetchTableOrderDetails();
-
-  toast.info(`Order ${data.Order_Id} updated by staff.`);
-};
-
-// A waiter updated this order
-const handleWaiterOrderUpdate = (data) => {
-  if (String(data.Order_Id) !== String(Order_Id)) return;
-
-  console.log("Order updated by waiter:", data);
-
-  refetchTableOrderDetails();
-
-  toast.info(`Order ${data.Order_Id} updated by waiter.`);
-};
-
-  const handleKotUpdate = (data) => {
-    console.log("📢 Frontend received KOT update:", data);
-    toast.info(`${data.itemName} → ${data.status}`);
-
-    setKotNotifications((prev) => {
-      const index = prev.findIndex(
-        (item) =>
-          String(item.KOT_Item_Id) === String(data.KOT_Item_Id)
-      );
-
-      if (index !== -1) {
-        const updated = [...prev];
-
-        updated[index] = {
-          ...updated[index],
-          status: data.status,
-          time: data.updated_at,
-        };
-
-        return updated;
+      if (currentKotIdRef.current) {
+        socket.emit("join_order_room", currentKotIdRef.current);
       }
+    };
 
-      return [
-        ...prev,
-        {
-          KOT_Id: data.KOT_Id,
-          KOT_Item_Id: data.KOT_Item_Id,
-          itemName: data.itemName,
-          status: data.status,
-          time: data.updated_at,
-        },
-      ];
-    });
+    const handleAvailabilityChange = (data) => {
+      console.log("📢 Food status changed:", data);
 
-    dispatch(orderApi.util.invalidateTags(["Order"]));
-  };
+      dispatch(
+        foodItemApi.util.invalidateTags([
+          { type: "Food-Item", id: "LIST" },
+        ])
+      );
+    };
 
-  socket.on("connect", joinRooms);
-  socket.on("food_item_availability_changed", handleAvailabilityChange);
-  socket.on("customer_order", handleCustomerOrder);
-socket.on("order_updated", handleOrderUpdated);
-socket.on("waiter_order_update", handleWaiterOrderUpdate);
-socket.on("frontend_kot_update", handleKotUpdate);
- 
+    const handleCustomerOrder = (data) => {
+      if (String(data.Order_Id) !== String(Order_Id)) return;
 
-  return () => {
-    socket.off("connect", joinRooms);
-    socket.off("food_item_availability_changed", handleAvailabilityChange);
-    socket.off("customer_order", handleCustomerOrder);
-socket.off("order_updated", handleOrderUpdated);
-socket.off("waiter_order_update", handleWaiterOrderUpdate);
-socket.off("frontend_kot_update", handleKotUpdate);
-    // socket.off("customer_order", handleCustomerOrder);
-    // socket.off("order_updated", handleOrderUpdated);
-    // socket.off("frontend_kot_update", handleKotUpdate);
+      toast.info(`New items added to ${data.Table_Name} by customer`);
+      refetchTableOrderDetails();
+    };
 
-    socket.disconnect();
-    socketRef.current = null;
-  };
-}, [dispatch, Order_Id, refetchTableOrderDetails]);
+    // const handleOrderUpdated = (data) => {
+    //   if (String(data.Order_Id) !== String(Order_Id)) return;
+
+    //   refetchTableOrderDetails();
+    // };
+    // Another staff member updated this order
+    const handleOrderUpdated = (data) => {
+      if (String(data.Order_Id) !== String(Order_Id)) return;
+
+      console.log("Order updated by staff:", data);
+
+      refetchTableOrderDetails();
+
+      toast.info(`Order ${data.Order_Id} updated by staff.`);
+    };
+
+    // A waiter updated this order
+    const handleWaiterOrderUpdate = (data) => {
+      if (String(data.Order_Id) !== String(Order_Id)) return;
+
+      console.log("Order updated by waiter:", data);
+
+      refetchTableOrderDetails();
+
+      toast.info(`Order ${data.Order_Id} updated by waiter.`);
+    };
+
+    const handleKotUpdate = (data) => {
+      console.log("📢 Frontend received KOT update:", data);
+      toast.info(`${data.itemName} → ${data.status}`);
+
+      setKotNotifications((prev) => {
+        const index = prev.findIndex(
+          (item) =>
+            String(item.KOT_Item_Id) === String(data.KOT_Item_Id)
+        );
+
+        if (index !== -1) {
+          const updated = [...prev];
+
+          updated[index] = {
+            ...updated[index],
+            status: data.status,
+            time: data.updated_at,
+          };
+
+          return updated;
+        }
+
+        return [
+          ...prev,
+          {
+            KOT_Id: data.KOT_Id,
+            KOT_Item_Id: data.KOT_Item_Id,
+            itemName: data.itemName,
+            status: data.status,
+            time: data.updated_at,
+          },
+        ];
+      });
+
+      dispatch(orderApi.util.invalidateTags(["Order"]));
+    };
+
+    socket.on("connect", joinRooms);
+    socket.on("food_item_availability_changed", handleAvailabilityChange);
+    socket.on("customer_order", handleCustomerOrder);
+    socket.on("order_updated", handleOrderUpdated);
+    socket.on("waiter_order_update", handleWaiterOrderUpdate);
+    socket.on("frontend_kot_update", handleKotUpdate);
+
+
+    return () => {
+      socket.off("connect", joinRooms);
+      socket.off("food_item_availability_changed", handleAvailabilityChange);
+      socket.off("customer_order", handleCustomerOrder);
+      socket.off("order_updated", handleOrderUpdated);
+      socket.off("waiter_order_update", handleWaiterOrderUpdate);
+      socket.off("frontend_kot_update", handleKotUpdate);
+      
+      socket.disconnect();
+      socketRef.current = null;
+    };
+  }, [dispatch, Order_Id, refetchTableOrderDetails]);
   useEffect(() => {
     if (!tableOrderDetails?.kitchenItems) return;
 
@@ -385,18 +245,18 @@ socket.off("frontend_kot_update", handleKotUpdate);
 
   }, [tableOrderDetails]);
 
-useEffect(() => {
-  const socket = socketRef.current;
-  const kotId = tableOrderDetails?.KOT_Id;
+  useEffect(() => {
+    const socket = socketRef.current;
+    const kotId = tableOrderDetails?.KOT_Id;
 
-  if (!socket || !kotId) return;
+    if (!socket || !kotId) return;
 
-  socket.emit("join_order_room", kotId);
+    socket.emit("join_order_room", kotId);
 
-  return () => {
-    socket.emit("leave_order_room", kotId);
-  };
-}, [tableOrderDetails?.KOT_Id]);
+    return () => {
+      socket.emit("leave_order_room", kotId);
+    };
+  }, [tableOrderDetails?.KOT_Id]);
   const {
     control,
     handleSubmit,
@@ -417,15 +277,29 @@ useEffect(() => {
   useEffect(() => {
     if (!tableOrderDetails) return;
 
-    const prefilledItems = tableOrderDetails?.orderItems?.map((item) => ({
-      Item_Name: item?.Item_Name,
-      Item_Price: item?.Price,
-      Item_Quantity: item?.Quantity,
-      Amount: item?.Amount,
-      id: item?.Item_Id, // ✅ USE Item_Id
-    }));
+    // const prefilledItems = tableOrderDetails?.orderItems?.map((item) => ({
+    //   Item_Name: item?.Item_Name,
+    //   Item_Price_Without_GST: Number(item?.Price || 0),
+    //   //Item_Price: item?.Price,
+    //   Item_Quantity: item?.Quantity,
+    //   Amount: item?.Amount,
+    //   id: item?.Item_Id, // ✅ USE Item_Id
+    // }));
 
-    setSelectedTables(tableOrderDetails?.tables.map((t) => t));
+const prefilledItems = tableOrderDetails?.orderItems?.map((item) => ({
+  Item_Name: item?.Item_Name,
+  Price: Number(item?.Price ?? 0),
+  Item_Price: Number(item?.Item_Price ?? 0),
+  Item_Price_Without_GST: Number(
+    item?.Item_Price_Without_GST ?? 0
+  ),
+  Item_Quantity: item?.Quantity,
+  Amount: item?.Amount,
+  id: item?.Item_Id,
+}));
+
+
+    setSelectedTables(tableOrderDetails?.tables?.map((t) => t) || []);
 
     reset({
       items: prefilledItems,
@@ -457,23 +331,39 @@ useEffect(() => {
 
   const totalItems = Object.values(cart).reduce((sum, qty) => sum + qty, 0);
   const itemRowMap = useRef({});
+  // const updateTotals = () => {
+  //   const itemsValues = watch("items") || [];
+
+  //   let subTotal = 0;
+
+  //   itemsValues.forEach((item) => {
+  //     const price = parseFloat(item.Item_Price) || 0;
+  //     const qty = parseInt(item.Item_Quantity) || 0;
+
+  //     subTotal += price * qty;
+  //   });
+
+  //   setValue("Sub_Total", subTotal.toFixed(2));
+
+  //   setValue("Amount", subTotal.toFixed(2));
+  // };
   const updateTotals = () => {
     const itemsValues = watch("items") || [];
 
-    let subTotal = 0;
+    const subTotal = itemsValues.reduce((sum, item) => {
+      const price = Number(item.Item_Price_Without_GST) || 0;
+      const qty = Number(item.Item_Quantity) || 0;
 
-    itemsValues.forEach((item) => {
-      const price = parseFloat(item.Item_Price) || 0;
-      const qty = parseInt(item.Item_Quantity) || 0;
+      const amount = Number((price * qty).toFixed(2));
 
-      subTotal += price * qty;
-    });
+      return sum + amount;
+    }, 0);
 
-    setValue("Sub_Total", subTotal.toFixed(2));
+    const total = Number(subTotal.toFixed(2));
 
-    setValue("Amount", subTotal.toFixed(2));
+    setValue("Sub_Total", total.toFixed(2));
+    setValue("Amount", total.toFixed(2));
   };
-
   const minQuantityOfItems = new Map();
 
   tableOrderDetails?.kitchenItems?.forEach((item) => {
@@ -487,67 +377,90 @@ useEffect(() => {
     }
   });
 
-  const updateCart = (itemId, delta, _index, itemName, itemPrice) => {
-    const price = Number(itemPrice); // ✅ UNIT PRICE ONLY
+ 
 
-    if (!price || price <= 0) {
-      console.warn("Invalid price passed to updateCart:", itemId, itemPrice);
-      return;
+const updateCart = (itemId, delta, _index, itemName, itemPriceWithoutGST) => {
+  const currentQty = Number(cart[itemId] || 0);
+  const newQty = currentQty + delta;
+
+  const rowIndex = itemRowMap.current[itemId];
+
+  // REMOVE ITEM
+  if (newQty <= 0) {
+    if (rowIndex !== undefined) {
+      remove(rowIndex);
+
+      delete itemRowMap.current[itemId];
+
+      setTimeout(() => {
+        const remainingItems = watch("items") || [];
+        const newMap = {};
+
+        remainingItems.forEach((item, index) => {
+          newMap[item.id] = index;
+        });
+
+        itemRowMap.current = newMap;
+        updateTotals();
+      }, 0);
     }
 
     setCart((prev) => {
-      const currentQty = Number(prev[itemId] || 0);
-      const newQty = currentQty + delta;
-
-      let rowIndex = itemRowMap.current[itemId];
-
-      /* ---------------- REMOVE ITEM ---------------- */
-      if (newQty <= 0) {
-        if (rowIndex !== undefined) {
-          remove(rowIndex);
-
-          // 🔥 rebuild mapping safely
-          const newMap = {};
-          watch("items")
-            ?.filter(Boolean)
-            .forEach((it, idx) => {
-              newMap[it.id] = idx;
-            });
-          itemRowMap.current = newMap;
-        }
-
-        const updatedCart = { ...prev };
-        delete updatedCart[itemId];
-
-        setTimeout(updateTotals, 0);
-        return updatedCart;
-      }
-
-      /* ---------------- ADD / UPDATE ---------------- */
-      if (rowIndex === undefined) {
-        rowIndex = fields.length;
-        itemRowMap.current[itemId] = rowIndex;
-
-        append({
-          id: itemId,
-          Item_Name: itemName, // ✅ name from param
-          Item_Price: price, // ✅ unit price stored once
-          Item_Quantity: newQty,
-          Amount: (price * newQty).toFixed(2),
-        });
-      } else {
-        setValue(`items.${rowIndex}.Item_Quantity`, newQty);
-        setValue(`items.${rowIndex}.Amount`, (price * newQty).toFixed(2));
-      }
-
-      setTimeout(updateTotals, 0);
-
-      return {
-        ...prev,
-        [itemId]: newQty,
-      };
+      const updatedCart = { ...prev };
+      delete updatedCart[itemId];
+      return updatedCart;
     });
-  };
+
+    return;
+  }
+
+  // ADD NEW ITEM
+  if (rowIndex === undefined) {
+    const price = Number(itemPriceWithoutGST);
+
+    if (!Number.isFinite(price) || price <= 0) {
+      toast.error("Invalid item price");
+      return;
+    }
+
+    const newIndex = fields.length;
+
+    append({
+      id: itemId,
+      Item_Name: itemName,
+      Item_Price_Without_GST: price,
+      Item_Quantity: newQty,
+      Amount: (price * newQty).toFixed(2),
+    });
+
+    itemRowMap.current[itemId] = newIndex;
+  } else {
+    // UPDATE EXISTING ITEM USING ITS SAVED BASE PRICE
+    const existingItem = watch(`items.${rowIndex}`);
+    const existingPrice = Number(existingItem?.Item_Price_Without_GST);
+
+    if (!Number.isFinite(existingPrice) || existingPrice <= 0) {
+      toast.error("Invalid existing item price");
+      return;
+    }
+
+    setValue(`items.${rowIndex}.Item_Quantity`, newQty);
+
+    setValue(
+      `items.${rowIndex}.Amount`,
+      (existingPrice * newQty).toFixed(2)
+    );
+  }
+
+  setCart((prev) => ({
+    ...prev,
+    [itemId]: newQty,
+  }));
+
+  setTimeout(updateTotals, 0);
+};
+
+
   const filteredItems = useMemo(() => {
     if (!items) return [];
 
@@ -600,9 +513,9 @@ useEffect(() => {
   // round
   discountAmount = Number(discountAmount.toFixed(2));
 
-  useEffect(() => {
-    updateTotals();
-  }, [watch("items")]);
+  // useEffect(() => {
+  //   updateTotals();
+  // }, [watch("items")]);
   console.log(selectedTables, "selectedTables");
 
   const printKOTInvoice = (kitchens) => {
@@ -643,16 +556,16 @@ useEffect(() => {
         </div>
 
         ${items
-          .map(
-            (it, i) => `
+            .map(
+              (it, i) => `
           <div class="item-row">
             <div class="col-no">${i + 1}</div>
             <div class="item-name">${it.Item_Name}</div>
             <div class="item-qty">${it.Item_Quantity}</div>
           </div>
         `,
-          )
-          .join("")}
+            )
+            .join("")}
       </div>
     `,
       )
@@ -807,10 +720,10 @@ useEffect(() => {
   const onSubmit = async (data) => {
     console.log("Form Data:", data);
 
-    if (data.Table_Names.length === 0) {
-      toast.error("Please select at least one table.");
-      return;
-    }
+    if (!Array.isArray(data.Table_Names) || data.Table_Names.length === 0) {
+  toast.error("Please select at least one table.");
+  return;
+}
     if (!data.items || data.items.length === 0) {
       toast.error("Please add at least one item before saving.");
       return;
@@ -834,11 +747,11 @@ useEffect(() => {
     }
 
     // Prepare items safely
+    
     const itemsSafe = cleanedItems.map((item) => ({
       Item_Name: item.Item_Name,
-      Item_Price: item.Item_Price,
-      Item_Quantity: item.Item_Quantity,
-      Amount: item.Amount,
+      Item_Price_Without_GST: Number(item.Item_Price_Without_GST),
+      Item_Quantity: Number(item.Item_Quantity),
     }));
 
     // ------------------------------
@@ -849,8 +762,8 @@ useEffect(() => {
       Table_Names: data.Table_Names || [], // Array of table names from multi-select
       Tax_Type: data.Tax_Type || "None",
       Tax_Amount: data.Tax_Amount || "0.00",
-      Sub_Total: data.Sub_Total || "0.00",
-      Amount: data.Amount || "0.00",
+      //Sub_Total: data.Sub_Total || "0.00",
+      //Amount: data.Amount || "0.00",
       items: itemsSafe,
     };
 
@@ -1139,11 +1052,10 @@ useEffect(() => {
                                 setActiveCategory(cat);
                                 setShowCategoryDrawer(false);
                               }}
-                              className={`w-full text-left px-3 py-2 rounded-lg text-sm font-medium transition-all ${
-                                activeCategory === cat
-                                  ? "bg-[#ff0000] text-white shadow-sm"
-                                  : "bg-gray-50 hover:bg-red-50 text-gray-700 border border-gray-100"
-                              }`}
+                              className={`w-full text-left px-3 py-2 rounded-lg text-sm font-medium transition-all ${activeCategory === cat
+                                ? "bg-[#ff0000] text-white shadow-sm"
+                                : "bg-gray-50 hover:bg-red-50 text-gray-700 border border-gray-100"
+                                }`}
                             >
                               {cat}
                             </button>
@@ -1223,12 +1135,19 @@ useEffect(() => {
                                     type="button"
                                     disabled={Number(cart[item.id] || 0) === 0}
                                     onClick={() =>
+                                      // updateCart(
+                                      //   item.id,
+                                      //   -1,
+                                      //   index,
+                                      //   item.Item_Name,
+                                      //   item.Item_Price,
+                                      // )
                                       updateCart(
                                         item.id,
                                         -1,
                                         index,
                                         item.Item_Name,
-                                        item.Item_Price,
+                                        item.Item_Price_Without_GST,
                                       )
                                     }
                                     className={`w-7 h-7 flex items-center justify-center rounded-md shadow transition ${Number(cart[item.id] || 0) === 0 ? "bg-gray-300 text-gray-500 cursor-not-allowed" : "bg-white hover:bg-gray-100 text-[#ff0000]"}`}
@@ -1243,12 +1162,19 @@ useEffect(() => {
                                     type="button"
                                     // disabled={unavailable}
                                     onClick={() =>
+                                      // updateCart(
+                                      //   item.id,
+                                      //   1,
+                                      //   index,
+                                      //   item.Item_Name,
+                                      //   item.Item_Price,
+                                      // )
                                       updateCart(
                                         item.id,
                                         1,
                                         index,
                                         item.Item_Name,
-                                        item.Item_Price,
+                                        item.Item_Price_Without_GST,
                                       )
                                     }
                                     className={`w-7 h-7 flex items-center 
@@ -1348,11 +1274,10 @@ useEffect(() => {
                             type="button"
                             key={index}
                             onClick={() => setActiveCategory(cat)}
-                            className={`w-full text-left px-3 py-2 rounded-lg text-sm font-medium transition-all ${
-                              activeCategory === cat
-                                ? "bg-[#ff0000] text-white shadow-sm"
-                                : "bg-gray-50 hover:bg-red-50 text-gray-700 border border-gray-100"
-                            }`}
+                            className={`w-full text-left px-3 py-2 rounded-lg text-sm font-medium transition-all ${activeCategory === cat
+                              ? "bg-[#ff0000] text-white shadow-sm"
+                              : "bg-gray-50 hover:bg-red-50 text-gray-700 border border-gray-100"
+                              }`}
                           >
                             {cat}
                           </button>
@@ -1385,32 +1310,37 @@ useEffect(() => {
                                 key={item.id ?? index}
                                 className={`group relative 
                       bg-white rounded-xl overflow-hidden shadow-md 
-                      transition-all duration-300 ${
-                        unavailable
-                          ? "opacity-40 grayscale cursor-not-allowed"
-                          : "cursor-pointer hover:shadow-lg hover:-translate-y-1"
-                      }
-                     ${
-                       summaryItems?.some(
-                         (it) => it.Item_Name === item.Item_Name,
-                       )
-                         ? "border-2 border-green-500"
-                         : ""
-                     }
+                      transition-all duration-300 ${unavailable
+                                    ? "opacity-40 grayscale cursor-not-allowed"
+                                    : "cursor-pointer hover:shadow-lg hover:-translate-y-1"
+                                  }
+                     ${summaryItems?.some(
+                                    (it) => it.Item_Name === item.Item_Name,
+                                  )
+                                    ? "border-2 border-green-500"
+                                    : ""
+                                  }
                     
 
                     `}
                                 onClick={() => {
                                   if (unavailable) return; // 🚫 STOP HERE
+                                  // updateCart(
+                                  //   item.id,
+                                  //   1,
+                                  //   index,
+                                  //   item.Item_Name,
+                                  //   item.Item_Price,
+                                  // );
                                   updateCart(
                                     item.id,
                                     1,
                                     index,
                                     item.Item_Name,
-                                    item.Item_Price,
-                                  );
+                                    item.Item_Price_Without_GST,
+                                  )
                                 }}
-                                //onClick={()=> updateCart(item.id, 1, index, item.Item_Name, item.Item_Price)}
+
                               >
                                 {unavailable && (
                                   <div
@@ -1452,6 +1382,10 @@ useEffect(() => {
                                         {Number(item?.Item_Price || 0).toFixed(
                                           2,
                                         )}
+                                      </div>
+                                      <div className="text-[11px] text-green-700 font-medium">
+                                        Excl. GST: ₹
+                                        {Number(item?.Item_Price_Without_GST || 0).toFixed(2)}
                                       </div>
                                       {/* <div className="text-[10px] text-gray-500">
                                         Tax: {TAX_RATES[item?.Tax_Type]}%
@@ -1540,12 +1474,19 @@ useEffect(() => {
                                   type="button"
                                   disabled={Number(cart[item.id] || 0) === 0}
                                   onClick={() =>
+                                    // updateCart(
+                                    //   item.id,
+                                    //   -1,
+                                    //   index,
+                                    //   item.Item_Name,
+                                    //   item.Item_Price,
+                                    // )
                                     updateCart(
                                       item.id,
                                       -1,
                                       index,
                                       item.Item_Name,
-                                      item.Item_Price,
+                                      item.Item_Price_Without_GST,
                                     )
                                   }
                                   className={`w-7 h-7 flex items-center justify-center rounded-md shadow transition ${Number(cart[item.id] || 0) === 0 ? "bg-gray-300 text-gray-500 cursor-not-allowed" : "bg-white hover:bg-gray-100 text-[#ff0000]"}`}
@@ -1560,12 +1501,19 @@ useEffect(() => {
                                   type="button"
                                   // disabled={unavailable}
                                   onClick={() =>
+                                    // updateCart(
+                                    //   item.id,
+                                    //   1,
+                                    //   index,
+                                    //   item.Item_Name,
+                                    //   item.Item_Price,
+                                    // )
                                     updateCart(
                                       item.id,
                                       1,
                                       index,
                                       item.Item_Name,
-                                      item.Item_Price,
+                                      item.Item_Price_Without_GST,
                                     )
                                   }
                                   className={`w-7 h-7 flex items-center 
@@ -1659,31 +1607,36 @@ useEffect(() => {
                             <div
                               key={item.id ?? index}
                               className={`relative bg-white rounded-xl overflow-hidden
-                     shadow-md ${
-                       unavailable
-                         ? "opacity-40 grayscale cursor-not-allowed"
-                         : "cursor-pointer"
-                     }
-                                       ${
-                                         summaryItems?.some(
-                                           (it) =>
-                                             it.Item_Name === item.Item_Name,
-                                         )
-                                           ? "border-2 border-green-500"
-                                           : ""
-                                       }
+                     shadow-md ${unavailable
+                                  ? "opacity-40 grayscale cursor-not-allowed"
+                                  : "cursor-pointer"
+                                }
+                                       ${summaryItems?.some(
+                                  (it) =>
+                                    it.Item_Name === item.Item_Name,
+                                )
+                                  ? "border-2 border-green-500"
+                                  : ""
+                                }
                        `}
                               onClick={() => {
                                 if (unavailable) return; // 🚫 STOP HERE
+                                // updateCart(
+                                //   item.id,
+                                //   1,
+                                //   index,
+                                //   item.Item_Name,
+                                //   item.Item_Price,
+                                // );
                                 updateCart(
                                   item.id,
                                   1,
                                   index,
                                   item.Item_Name,
-                                  item.Item_Price,
-                                );
+                                  item.Item_Price_Without_GST,
+                                )
                               }}
-                              //onClick={()=> updateCart(item.id, 1, index, item.Item_Name, item.Item_Price)}
+                            //onClick={()=> updateCart(item.id, 1, index, item.Item_Name, item.Item_Price)}
                             >
                               {unavailable && (
                                 <div className="absolute top-2 left-2 bg-red-600 text-white text-[10px] px-2 py-1 rounded shadow z-10">
@@ -1719,6 +1672,10 @@ useEffect(() => {
                                       ₹
                                       {Number(item?.Item_Price || 0).toFixed(2)}
                                     </div>
+                                    <div className="text-[11px] text-green-700 font-medium">
+                                        Excl. GST: ₹
+                                        {Number(item?.Item_Price_Without_GST || 0).toFixed(2)}
+                                      </div>
                                     {/* <div className="text-[9px] text-gray-500">
                                       Tax: {TAX_RATES[item?.Tax_Type]}%
                                     </div> */}

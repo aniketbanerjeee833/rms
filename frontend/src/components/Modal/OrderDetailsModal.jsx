@@ -167,25 +167,21 @@ export default function OrderDetailsModal({ onClose, orderDetails, orderId }) {
   const roundMoney = (value) =>
     Number(Number(value || 0).toFixed(2));
 
-  const getTaxBreakdown = (subtotal, taxType) => {
-    const amount = Number(subtotal || 0);
+  const getTaxBreakdown = (taxableAmount, taxType) => {
+    const amount = Number(taxableAmount || 0);
     const type = String(taxType || "NONE").trim().toUpperCase();
 
     if (type === "NONE" || amount <= 0) return [];
 
     const gstMatch = type.match(/^GST\s*(\d+(?:\.\d+)?)\s*%?$/);
-    const igstMatch = type.match(/^IGST\s*(\d+(?:\.\d+)?)\s*%?$/);
 
     if (gstMatch) {
       const taxRate = Number(gstMatch[1]);
       const halfRate = taxRate / 2;
 
-      // Calculate total GST first
-      const totalTax = roundMoney((amount * taxRate) / 100);
-
-      // Split the rounded GST amount
-      const cgst = roundMoney(totalTax / 2);
-      const sgst = roundMoney(totalTax - cgst);
+      // Match backend: round CGST and SGST separately.
+      const cgst = roundMoney((amount * halfRate) / 100);
+      const sgst = roundMoney((amount * halfRate) / 100);
 
       return [
         { label: `CGST (${halfRate}%)`, amount: cgst },
@@ -193,17 +189,106 @@ export default function OrderDetailsModal({ onClose, orderDetails, orderId }) {
       ];
     }
 
-    // if (igstMatch) {
-    //   const taxRate = Number(igstMatch[1]);
-    //   const totalTax = roundMoney((amount * taxRate) / 100);
-
-    //   return [
-    //     { label: `IGST (${taxRate}%)`, amount: totalTax },
-    //   ];
-    // }
-
     return [];
   };
+  // const calculateDineInTotals = ({
+  //   subTotal,
+  //   discountType,
+  //   discountValue,
+  //   selectedCoupon,
+  //   serviceCharge,
+  // }) => {
+  //   // 1. Manual discount BEFORE GST
+  //   let manualDiscount =
+  //     discountType === "percentage"
+  //       ? (subTotal * discountValue) / 100
+  //       : discountValue;
+
+  //   manualDiscount = roundMoney(
+  //     Math.min(subTotal, Math.max(0, manualDiscount))
+  //   );
+
+  //   // 2. Coupon discount after manual discount, BEFORE GST
+  //   const remainingAfterManual = roundMoney(
+  //     subTotal - manualDiscount
+  //   );
+
+  //   let couponDiscount = 0;
+
+  //   if (selectedCoupon) {
+  //     couponDiscount =
+  //       selectedCoupon.discount_type === "PERCENT"
+  //         ? (remainingAfterManual *
+  //           Number(selectedCoupon.discount_value)) / 100
+  //         : Number(selectedCoupon.discount_value);
+
+  //     couponDiscount = roundMoney(
+  //       Math.min(
+  //         remainingAfterManual,
+  //         Math.max(0, couponDiscount)
+  //       )
+  //     );
+  //   }
+
+  //   // 3. Dine-in service charge
+  //   const serviceAmount = roundMoney(
+  //     invoiceDetails?.Service_Charge_Type === "percentage"
+  //       ? ((remainingAfterManual - couponDiscount) *
+  //         serviceCharge) / 100
+  //       : serviceCharge
+  //   );
+
+  //   // 4. Taxable amount
+  //   const taxableAmount = roundMoney(
+  //     remainingAfterManual - couponDiscount + serviceAmount
+  //   );
+
+  //   // 5. GST on taxable amount
+  //   const taxBreakdown = getTaxBreakdown(
+  //     taxableAmount,
+  //     invoiceDetails?.Tax_Type
+  //   );
+
+  //   const cgstAmount = roundMoney(
+  //     taxBreakdown.find((tax) =>
+  //       tax.label.startsWith("CGST")
+  //     )?.amount || 0
+  //   );
+
+  //   const sgstAmount = roundMoney(
+  //     taxBreakdown.find((tax) =>
+  //       tax.label.startsWith("SGST")
+  //     )?.amount || 0
+  //   );
+
+  //   // 6. Final amount
+  //   const finalAmount = roundMoney(
+  //     taxableAmount + cgstAmount + sgstAmount
+  //   );
+
+  //   return {
+  //     manualDiscount,
+  //     couponDiscount,
+  //     serviceAmount,
+  //     taxableAmount,
+  //     cgstAmount,
+  //     sgstAmount,
+  //     taxBreakdown,
+  //     finalAmount,
+  //   };
+  // };
+
+  // const getDineInTotals = () =>
+  //   calculateDineInTotals({
+  //     subTotal: Number(invoiceDetails?.Sub_Total || 0),
+  //     discountType: invoiceDetails?.Discount_Type,
+  //     discountValue: Number(invoiceDetails?.Discount || 0),
+  //     selectedCoupon,
+  //     serviceCharge: Number(invoiceDetails?.Service_Charge || 0),
+  //   });
+
+  // const calculateGrandTotal = () =>
+  //   getDineInTotals().finalAmount.toFixed(2);
   const calculateDineInTotals = ({
     subTotal,
     discountType,
@@ -211,7 +296,7 @@ export default function OrderDetailsModal({ onClose, orderDetails, orderId }) {
     selectedCoupon,
     serviceCharge,
   }) => {
-    // 1. Manual discount BEFORE GST
+    // 1. Manual discount
     let manualDiscount =
       discountType === "percentage"
         ? (subTotal * discountValue) / 100
@@ -221,7 +306,7 @@ export default function OrderDetailsModal({ onClose, orderDetails, orderId }) {
       Math.min(subTotal, Math.max(0, manualDiscount))
     );
 
-    // 2. Coupon discount after manual discount, BEFORE GST
+    // 2. Coupon discount after manual discount
     const remainingAfterManual = roundMoney(
       subTotal - manualDiscount
     );
@@ -243,41 +328,45 @@ export default function OrderDetailsModal({ onClose, orderDetails, orderId }) {
       );
     }
 
-    // 3. Dine-in service charge
+    // 3. Service charge after discounts
+    const amountAfterCoupon = roundMoney(
+      remainingAfterManual - couponDiscount
+    );
+
     const serviceAmount = roundMoney(
       invoiceDetails?.Service_Charge_Type === "percentage"
-        ? ((remainingAfterManual - couponDiscount) *
-          serviceCharge) / 100
+        ? (amountAfterCoupon * serviceCharge) / 100
         : serviceCharge
     );
 
     // 4. Taxable amount
     const taxableAmount = roundMoney(
-      remainingAfterManual - couponDiscount + serviceAmount
+      Math.max(0, amountAfterCoupon + serviceAmount)
     );
 
-    // 5. GST on taxable amount
+    // 5. GST
     const taxBreakdown = getTaxBreakdown(
       taxableAmount,
       invoiceDetails?.Tax_Type
     );
 
     const cgstAmount = roundMoney(
-      taxBreakdown.find((tax) =>
-        tax.label.startsWith("CGST")
-      )?.amount || 0
+      taxBreakdown.find((tax) => tax.label.startsWith("CGST"))?.amount || 0
     );
 
     const sgstAmount = roundMoney(
-      taxBreakdown.find((tax) =>
-        tax.label.startsWith("SGST")
-      )?.amount || 0
+      taxBreakdown.find((tax) => tax.label.startsWith("SGST"))?.amount || 0
     );
 
-    // 6. Final amount
-    const finalAmount = roundMoney(
-      taxableAmount + cgstAmount + sgstAmount
-    );
+    const taxAmount = roundMoney(cgstAmount + sgstAmount);
+
+    // 6. Amount before round-off
+    const amount = roundMoney(taxableAmount + taxAmount);
+
+    // 7. Round off to nearest rupee
+    const finalAmount = Math.round(amount);
+
+    const roundOff = roundMoney(finalAmount - amount);
 
     return {
       manualDiscount,
@@ -286,7 +375,10 @@ export default function OrderDetailsModal({ onClose, orderDetails, orderId }) {
       taxableAmount,
       cgstAmount,
       sgstAmount,
+      taxAmount,
       taxBreakdown,
+      amount,
+      roundOff,
       finalAmount,
     };
   };
@@ -302,7 +394,6 @@ export default function OrderDetailsModal({ onClose, orderDetails, orderId }) {
 
   const calculateGrandTotal = () =>
     getDineInTotals().finalAmount.toFixed(2);
-
   const formValues = watch();
 
   console.log(formValues, "formValues");
@@ -391,33 +482,66 @@ export default function OrderDetailsModal({ onClose, orderDetails, orderId }) {
       console.log(payload, "payload");
 
       // Confirm payment and generate the invoice.
+      // const response = await confirmBillAndInvoiceGenerated({
+      //   orderId,
+      //   payload,
+      // }).unwrap();
+
+      // const invoiceId = response.Invoice_Id;
+      // setInvoiceNumber(invoiceId);
+
+      // toast.success("Invoice Generated & Bill Paid!");
+
+      // // Print separately so a printer failure is not treated
+      // // as a payment/API failure.
+      // try {
+      //   if (isMobileDevice()) {
+      //     await printInvoiceViaCleanter(invoiceId);
+      //   } else {
+      //     // Keep the existing PC printing function unchanged.
+      //     printInvoiceWindow(invoiceId);
+      //   }
+      // } catch (printError) {
+      //   console.error("Bill paid, but invoice printing failed:", printError);
+
+      //   toast.error(
+      //     `Bill is already paid and invoice ${invoiceId} is generated, but printing failed: ${printError.message}. Do not confirm payment again.`,
+      //     { autoClose: 10000 },
+      //   );
+      // }
+
       const response = await confirmBillAndInvoiceGenerated({
         orderId,
         payload,
       }).unwrap();
 
-      const invoiceId = response.Invoice_Id;
+      const invoice = response?.invoice;
+
+      if (!invoice) {
+        throw new Error("Invoice details not returned by backend");
+      }
+
+      const invoiceId = invoice.Invoice_Id;
+
       setInvoiceNumber(invoiceId);
 
       toast.success("Invoice Generated & Bill Paid!");
 
-      // Print separately so a printer failure is not treated
-      // as a payment/API failure.
       try {
         if (isMobileDevice()) {
-          await printInvoiceViaCleanter(invoiceId);
+          await printInvoiceViaCleanter(invoice);
         } else {
-          // Keep the existing PC printing function unchanged.
-          printInvoiceWindow(invoiceId);
+          printInvoiceWindow(invoice);
         }
       } catch (printError) {
-        console.error("Bill paid, but invoice printing failed:", printError);
+        console.error("Invoice printing failed:", printError);
 
         toast.error(
           `Bill is already paid and invoice ${invoiceId} is generated, but printing failed: ${printError.message}. Do not confirm payment again.`,
-          { autoClose: 10000 },
+          { autoClose: 10000 }
         );
       }
+
 
       // Preserve the existing refresh and navigation behavior.
       dispatch(tableApi.util.invalidateTags(["Table"]));
@@ -476,23 +600,48 @@ export default function OrderDetailsModal({ onClose, orderDetails, orderId }) {
   console.log(invoiceDetails, "invoiceDetails", customerDetails);
 
 
-  // const getDiscountAmount = () =>
-  //   getDineInTotals().manualDiscount;
 
-  // const getCouponDiscountAmount = () =>
-  //   getDineInTotals().couponDiscount;
 
-  // const getServiceAmount = () =>
-  //   getDineInTotals().serviceAmount;
 
-  // const getActualDiscountAmount = () =>
-  //   getDineInTotals().manualDiscount;
+  const getBackendBillDetails = (invoice) => {
+    const taxType = String(invoice?.Tax_Type || "").trim().toUpperCase();
 
-  // const hasGST = () =>
-  //   getDineInTotals().taxBreakdown.some(
-  //     (tax) => tax.amount > 0
-  //   );
-  const printInvoiceViaCleanter = async (invoiceId) => {
+    const gstMatch = taxType.match(/^GST\s*(\d+(?:\.\d+)?)\s*%?$/);
+    const gstRate = gstMatch ? Number(gstMatch[1]) : 0;
+
+    return {
+      subtotal: Number(invoice?.Sub_Total ?? 0),
+      discount: Number(invoice?.Discount_Amount ?? 0),
+      couponDiscount: Number(invoice?.Coupon_Discount_Amount ?? 0),
+      serviceCharge: Number(invoice?.Service_Charge ?? 0),
+      taxableAmount: Number(invoice?.Taxable_Amount ?? 0),
+      cgst: Number(invoice?.CGST_Amount ?? 0),
+      sgst: Number(invoice?.SGST_Amount ?? 0),
+      taxAmount: Number(invoice?.Tax_Amount ?? 0),
+      amount: Number(invoice?.Amount ?? 0),
+      roundOff: Number(invoice?.Round_Off ?? 0),
+      finalAmount: Number(invoice?.Final_Amount ?? 0),
+
+      showGST: Number(invoice?.Tax_Amount ?? 0) > 0,
+
+      taxRows: gstRate > 0
+        ? [
+          {
+            label: `CGST (${gstRate / 2}%)`,
+            amount: Number(invoice?.CGST_Amount ?? 0),
+          },
+          {
+            label: `SGST (${gstRate / 2}%)`,
+            amount: Number(invoice?.SGST_Amount ?? 0),
+          },
+        ]
+        : [],
+    };
+  };
+
+  //const printInvoiceViaCleanter = async (invoiceId) => {
+
+  const printInvoiceViaCleanter = async (invoice) => {
     const getCurrentDate = () => new Date().toLocaleDateString("en-GB");
 
     const getCurrentTime = () =>
@@ -502,14 +651,23 @@ export default function OrderDetailsModal({ onClose, orderDetails, orderId }) {
         hour12: true,
       });
 
-    const content = [];
-    const bill = getDineInTotals();
-    const showGST = bill.taxBreakdown.some(
-      (tax) => tax.amount > 0
-    );
-    //const taxBreakdown = bill.taxBreakdown;
+    const bill = getBackendBillDetails(invoice);
+    const invoiceNumber =
+      invoice?.Invoice_Number || invoice?.Invoice_Id || "-";
 
-    // RESTAURANT HEADER — same information as PC
+    const customerName =
+      invoice?.Customer_Name || watchedCustomerName;
+
+    const customerPhone =
+      invoice?.Customer_Phone || watchedCustomerPhone;
+
+    const tableNames = Array.isArray(orderDetails?.Table_Names)
+      ? orderDetails.Table_Names.join(", ")
+      : "-";
+
+    const content = [];
+
+    // RESTAURANT HEADER
     content.push({
       type: "text",
       text: "HELLO GUYS",
@@ -526,7 +684,7 @@ export default function OrderDetailsModal({ onClose, orderDetails, orderId }) {
 
     content.push({
       type: "text",
-      text: "Address:Shakuntala Park, Kolkata 700061",
+      text: "Address: Shakuntala Park, Kolkata 700061",
       align: "center",
     });
 
@@ -535,7 +693,8 @@ export default function OrderDetailsModal({ onClose, orderDetails, orderId }) {
       text: "FSSAI No: 12826019000014",
       align: "center",
     });
-    if (showGST) {
+
+    if (bill.showGST) {
       content.push({
         type: "text",
         text: "GSTIN: 19XXXXXXXXXXXXX",
@@ -545,30 +704,26 @@ export default function OrderDetailsModal({ onClose, orderDetails, orderId }) {
 
     content.push({ type: "divider" });
 
-    // CUSTOMER DETAILS — same display conditions as PC
-    if (watchedCustomerName) {
+    // CUSTOMER DETAILS
+    if (customerName) {
       content.push({
         type: "row",
         left: "Customer:",
-        right: watchedCustomerName,
+        right: customerName,
       });
     }
 
-    if (watchedCustomerPhone) {
+    if (customerPhone) {
       content.push({
         type: "row",
         left: "Phone:",
-        right: watchedCustomerPhone,
+        right: customerPhone,
       });
     }
 
     content.push({ type: "divider" });
 
     // TABLE DETAILS
-    const tableNames = Array.isArray(orderDetails?.Table_Names)
-      ? orderDetails.Table_Names.join(", ")
-      : "-";
-
     content.push({
       type: "text",
       text: `TABLE: ${tableNames}`,
@@ -587,12 +742,12 @@ export default function OrderDetailsModal({ onClose, orderDetails, orderId }) {
     content.push({
       type: "row",
       left: "Invoice:",
-      right: String(invoiceId || "-"),
+      right: String(invoiceNumber),
     });
 
     content.push({ type: "divider" });
 
-    // ITEMS — keep item details readable on the mobile receipt.
+    // ITEMS HEADER
     content.push({
       type: "row",
       left: "No. ITEM / QTY",
@@ -600,6 +755,7 @@ export default function OrderDetailsModal({ onClose, orderDetails, orderId }) {
       bold: true,
     });
 
+    // ITEMS
     (orderDetails?.items || []).forEach((item, index) => {
       content.push({
         type: "row",
@@ -610,21 +766,19 @@ export default function OrderDetailsModal({ onClose, orderDetails, orderId }) {
 
     content.push({ type: "divider" });
 
-
-    // SUBTOTAL
     // SUBTOTAL
     content.push({
       type: "row",
       left: "Subtotal",
-      right: `₹${Number(invoiceDetails?.Sub_Total || 0).toFixed(2)}`,
+      right: `₹${bill.subtotal.toFixed(2)}`,
     });
 
     // MANUAL DISCOUNT
-    if (bill.manualDiscount > 0) {
+    if (bill.discount > 0) {
       content.push({
         type: "row",
         left: "Discount",
-        right: `-₹${bill.manualDiscount.toFixed(2)}`,
+        right: `-₹${bill.discount.toFixed(2)}`,
       });
     }
 
@@ -638,11 +792,11 @@ export default function OrderDetailsModal({ onClose, orderDetails, orderId }) {
     }
 
     // DINE-IN CHARGE
-    if (bill.serviceAmount > 0) {
+    if (bill.serviceCharge > 0) {
       content.push({
         type: "row",
         left: "Dine-In Charge",
-        right: `₹${bill.serviceAmount.toFixed(2)}`,
+        right: `₹${bill.serviceCharge.toFixed(2)}`,
       });
     }
 
@@ -654,7 +808,7 @@ export default function OrderDetailsModal({ onClose, orderDetails, orderId }) {
     });
 
     // CGST / SGST
-    bill.taxBreakdown.forEach((tax) => {
+    bill.taxRows.forEach((tax) => {
       content.push({
         type: "row",
         left: tax.label,
@@ -664,15 +818,39 @@ export default function OrderDetailsModal({ onClose, orderDetails, orderId }) {
 
     content.push({ type: "divider" });
 
-    // TOTAL
+    // AMOUNT BEFORE ROUND-OFF
     content.push({
       type: "row",
-      left: "TOTAL",
+      left: "Amount",
+      right: `₹${bill.amount.toFixed(2)}`,
+    });
+
+    // ROUND OFF
+    if (bill.roundOff !== 0) {
+      const roundOffText =
+        bill.roundOff > 0
+          ? `+₹${bill.roundOff.toFixed(2)}`
+          : `-₹${Math.abs(bill.roundOff).toFixed(2)}`;
+
+      content.push({
+        type: "row",
+        left: "Round Off",
+        right: roundOffText,
+      });
+    }
+
+    content.push({ type: "divider" });
+
+    // GRAND TOTAL
+    content.push({
+      type: "row",
+      left: "GRAND TOTAL",
       right: `₹${bill.finalAmount.toFixed(2)}`,
       bold: true,
       size: "large",
     });
-    // FOOTER — same text as PC
+
+    // FOOTER
     content.push({ type: "divider" });
 
     content.push({
@@ -693,33 +871,74 @@ export default function OrderDetailsModal({ onClose, orderDetails, orderId }) {
       lines: 3,
     });
 
-    // Send the invoice to Cleanter.
     return await printViaCleanter(content);
   };
 
-  const printInvoiceWindow = (invoiceId) => {
-    const getCurrentDate = () => new Date().toLocaleDateString("en-GB");
 
-    const getCurrentTime = () =>
-      new Date().toLocaleTimeString("en-US", {
-        hour: "2-digit",
-        minute: "2-digit",
-        hour12: true,
-      });
-    const bill = getDineInTotals();
 
-    //const total = bill.finalAmount;
-    const subtotal = Number(invoiceDetails?.Sub_Total || 0);
-    const showGST = bill.taxBreakdown.some(
-      (tax) => tax.amount > 0
-    );
-    //const taxBreakdown = bill.taxBreakdown;
-    //const actualDiscountAmount = bill.manualDiscount;
-    const html = `<!DOCTYPE html>
+  
+const printInvoiceWindow = (invoice) => {
+  const getCurrentDate = () => new Date().toLocaleDateString("en-GB");
+
+  const getCurrentTime = () =>
+    new Date().toLocaleTimeString("en-US", {
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: true,
+    });
+
+  const bill = getBackendBillDetails(invoice);
+
+  const invoiceNumber =
+    invoice?.Invoice_Number || invoice?.Invoice_Id || "-";
+
+  const customerName =
+    invoice?.Customer_Name || watchedCustomerName;
+
+  const customerPhone =
+    invoice?.Customer_Phone || watchedCustomerPhone;
+
+  const tableNames = Array.isArray(orderDetails?.Table_Names)
+    ? orderDetails.Table_Names.join(", ")
+    : "-";
+
+  const itemsHtml = (orderDetails?.items || [])
+    .map(
+      (item, index) => `
+        <div class="item-row">
+          <div class="col-no">${index + 1}</div>
+          <div class="item-name">${item.Item_Name ?? "-"}</div>
+          <div class="item-qty">${item.Item_Quantity ?? 1}</div>
+          <div class="item-amount">
+            ₹${Number(item.Amount ?? 0).toFixed(2)}
+          </div>
+        </div>
+      `
+    )
+    .join("");
+
+  const taxRowsHtml = bill.taxRows
+    .map(
+      (tax) => `
+        <div class="summary-row">
+          <span>${tax.label}</span>
+          <span>₹${tax.amount.toFixed(3)}</span>
+        </div>
+      `
+    )
+    .join("");
+
+  const roundOffText =
+    bill.roundOff > 0
+      ? `+₹${bill.roundOff.toFixed(2)}`
+      : `-₹${Math.abs(bill.roundOff).toFixed(2)}`;
+
+  const html = `<!DOCTYPE html>
 <html>
 <head>
-  <title>Invoice - ${invoiceDetails?.Invoice_Number ?? ""}</title>
+  <title>Invoice - ${invoiceNumber}</title>
   <meta charset="UTF-8">
+
   <style>
     * {
       margin: 0;
@@ -740,19 +959,11 @@ export default function OrderDetailsModal({ onClose, orderDetails, orderId }) {
       print-color-adjust: exact;
     }
 
-    /* 🔥 SAFE PRINTABLE WIDTH */
     .invoice {
       width: 48mm;
       margin: 0 auto;
       padding: 2mm;
     }
-      .invoice-kitchen {
-      width: 48mm;
-      margin: 0 auto;
-      padding: 2mm;
-      margin-top: 10px;
-    }
-
 
     .header-center,
     .header-middle {
@@ -778,23 +989,27 @@ export default function OrderDetailsModal({ onClose, orderDetails, orderId }) {
       margin: 5px 0;
     }
 
-   .info-row.date-time {
-  display: flex;
-  justify-content: space-between;
-  font-size: 9px;
-  font-weight: 700;
-  width: 100%;
-}
+    .info-row {
+      display: flex;
+      justify-content: space-between;
+      width: 100%;
+      margin: 2px 0;
+      font-size: 10px;
+    }
 
-.info-row.date-time span {
-  white-space: nowrap;   /* 🔥 prevents wrapping */
-}
+    .info-row.date-time {
+      font-size: 9px;
+      font-weight: 700;
+    }
+
+    .info-row.date-time span {
+      white-space: nowrap;
+    }
 
     .info-label {
       font-weight: 800;
     }
 
-    /* ITEMS */
     .items-header,
     .item-row {
       display: flex;
@@ -834,23 +1049,27 @@ export default function OrderDetailsModal({ onClose, orderDetails, orderId }) {
       text-align: right;
     }
 
-    /* SUMMARY */
     .summary {
       margin-top: 6px;
-      font-size: 11px;
+      font-size: 10px;
       width: 100%;
     }
 
     .summary-row {
       display: flex;
       justify-content: space-between;
-      margin: 2px 0;
+      gap: 2px;
+      margin: 3px 0;
     }
- 
- .service-percentage {
- text-align: right;
-white-space: nowrap;
-}
+
+    .summary-row span:first-child {
+      flex: 1;
+    }
+
+    .summary-row span:last-child {
+      white-space: nowrap;
+      text-align: right;
+    }
 
     .summary-row.total {
       font-size: 13px;
@@ -882,65 +1101,74 @@ white-space: nowrap;
 <body>
   <div class="invoice">
 
-  <div class="header-center">
-      <div class="brand" style="font-weight:900;">HELLO GUYS</div>
+    <!-- RESTAURANT HEADER -->
+    <div class="header-center">
+      <div class="brand">HELLO GUYS</div>
       <div>Ph: +91 9903106989</div>
-  
+
       <div style="font-size:9px">
-        Address:Shakuntala Park, Kolkata 700061
+        Address: Shakuntala Park, Kolkata 700061
       </div>
 
       <div style="font-size:9px">
         FSSAI No: 12826019000014
       </div>
-      ${showGST ? `
-  <div style="font-size:9px">
-    GSTIN: 19XXXXXXXXXXXXX
-  </div>
-   ` : ""}
-     
+
+      ${
+        bill.showGST
+          ? `
+            <div style="font-size:9px">
+              GSTIN: 19XXXXXXXXXXXXX
+            </div>
+          `
+          : ""
+      }
     </div>
 
-    ${watchedCustomerName
+    <!-- CUSTOMER DETAILS -->
+    ${
+      customerName
         ? `
-    <div class="info-row">
-      <span class="info-label">Customer:</span>
-      <span>${watchedCustomerName}</span>
-    </div>`
-        : ``
-      }
+          <div class="info-row">
+            <span class="info-label">Customer:</span>
+            <span>${customerName}</span>
+          </div>
+        `
+        : ""
+    }
 
-    ${watchedCustomerPhone
+    ${
+      customerPhone
         ? `
-    <div class="info-row">
-      <span class="info-label">Phone:</span>
-      <span>${watchedCustomerPhone}</span>
-    </div>`
-        : ``
-      }
+          <div class="info-row">
+            <span class="info-label">Phone:</span>
+            <span>${customerPhone}</span>
+          </div>
+        `
+        : ""
+    }
 
     <div class="line"></div>
 
-<div class="header-middle">
-  <b>TABLE: ${Array.isArray(orderDetails?.Table_Names)
-        ? orderDetails.Table_Names.join(", ")
-        : "-"
-      }</b>
-</div>
+    <!-- TABLE DETAILS -->
+    <div class="header-middle">
+      <b>TABLE: ${tableNames}</b>
+    </div>
 
+    <!-- DATE AND TIME -->
+    <div class="info-row date-time">
+      <span><b>Date:</b> ${getCurrentDate()}</span>
+      <span><b>Time:</b> ${getCurrentTime()}</span>
+    </div>
 
- <div class="info-row date-time">
-  <span><b>Date:</b> ${getCurrentDate()}</span>
-  <span><b>Time:</b> ${getCurrentTime()}</span>
-</div>
-
-
+    <!-- INVOICE NUMBER -->
     <div class="info-row">
-      <span><b>Invoice:</b> ${invoiceId || "-"}</span>
+      <span><b>Invoice:</b> ${invoiceNumber}</span>
     </div>
 
     <div class="line-solid"></div>
 
+    <!-- ITEMS HEADER -->
     <div class="items-header">
       <div class="col-no">No</div>
       <div class="item-name">ITEM</div>
@@ -948,103 +1176,127 @@ white-space: nowrap;
       <div class="item-amount">AMT</div>
     </div>
 
-    ${(orderDetails?.items || [])
-        .map(
-          (it, i) => `
-      <div class="item-row">
-        <div class="col-no">${i + 1}</div>
-        <div class="item-name">${it.Item_Name}</div>
-        <div class="item-qty">${it.Item_Quantity}</div>
-        <div class="item-amount">₹${Number(it.Amount).toFixed(2)}</div>
-      </div>
-    `,
-        )
-        .join("")}
+    <!-- ITEMS -->
+    ${itemsHtml}
 
     <div class="line-solid"></div>
 
-<div class="summary">
-  <div class="summary-row">
-    <span>Subtotal</span>
-    <span>₹${subtotal.toFixed(2)}</span>
-  </div>
+    <!-- BILL SUMMARY -->
+    <div class="summary">
 
-  ${bill.manualDiscount > 0 ? `
-    <div class="summary-row">
-      <span>Discount</span>
-      <span>-₹${bill.manualDiscount.toFixed(2)}</span>
+      <div class="summary-row">
+        <span>Subtotal</span>
+        <span>₹${bill.subtotal.toFixed(2)}</span>
+      </div>
+
+      ${
+        bill.discount > 0
+          ? `
+            <div class="summary-row">
+              <span>Discount</span>
+              <span>-₹${bill.discount.toFixed(2)}</span>
+            </div>
+          `
+          : ""
+      }
+
+      ${
+        bill.couponDiscount > 0
+          ? `
+            <div class="summary-row">
+              <span>Coupon Discount</span>
+              <span>-₹${bill.couponDiscount.toFixed(2)}</span>
+            </div>
+          `
+          : ""
+      }
+
+      ${
+        bill.serviceCharge > 0
+          ? `
+            <div class="summary-row">
+              <span>Dine-In Charge</span>
+              <span>₹${bill.serviceCharge.toFixed(2)}</span>
+            </div>
+          `
+          : ""
+      }
+
+      <div class="summary-row">
+        <span>Taxable Amount</span>
+        <span>₹${bill.taxableAmount.toFixed(2)}</span>
+      </div>
+
+      ${taxRowsHtml}
+
+      <div class="line"></div>
+
+      <div class="summary-row">
+        <span>Amount</span>
+        <span>₹${bill.amount.toFixed(2)}</span>
+      </div>
+
+      ${
+        bill.roundOff !== 0
+          ? `
+            <div class="summary-row">
+              <span>Round Off</span>
+              <span>${roundOffText}</span>
+            </div>
+          `
+          : ""
+      }
+
+      <div class="summary-row total">
+        <span>GRAND TOTAL</span>
+        <span>₹${bill.finalAmount.toFixed(2)}</span>
+      </div>
+
     </div>
-  ` : ""}
 
-  ${bill.couponDiscount > 0 ? `
-    <div class="summary-row">
-      <span>Coupon Discount</span>
-      <span>-₹${bill.couponDiscount.toFixed(2)}</span>
-    </div>
-  ` : ""}
-
-  ${bill.serviceAmount > 0 ? `
-    <div class="summary-row">
-      <span>Dine-In Charge</span>
-      <span>₹${bill.serviceAmount.toFixed(2)}</span>
-    </div>
-  ` : ""}
-
-  <div class="summary-row">
-    <span>Taxable Amount</span>
-    <span>₹${bill.taxableAmount.toFixed(2)}</span>
-  </div>
-
-  ${bill.taxBreakdown.map((tax) => `
-    <div class="summary-row">
-      <span>${tax.label}</span>
-      <span>₹${tax.amount.toFixed(2)}</span>
-    </div>
-  `).join("")}
-
-  <div class="summary-row total">
-    <span>TOTAL</span>
-    <span>₹${bill.finalAmount.toFixed(2)}</span>
-  </div>
-</div>
-
+    <!-- FOOTER -->
     <div class="footer">
       <b>THANK YOU!</b><br>
       Please Visit Again
     </div>
- 
+
   </div>
 </body>
-</html>
-`;
-    // 🔥 CREATE HIDDEN IFRAME
+</html>`;
 
-    const iframe = document.createElement("iframe");
-    iframe.style.position = "fixed";
-    iframe.style.right = "0";
-    iframe.style.bottom = "0";
-    iframe.style.width = "0";
-    iframe.style.height = "0";
-    iframe.style.border = "0";
+  // CREATE HIDDEN IFRAME
+  const iframe = document.createElement("iframe");
 
-    document.body.appendChild(iframe);
+  iframe.style.position = "fixed";
+  iframe.style.right = "0";
+  iframe.style.bottom = "0";
+  iframe.style.width = "0";
+  iframe.style.height = "0";
+  iframe.style.border = "0";
 
-    const doc = iframe.contentWindow.document;
-    doc.open();
-    doc.write(html);
-    doc.close();
+  document.body.appendChild(iframe);
 
-    // ✅ THIS WAS MISSING
-    iframe.onload = () => {
-      iframe.contentWindow.focus();
-      iframe.contentWindow.print();
-    };
+  const doc = iframe.contentWindow.document;
 
-    //  CLEANUP AFTER PRINT
-    setTimeout(() => {
-      document.body.removeChild(iframe);
-    }, 1000);
+  doc.open();
+  doc.write(html);
+  doc.close();
+
+  // PRINT AFTER CONTENT LOADS
+  iframe.onload = () => {
+    iframe.contentWindow.focus();
+    iframe.contentWindow.print();
   };
+
+  // CLEANUP AFTER PRINT
+  setTimeout(() => {
+    if (document.body.contains(iframe)) {
+      document.body.removeChild(iframe);
+    }
+  }, 1000);
+};
+
+
   useEffect(() => {
     if (customerDetails?.Customer_Phone) {
       setCustomerSearch(customerDetails.Customer_Phone);
@@ -1536,8 +1788,16 @@ white-space: nowrap;
                         <td style={{ padding: "2px 4px", textAlign: "center" }}>
                           {item?.Item_Quantity ?? 1}
                         </td>
-                        <td style={{ padding: "2px 4px", textAlign: "right" }}>
+                        {/* <td style={{ padding: "2px 4px", textAlign: "right" }}>
                           ₹{Number(item?.Item_Price ?? 0).toFixed(2)}
+                        </td> */}
+                        <td style={{ padding: "2px 4px", textAlign: "right" }}>
+                          <div>
+                            ₹{Number(item?.Price ?? 0).toFixed(2)}
+                          </div>
+                          <div className="text-[9px] text-gray-500 whitespace-nowrap">
+                            Including GST: ₹{Number(item?.Item_Price ?? 0).toFixed(2)}
+                          </div>
                         </td>
                         <td style={{ padding: "2px 4px", textAlign: "right" }}>
                           ₹{Number(item?.Amount ?? 0).toFixed(2)}
@@ -1556,115 +1816,91 @@ white-space: nowrap;
                     lineHeight: "1.2", // 🔥 tighter rows
                   }}
                 >
+
                   {/* <tbody>
-                    <tr style={{ borderTop: "1px solid #000" }}>
-                      <td style={{ padding: "2px 4px" }}>
-                        <strong>Subtotal</strong>
-                      </td>
-                     
-                      <td style={{ padding: "2px 4px", textAlign: "right" }}>
-                        <strong>
-                          ₹{Number(invoiceDetails.Sub_Total || 0).toFixed(2)}
-                        </strong>
-                      </td>
-                    </tr>
-                    {getTaxBreakdown(
-                      invoiceDetails.Sub_Total,
-                      invoiceDetails.Tax_Type
-                    ).map((tax, index) => (
-                      <tr key={index}>
-                        <td style={{ padding: "2px 4px" }}>
-                          {tax.label}
-                        </td>
+                    {(() => {
+                      const bill = getDineInTotals();
 
-                        <td style={{ padding: "2px 4px", textAlign: "right" }}>
-                          ₹{tax.amount.toFixed(2)}
-                        </td>
-                      </tr>
-                    ))}
+                      return (
+                        <>
+                        
+                          <tr style={{ borderTop: "1px solid #000" }}>
+                            <td style={{ padding: "2px 4px" }}>
+                              <strong>Subtotal</strong>
+                            </td>
+                            <td style={{ padding: "2px 4px", textAlign: "right" }}>
+                              <strong>₹{Number(invoiceDetails.Sub_Total || 0).toFixed(2)}</strong>
+                            </td>
+                          </tr>
 
-                  
-
-                    {Number(invoiceDetails.Discount) > 0 && (
-                      <tr>
-                        <td style={{ padding: "2px 4px" }}>Discount</td>
-
-                        <td style={{ padding: "2px 4px", textAlign: "right" }}>
-                          {invoiceDetails.Discount_Type === "percentage" ? (
-                            <>
-                              <span style={{ marginRight: "6px" }}>
-                                {invoiceDetails.Discount}%
-                              </span>
-                              <span>₹{getDiscountAmount().toFixed(2)}</span>
-                            </>
-                          ) : (
-                            `₹${Number(invoiceDetails.Discount).toFixed(2)}`
+                        
+                          {bill.manualDiscount > 0 && (
+                            <tr>
+                              <td style={{ padding: "2px 4px" }}>Discount</td>
+                              <td style={{ padding: "2px 4px", textAlign: "right" }}>
+                                {invoiceDetails.Discount_Type === "percentage"
+                                  ? `${invoiceDetails.Discount}% `
+                                  : ""}
+                                -₹{bill.manualDiscount.toFixed(2)}
+                              </td>
+                            </tr>
                           )}
-                        </td>
-                      </tr>
-                    )}
 
-                      {Number(invoiceDetails.Service_Charge) > 0 && (
-                      <tr>
-                        <td style={{ padding: "2px 4px" }}>Dine-In Charge</td>
-
-                        <td style={{ padding: "2px 4px", textAlign: "right" }}>
-                          {invoiceDetails.Service_Charge_Type ===
-                            "percentage" ? (
-                            <>
-                              <span style={{ marginRight: "6px" }}>
-                                {invoiceDetails.Service_Charge}%
-                              </span>
-                              <span>₹{getServiceAmount().toFixed(2)}</span>
-                            </>
-                          ) : (
-                            `₹${Number(invoiceDetails.Service_Charge).toFixed(2)}`
+                       
+                          {bill.couponDiscount > 0 && (
+                            <tr>
+                              <td style={{ padding: "2px 4px" }}>Coupon Discount</td>
+                              <td style={{ padding: "2px 4px", textAlign: "right" }}>
+                                {invoiceDetails.Coupon_Discount_Type === "PERCENT"
+                                  ? `${invoiceDetails.Coupon_Discount_Value}% `
+                                  : ""}
+                                -₹{bill.couponDiscount.toFixed(2)}
+                              </td>
+                            </tr>
                           )}
-                        </td>
-                      </tr>
-                    )}
-                    
-                    {invoiceDetails?.Coupon_Code && (
-                      <tr>
-                        <td style={{ padding: "2px 4px" }}>Coupon Discount</td>
-                        <td style={{ padding: "2px 4px", textAlign: "right" }}>
-                          {invoiceDetails.Coupon_Discount_Type === "PERCENT" ? (
-                            <>
-                              <span style={{ marginRight: "6px" }}>
-                                {invoiceDetails.Coupon_Discount_Value}%
-                              </span>
-                              <span>
-                                ₹{getCouponDiscountAmount().toFixed(2)}
-                              </span>
-                            </>
-                          ) : (
-                            `₹${Number(invoiceDetails.Coupon_Discount_Value).toFixed(2)}`
-                          )}
-                        </td>
-                      </tr>
-                    )}
 
-                    <tr style={{ borderTop: "1px solid #000" }}>
-                      <td
-                        style={{
-                          padding: "4px 4px",
-                          fontWeight: "bold",
-                          fontSize: "13px",
-                        }}
-                      >
-                        TOTAL
-                      </td>
-                      <td
-                        style={{
-                          padding: "4px 4px",
-                          fontWeight: "bold",
-                          fontSize: "13px",
-                          textAlign: "right",
-                        }}
-                      >
-                        ₹{Number(calculateGrandTotal()).toFixed(2)}
-                      </td>
-                    </tr>
+                          
+                          {bill.serviceAmount > 0 && (
+                            <tr>
+                              <td style={{ padding: "2px 4px" }}>Dine-In Charge</td>
+                              <td style={{ padding: "2px 4px", textAlign: "right" }}>
+                                {invoiceDetails.Service_Charge_Type === "percentage"
+                                  ? `${invoiceDetails.Service_Charge}% `
+                                  : ""}
+                                ₹{bill.serviceAmount.toFixed(2)}
+                              </td>
+                            </tr>
+                          )}
+
+                          
+                          <tr>
+                            <td style={{ padding: "2px 4px" }}>Taxable Amount</td>
+                            <td style={{ padding: "2px 4px", textAlign: "right" }}>
+                              ₹{bill.taxableAmount.toFixed(2)}
+                            </td>
+                          </tr>
+
+                         
+                          {bill.taxBreakdown.map((tax, index) => (
+                            <tr key={index}>
+                              <td style={{ padding: "2px 4px" }}>{tax.label}</td>
+                              <td style={{ padding: "2px 4px", textAlign: "right" }}>
+                                ₹{tax.amount.toFixed(2)}
+                              </td>
+                            </tr>
+                          ))}
+
+                          <tr style={{ borderTop: "1px solid #000" }}>
+                            <td style={{ padding: "4px", fontWeight: "bold", fontSize: "13px" }}>
+                              TOTAL
+                            </td>
+                            <td style={{ padding: "4px", fontWeight: "bold", fontSize: "13px", textAlign: "right" }}>
+                              ₹{bill.finalAmount.toFixed(2)}
+                            </td>
+                          </tr>
+                        </>
+                      );
+                    })()}
                   </tbody> */}
                   <tbody>
                     {(() => {
@@ -1690,7 +1926,7 @@ white-space: nowrap;
                                 {invoiceDetails.Discount_Type === "percentage"
                                   ? `${invoiceDetails.Discount}% `
                                   : ""}
-                                -₹{bill.manualDiscount.toFixed(2)}
+                                ₹{bill.manualDiscount.toFixed(2)}
                               </td>
                             </tr>
                           )}
@@ -1703,7 +1939,7 @@ white-space: nowrap;
                                 {invoiceDetails.Coupon_Discount_Type === "PERCENT"
                                   ? `${invoiceDetails.Coupon_Discount_Value}% `
                                   : ""}
-                                -₹{bill.couponDiscount.toFixed(2)}
+                                ₹{bill.couponDiscount.toFixed(2)}
                               </td>
                             </tr>
                           )}
@@ -1739,12 +1975,42 @@ white-space: nowrap;
                             </tr>
                           ))}
 
-                          {/* TOTAL */}
-                          <tr style={{ borderTop: "1px solid #000" }}>
-                            <td style={{ padding: "4px", fontWeight: "bold", fontSize: "13px" }}>
-                              TOTAL
+                          {/* AMOUNT BEFORE ROUND OFF */}
+                          <tr>
+                            <td style={{ padding: "2px 4px" }}>Amount</td>
+                            <td style={{ padding: "2px 4px", textAlign: "right" }}>
+                              ₹{bill.amount.toFixed(2)}
                             </td>
-                            <td style={{ padding: "4px", fontWeight: "bold", fontSize: "13px", textAlign: "right" }}>
+                          </tr>
+
+                          {/* ROUND OFF */}
+                          <tr>
+                            <td style={{ padding: "2px 4px" }}>Round Off</td>
+                            <td style={{ padding: "2px 4px", textAlign: "right" }}>
+                              {bill.roundOff >= 0 ? "+" : "-"}
+                              ₹{Math.abs(bill.roundOff).toFixed(2)}
+                            </td>
+                          </tr>
+
+                          {/* GRAND TOTAL */}
+                          <tr style={{ borderTop: "1px solid #000" }}>
+                            <td
+                              style={{
+                                padding: "4px",
+                                fontWeight: "bold",
+                                fontSize: "13px",
+                              }}
+                            >
+                              GRAND TOTAL
+                            </td>
+                            <td
+                              style={{
+                                padding: "4px",
+                                fontWeight: "bold",
+                                fontSize: "13px",
+                                textAlign: "right",
+                              }}
+                            >
                               ₹{bill.finalAmount.toFixed(2)}
                             </td>
                           </tr>

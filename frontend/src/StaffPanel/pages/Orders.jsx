@@ -156,50 +156,50 @@ export default function Orders() {
   //     socket.off("food_item_deleted", handleSoftDeletedItem);
   //   };
   // }, []);
-useEffect(() => {
-const socket = io("http://192.168.1.45:4000", {
-    transports: ["websocket"],
-  });
+  useEffect(() => {
+    const socket = io("http://192.168.1.45:4000", {
+      transports: ["polling", "websocket"],
+    });
 
 
-  const handleAvailabilityChange = (data) => {
-    console.log("📢 Food status changed:", data);
+    const handleAvailabilityChange = (data) => {
+      console.log("📢 Food status changed:", data);
 
-    dispatch(
-      foodItemApi.util.invalidateTags([
-        { type: "Food-Item", id: "LIST" },
-      ])
-    );
-  };
+      dispatch(
+        foodItemApi.util.invalidateTags([
+          { type: "Food-Item", id: "LIST" },
+        ])
+      );
+    };
 
-  const handleSoftDeletedItem = (data) => {
-    console.log("Food item deleted:", data);
+    const handleSoftDeletedItem = (data) => {
+      console.log("Food item deleted:", data);
 
-    dispatch(
-      foodItemApi.util.invalidateTags([
-        { type: "Food-Item", id: "LIST" },
-      ])
-    );
-  };
+      dispatch(
+        foodItemApi.util.invalidateTags([
+          { type: "Food-Item", id: "LIST" },
+        ])
+      );
+    };
 
-  socket.on(
-    "food_item_availability_changed",
-    handleAvailabilityChange
-  );
-
-  socket.on("food_item_deleted", handleSoftDeletedItem);
-
-  return () => {
-    socket.off(
+    socket.on(
       "food_item_availability_changed",
       handleAvailabilityChange
     );
 
-    socket.off("food_item_deleted", handleSoftDeletedItem);
+    socket.on("food_item_deleted", handleSoftDeletedItem);
 
-    socket.disconnect();
-  };
-}, [dispatch]);
+    return () => {
+      socket.off(
+        "food_item_availability_changed",
+        handleAvailabilityChange
+      );
+
+      socket.off("food_item_deleted", handleSoftDeletedItem);
+
+      socket.disconnect();
+    };
+  }, [dispatch]);
   useEffect(() => {
     const handleClickOutside = (e) => {
       if (
@@ -256,28 +256,106 @@ const socket = io("http://192.168.1.45:4000", {
   const [cart, setCart] = useState({});
 
   const itemRowMap = useRef({});
-  const updateTotals = () => {
-    const itemsValues = watch("items") || [];
+const updateTotals = () => {
+  const itemsValues = watch("items") || [];
 
-    let subTotal = 0;
+  const subTotal = itemsValues.reduce((sum, item) => {
+    const price = Number(item.Item_Price_Without_GST) || 0;
+    const qty = Number(item.Item_Quantity) || 0;
 
-    itemsValues.forEach((item) => {
-      const price = parseFloat(item.Item_Price) || 0;
-      const qty = parseInt(item.Item_Quantity) || 0;
+    return sum + Number((price * qty).toFixed(2));
+  }, 0);
 
-      subTotal += price * qty;
-    });
+  const total = Number(subTotal.toFixed(2));
 
-    setValue("Sub_Total", subTotal.toFixed(2));
+  setValue("Sub_Total", total.toFixed(2));
+  setValue("Amount", total.toFixed(2));
+};
+  // const updateTotals = () => {
+  //   const itemsValues = watch("items") || [];
 
-    setValue("Amount", subTotal.toFixed(2));
-  };
+  //   let subTotal = 0;
 
-  const updateCart = (itemId, delta, _index, itemName, itemPrice) => {
-    const price = Number(itemPrice);
+  //   itemsValues.forEach((item) => {
+  //     const price = parseFloat(item.Item_Price) || 0;
+  //     const qty = parseInt(item.Item_Quantity) || 0;
+
+  //     subTotal += price * qty;
+  //   });
+
+  //   setValue("Sub_Total", subTotal.toFixed(2));
+
+  //   setValue("Amount", subTotal.toFixed(2));
+  // };
+
+  // const updateCart = (itemId, delta, _index, itemName, itemPrice) => {
+  //   const price = Number(itemPrice);
+  //   if (!price || price <= 0) return;
+
+  //   // 🔥 MARK RECENT ONLY WHEN ADDING
+  //   if (delta > 0) {
+  //     lastUpdatedItemRef.current = itemId;
+  //   }
+
+  //   setCart((prev) => {
+  //     const currentQty = Number(prev[itemId] || 0);
+  //     const newQty = currentQty + delta;
+  //     let rowIndex = itemRowMap.current[itemId];
+
+  //     /* ---------------- REMOVE ITEM ---------------- */
+  //     if (newQty <= 0) {
+  //       if (rowIndex !== undefined) {
+  //         remove(rowIndex);
+
+  //         // rebuild mapping
+  //         const newMap = {};
+  //         watch("items")
+  //           ?.filter(Boolean)
+  //           .forEach((it, idx) => {
+  //             newMap[it.id] = idx;
+  //           });
+  //         itemRowMap.current = newMap;
+  //       }
+
+  //       const updated = { ...prev };
+  //       delete updated[itemId];
+
+  //       setTimeout(updateTotals, 0);
+  //       return updated;
+  //     }
+
+  //     /* ---------------- ADD / UPDATE ---------------- */
+  //     if (rowIndex === undefined) {
+  //       rowIndex = fields.length;
+  //       itemRowMap.current[itemId] = rowIndex;
+
+  //       append({
+  //         id: itemId,
+  //         Item_Name: itemName,
+  //         Item_Price: price,
+  //         Item_Quantity: newQty,
+  //         Amount: (price * newQty).toFixed(2),
+  //       });
+  //     } else {
+  //       setValue(`items.${rowIndex}.Item_Quantity`, newQty);
+  //       setValue(`items.${rowIndex}.Amount`, (price * newQty).toFixed(2));
+  //     }
+
+  //     setTimeout(updateTotals, 0);
+  //     return { ...prev, [itemId]: newQty };
+  //   });
+  // };
+  const updateCart = (
+    itemId,
+    delta,
+    _index,
+    itemName,
+    itemPriceWithoutGST,
+    //originalItemPrice
+  ) => {
+    const price = Number(itemPriceWithoutGST);
     if (!price || price <= 0) return;
 
-    // 🔥 MARK RECENT ONLY WHEN ADDING
     if (delta > 0) {
       lastUpdatedItemRef.current = itemId;
     }
@@ -287,18 +365,14 @@ const socket = io("http://192.168.1.45:4000", {
       const newQty = currentQty + delta;
       let rowIndex = itemRowMap.current[itemId];
 
-      /* ---------------- REMOVE ITEM ---------------- */
       if (newQty <= 0) {
         if (rowIndex !== undefined) {
           remove(rowIndex);
 
-          // rebuild mapping
           const newMap = {};
-          watch("items")
-            ?.filter(Boolean)
-            .forEach((it, idx) => {
-              newMap[it.id] = idx;
-            });
+          watch("items")?.filter(Boolean).forEach((it, idx) => {
+            newMap[it.id] = idx;
+          });
           itemRowMap.current = newMap;
         }
 
@@ -309,7 +383,6 @@ const socket = io("http://192.168.1.45:4000", {
         return updated;
       }
 
-      /* ---------------- ADD / UPDATE ---------------- */
       if (rowIndex === undefined) {
         rowIndex = fields.length;
         itemRowMap.current[itemId] = rowIndex;
@@ -317,7 +390,9 @@ const socket = io("http://192.168.1.45:4000", {
         append({
           id: itemId,
           Item_Name: itemName,
-          Item_Price: price,
+          //Original_Item_Price: Number(originalItemPrice),
+          //Item_Price: price,
+          Item_Price_Without_GST: itemPriceWithoutGST,
           Item_Quantity: newQty,
           Amount: (price * newQty).toFixed(2),
         });
@@ -330,7 +405,6 @@ const socket = io("http://192.168.1.45:4000", {
       return { ...prev, [itemId]: newQty };
     });
   };
-
   const filteredItems = useMemo(() => {
     if (!items) return [];
 
@@ -404,16 +478,16 @@ const socket = io("http://192.168.1.45:4000", {
         </div>
 
         ${items
-          .map(
-            (it, i) => `
+            .map(
+              (it, i) => `
           <div class="item-row">
             <div class="col-no">${i + 1}</div>
             <div class="item-name">${it.Item_Name}</div>
             <div class="item-qty">${it.Item_Quantity}</div>
           </div>
         `,
-          )
-          .join("")}
+            )
+            .join("")}
       </div>
     `,
       )
@@ -604,27 +678,39 @@ const socket = io("http://192.168.1.45:4000", {
     }
 
     // Prepare items safely
+    // const itemsSafe = cleanedItems.map((item) => ({
+    //   Item_Name: item.Item_Name,
+    //   Item_Price: item.Item_Price,
+    //   Item_Quantity: item.Item_Quantity,
+    //   Amount: item.Amount,
+    // }));
     const itemsSafe = cleanedItems.map((item) => ({
-      Item_Name: item.Item_Name,
-      Item_Price: item.Item_Price,
-      Item_Quantity: item.Item_Quantity,
-      Amount: item.Amount,
-    }));
+  Item_Name: item.Item_Name,
+  Item_Quantity: item.Item_Quantity,
+  Item_Price_Without_GST: item.Item_Price_Without_GST,
+}));
 
     // ------------------------------
     // 🚀 Prepare FINAL JSON Payload
     // ------------------------------
+    // const payload = {
+    //   Customer_Name: data?.Customer_Name,
+    //   Customer_Phone: data?.Customer_Phone,
+    //   userId, // Or from redux/auth context
+    //   Table_Names: data.Table_Names || [], // Array of table names from multi-select
+    //   Tax_Type: data.Tax_Type || "None",
+    //   Tax_Amount: data.Tax_Amount || "0.00",
+    //   Sub_Total: data.Sub_Total || "0.00",
+    //   Amount: data.Amount || "0.00",
+    //   items: itemsSafe,
+    // };
     const payload = {
-      Customer_Name: data?.Customer_Name,
-      Customer_Phone: data?.Customer_Phone,
-      userId, // Or from redux/auth context
-      Table_Names: data.Table_Names || [], // Array of table names from multi-select
-      Tax_Type: data.Tax_Type || "None",
-      Tax_Amount: data.Tax_Amount || "0.00",
-      Sub_Total: data.Sub_Total || "0.00",
-      Amount: data.Amount || "0.00",
-      items: itemsSafe,
-    };
+  Customer_Name: data?.Customer_Name,
+  Customer_Phone: data?.Customer_Phone,
+  userId,
+  Table_Names: data.Table_Names || [],
+  items: itemsSafe,
+};
 
     console.log("📦 Final JSON to send:", payload);
 
@@ -1004,11 +1090,10 @@ const socket = io("http://192.168.1.45:4000", {
                                 setActiveCategory(cat);
                                 setShowCategoryDrawer(false);
                               }}
-                              className={`w-full text-left px-3 py-2 rounded-lg text-sm font-medium transition-all ${
-                                activeCategory === cat
-                                  ? "bg-[#ff0000] text-white shadow-sm"
-                                  : "bg-gray-50 hover:bg-red-50 text-gray-700 border border-gray-100"
-                              }`}
+                              className={`w-full text-left px-3 py-2 rounded-lg text-sm font-medium transition-all ${activeCategory === cat
+                                ? "bg-[#ff0000] text-white shadow-sm"
+                                : "bg-gray-50 hover:bg-red-50 text-gray-700 border border-gray-100"
+                                }`}
                             >
                               {cat}
                             </button>
@@ -1087,13 +1172,23 @@ const socket = io("http://192.168.1.45:4000", {
                                   <button
                                     type="button"
                                     disabled={Number(cart[item.id] || 0) === 0}
+                                    // onClick={() =>
+                                    //   updateCart(
+                                    //     item.id,
+                                    //     -1,
+                                    //     index,
+                                    //     item.Item_Name,
+                                    //     item.Item_Price,
+                                    //   )
+                                    // }
                                     onClick={() =>
                                       updateCart(
                                         item.id,
                                         -1,
                                         index,
                                         item.Item_Name,
-                                        item.Item_Price,
+                                        item.Item_Price_Without_GST,
+                                        item.Item_Price
                                       )
                                     }
                                     className={`w-7 h-7 flex items-center justify-center rounded-md shadow transition ${Number(cart[item.id] || 0) === 0 ? "bg-gray-300 text-gray-500 cursor-not-allowed" : "bg-white hover:bg-gray-100 text-[#ff0000]"}`}
@@ -1107,15 +1202,23 @@ const socket = io("http://192.168.1.45:4000", {
                                     style={{ backgroundColor: "#ff0000" }}
                                     type="button"
                                     // disabled={unavailable}
-                                    onClick={() =>
-                                      updateCart(
-                                        item.id,
-                                        1,
-                                        index,
-                                        item.Item_Name,
-                                        item.Item_Price,
-                                      )
-                                    }
+                                    // onClick={() =>
+                                    //   updateCart(
+                                    //     item.id,
+                                    //     1,
+                                    //     index,
+                                    //     item.Item_Name,
+                                    //     item.Item_Price,
+                                    //   )
+                                    // }
+                                    onClick={() => updateCart(
+                                      item.id,
+                                      1,
+                                      index,
+                                      item.Item_Name,
+                                      item.Item_Price_Without_GST,
+                                      item.Item_Price
+                                    )}
                                     className={`w-7 h-7 flex items-center 
                             justify-center rounded-md shadow transition
                              ${Number(cart[item.id] || 0) === 0 ? "bg-gray-300 text-gray-500 cursor-not-allowed" : "bg-[#ff0000] text-white hover:bg-[#3a8c98]"}`}
@@ -1204,11 +1307,10 @@ const socket = io("http://192.168.1.45:4000", {
                             type="button"
                             key={index}
                             onClick={() => setActiveCategory(cat)}
-                            className={`w-full text-left px-3 py-2 rounded-lg text-sm font-medium transition-all ${
-                              activeCategory === cat
-                                ? "bg-[#ff0000] text-white shadow-sm"
-                                : "bg-gray-50 hover:bg-red-50 text-gray-700 border border-gray-100"
-                            }`}
+                            className={`w-full text-left px-3 py-2 rounded-lg text-sm font-medium transition-all ${activeCategory === cat
+                              ? "bg-[#ff0000] text-white shadow-sm"
+                              : "bg-gray-50 hover:bg-red-50 text-gray-700 border border-gray-100"
+                              }`}
                           >
                             {cat}
                           </button>
@@ -1241,28 +1343,34 @@ const socket = io("http://192.168.1.45:4000", {
                                 key={item.id ?? index}
                                 className={`group relative 
                       bg-white rounded-xl overflow-hidden shadow-md 
-                      transition-all duration-300 ${
-                        unavailable
-                          ? "opacity-40 grayscale cursor-not-allowed"
-                          : "cursor-pointer hover:shadow-lg hover:-translate-y-1"
-                      }
-                              ${
-                                summaryItems?.some(
-                                  (it) => it.Item_Name === item.Item_Name,
-                                )
-                                  ? "border-2 border-green-500"
-                                  : ""
-                              }
+                      transition-all duration-300 ${unavailable
+                                    ? "opacity-40 grayscale cursor-not-allowed"
+                                    : "cursor-pointer hover:shadow-lg hover:-translate-y-1"
+                                  }
+                              ${summaryItems?.some(
+                                    (it) => it.Item_Name === item.Item_Name,
+                                  )
+                                    ? "border-2 border-green-500"
+                                    : ""
+                                  }
                     `}
                                 onClick={() => {
                                   if (unavailable) return; // 🚫 STOP HERE
+                                  // updateCart(
+                                  //   item.id,
+                                  //   1,
+                                  //   index,
+                                  //   item.Item_Name,
+                                  //   item.Item_Price,
+                                  // );
                                   updateCart(
                                     item.id,
                                     1,
                                     index,
                                     item.Item_Name,
-                                    item.Item_Price,
-                                  );
+                                    item.Item_Price_Without_GST,
+                                    item.Item_Price
+                                  )
                                 }}
                               >
                                 {unavailable && (
@@ -1305,6 +1413,10 @@ const socket = io("http://192.168.1.45:4000", {
                                         {Number(item?.Item_Price || 0).toFixed(
                                           2,
                                         )}
+                                      </div>
+                                      <div className="text-[10px] text-green-700 font-medium">
+                                        Excl. GST: ₹
+                                        {Number(item?.Item_Price_Without_GST || 0).toFixed(2)}
                                       </div>
                                       {/* <div className="text-[10px] text-gray-500">
                                         Tax: {TAX_RATES[item?.Tax_Type]}%
@@ -1392,13 +1504,23 @@ const socket = io("http://192.168.1.45:4000", {
                                 <button
                                   type="button"
                                   disabled={Number(cart[item.id] || 0) === 0}
+                                  // onClick={() =>
+                                  //   updateCart(
+                                  //     item.id,
+                                  //     -1,
+                                  //     index,
+                                  //     item.Item_Name,
+                                  //     item.Item_Price,
+                                  //   )
+                                  // }
                                   onClick={() =>
                                     updateCart(
                                       item.id,
                                       -1,
                                       index,
                                       item.Item_Name,
-                                      item.Item_Price,
+                                      item.Item_Price_Without_GST,
+                                      item.Item_Price
                                     )
                                   }
                                   className={`w-7 h-7 flex items-center justify-center rounded-md shadow transition ${Number(cart[item.id] || 0) === 0 ? "bg-gray-300 text-gray-500 cursor-not-allowed" : "bg-white hover:bg-gray-100 text-[#ff0000]"}`}
@@ -1412,15 +1534,23 @@ const socket = io("http://192.168.1.45:4000", {
                                   style={{ backgroundColor: "#ff0000" }}
                                   type="button"
                                   // disabled={unavailable}
-                                  onClick={() =>
-                                    updateCart(
-                                      item.id,
-                                      1,
-                                      index,
-                                      item.Item_Name,
-                                      item.Item_Price,
-                                    )
-                                  }
+                                  // onClick={() =>
+                                  //   updateCart(
+                                  //     item.id,
+                                  //     1,
+                                  //     index,
+                                  //     item.Item_Name,
+                                  //     item.Item_Price,
+                                  //   )
+                                  // }
+                                  onClick={() => updateCart(
+                                    item.id,
+                                    1,
+                                    index,
+                                    item.Item_Name,
+                                    item.Item_Price_Without_GST,
+                                    item.Item_Price
+                                  )}
                                   className={`w-7 h-7 flex items-center 
                             justify-center rounded-md shadow transition
                              ${Number(cart[item.id] || 0) === 0 ? "bg-gray-300 text-gray-500 cursor-not-allowed" : "bg-[#ff0000] text-white hover:bg-[#3a8c98]"}`}
@@ -1505,30 +1635,36 @@ const socket = io("http://192.168.1.45:4000", {
                             <div
                               key={item.id ?? index}
                               className={`relative bg-white rounded-xl overflow-hidden
-                     shadow-md ${
-                       unavailable
-                         ? "opacity-40 grayscale cursor-not-allowed"
-                         : "cursor-pointer"
-                     }
-                       ${
-                         summaryItems?.some(
-                           (it) => it.Item_Name === item.Item_Name,
-                         )
-                           ? "border-2 border-green-500"
-                           : ""
-                       }
+                     shadow-md ${unavailable
+                                  ? "opacity-40 grayscale cursor-not-allowed"
+                                  : "cursor-pointer"
+                                }
+                       ${summaryItems?.some(
+                                  (it) => it.Item_Name === item.Item_Name,
+                                )
+                                  ? "border-2 border-green-500"
+                                  : ""
+                                }
                        `}
                               onClick={() => {
                                 if (unavailable) return; // 🚫 STOP HERE
+                                // updateCart(
+                                //   item.id,
+                                //   1,
+                                //   index,
+                                //   item.Item_Name,
+                                //   item.Item_Price,
+                                // );
                                 updateCart(
                                   item.id,
                                   1,
                                   index,
                                   item.Item_Name,
-                                  item.Item_Price,
-                                );
+                                  item.Item_Price_Without_GST,
+                                  item.Item_Price
+                                )
                               }}
-                              //onClick={()=> updateCart(item.id, 1, index, item.Item_Name, item.Item_Price)}
+                            //onClick={()=> updateCart(item.id, 1, index, item.Item_Name, item.Item_Price)}
                             >
                               {unavailable && (
                                 <div className="absolute top-2 left-2 bg-red-600 text-white text-[10px] px-2 py-1 rounded shadow z-10">
@@ -1563,6 +1699,10 @@ const socket = io("http://192.168.1.45:4000", {
                                     <div className="text-sm font-semibold text-gray-800">
                                       ₹
                                       {Number(item?.Item_Price || 0).toFixed(2)}
+                                    </div>
+                                    <div className="text-[10px] text-green-700 font-medium">
+                                      Excl. GST: ₹
+                                      {Number(item?.Item_Price_Without_GST || 0).toFixed(2)}
                                     </div>
                                     {/* <div className="text-[9px] text-gray-500">
                                       Tax: {TAX_RATES[item?.Tax_Type]}%

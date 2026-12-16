@@ -105,10 +105,9 @@ export default function OrderDetails() {
   // SOCKET CONNECTION AND ALL SOCKET EVENT LISTENERS
   // ---------------------------------------------------------
   useEffect(() => {
-    const socket = io("http://192.168.1.45:4000", {
-      transports: ["websocket"],
-    });
-
+  const socket = io("http://192.168.1.45:4000", {
+  transports: ["polling", "websocket"],
+});
     socketRef.current = socket;
 
     const joinRooms = () => {

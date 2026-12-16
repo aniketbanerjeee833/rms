@@ -977,6 +977,7 @@ const getAllFoodItems = async (req, res, next) => {
 
           fp.Order_Type AS Price_Type,
           fp.Item_Price,
+          fp.Item_Price_Without_GST,
 
           COALESCE(dfs.Closing_Quantity, 0) AS Current_Quantity
 
@@ -1033,6 +1034,22 @@ const getAllFoodItems = async (req, res, next) => {
             THEN fp.Item_Price
           END
         ) AS Takeaway_Item_Price,
+
+        /* ===== DINE IN PRICE WITHOUT GST ===== */
+MAX(
+  CASE
+    WHEN fp.Order_Type = 'DINE_IN'
+    THEN fp.Item_Price_Without_GST
+  END
+) AS DineIn_Price_Without_GST,
+
+/* ===== TAKEAWAY PRICE WITHOUT GST ===== */
+MAX(
+  CASE
+    WHEN fp.Order_Type = 'TAKEAWAY'
+    THEN fp.Item_Price_Without_GST
+  END
+) AS Takeaway_Price_Without_GST,
 
         COALESCE(dfs.Closing_Quantity, 0) AS Current_Quantity
 
