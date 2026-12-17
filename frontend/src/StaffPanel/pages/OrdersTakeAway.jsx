@@ -670,27 +670,27 @@ const calculateTakeawayTotals = ({
       Math.min(subtotal, Math.max(0, discountAmount)).toFixed(2)
     );
   };
-  const getActualCouponDiscountAmount = (invoice, subtotal) => {
-    const manualDiscount = getActualDiscountAmount(invoice, subtotal);
+  // const getActualCouponDiscountAmount = (invoice, subtotal) => {
+  //   const manualDiscount = getActualDiscountAmount(invoice, subtotal);
 
-    const remainingAmount = Math.max(
-      0,
-      Number(subtotal || 0) - manualDiscount
-    );
+  //   const remainingAmount = Math.max(
+  //     0,
+  //     Number(subtotal || 0) - manualDiscount
+  //   );
 
-    if (!invoice?.Coupon_Code) return 0;
+  //   if (!invoice?.Coupon_Code) return 0;
 
-    const couponValue = Number(invoice?.Coupon_Discount_Value || 0);
+  //   const couponValue = Number(invoice?.Coupon_Discount_Value || 0);
 
-    const couponAmount =
-      String(invoice?.Coupon_Discount_Type).toUpperCase() === "PERCENT"
-        ? (remainingAmount * couponValue) / 100
-        : couponValue;
+  //   const couponAmount =
+  //     String(invoice?.Coupon_Discount_Type).toUpperCase() === "PERCENT"
+  //       ? (remainingAmount * couponValue) / 100
+  //       : couponValue;
 
-    return Number(
-      Math.min(remainingAmount, Math.max(0, couponAmount)).toFixed(2)
-    );
-  };
+  //   return Number(
+  //     Math.min(remainingAmount, Math.max(0, couponAmount)).toFixed(2)
+  //   );
+  // };
   // const hasGST = (invoiceDetails) => {
   //   const subtotal = Number(invoiceDetails?.Sub_Total || 0);
 

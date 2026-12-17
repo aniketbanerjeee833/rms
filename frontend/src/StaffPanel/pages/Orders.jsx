@@ -1414,7 +1414,7 @@ const updateTotals = () => {
                                           2,
                                         )}
                                       </div>
-                                      <div className="text-[10px] text-green-700 font-medium">
+                                      <div className="text-[11px] text-green-700 font-medium">
                                         Excl. GST: ₹
                                         {Number(item?.Item_Price_Without_GST || 0).toFixed(2)}
                                       </div>

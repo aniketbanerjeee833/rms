@@ -1876,304 +1876,687 @@ ${isNewBill
     );
   });
   // console.log(filteredInvoices)
-  return (
-    <>
-      <div className="sb2-2-3">
-        <div className="row" style={{ margin: "0px" }}>
-          <div className="col-md-12">
-            <div style={{ padding: "20px" }} className="box-inn-sp">
-              <div className="inn-title w-full">
+  // return (
+  //   <>
+  //     <div className="sb2-2-3">
+  //       <div className="row" style={{ margin: "0px" }}>
+  //         <div className="col-md-12">
+  //           <div style={{ padding: "20px" }} className="box-inn-sp">
+  //             <div className="inn-title w-full">
+  //               <div
+  //                 className="
+  //     flex flex-col
+  //     lg:flex-row 
+  //     lg:items-center 
+  //     lg:justify-between 
+  //     gap-4
+  //   "
+  //               >
+  //                 {/* LEFT + CENTER grouped for desktop */}
+  //                 <div
+  //                   className="
+  //       flex flex-col 
+  //       items-center 
+  //       text-center 
+  //       gap-2 
+  //       flex-1
+  //       sm:ml-56
+  //     "
+  //                 >
+  //                   {/* Title */}
+  //                   <h3 className="text-lg font-semibold">DAILY REPORT</h3>
+
+  //                   {/* Total invoices */}
+  //                   <h4 className="text-uppercase mt-2 text-gray-700">
+  //                     Total Invoices:{" "}
+  //                     {allInvoicesAndOrderEachDay?.totalInvoices}
+  //                   </h4>
+  //                 </div>
+
+  //                 {/* SEARCH (Desktop Right) */}
+
+  //                 <div className="w-full lg:w-56">
+  //                   <input
+  //                     type="text"
+  //                     placeholder="Search ..."
+  //                     value={searchTerm}
+  //                     onChange={(e) => setSearchTerm(e.target.value)}
+  //                     className="w-full"
+  //                   />
+  //                 </div>
+
+  //                 {/* SEARCH (Mobile full width) */}
+  //               </div>
+  //             </div>
+
+  //             <div
+  //               style={{ padding: "20px", backgroundColor: "#f1f1f19d" }}
+  //               className="tab-inn"
+  //             >
+  //               <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+  //                 {/* LEFT COLUMN - DINE IN INVOICES */}
+
+  //                 <div>
+  //                   <div className="flex justify-center items-center mb-4">
+  //                     <h4 className="text-2xl font-bold uppercase">
+  //                       Dine-In Invoices
+  //                     </h4>
+  //                   </div>
+
+  //                   {/* 🔥 Loading State */}
+  //                   {isLoadingAllInvoicesAndOrderEachDay ||
+  //                     isFetchingAllInvoicesAndOrderEachDay ? (
+  //                     <div>
+  //                       {[...Array(5)].map((_, i) => (
+  //                         <InvoiceSkeleton key={i} />
+  //                       ))}
+  //                     </div>
+  //                   ) : dineInvoices?.length > 0 ? (
+  //                     /* 🔥 DATA EXISTS */
+  //                     <div>
+  //                       {dineInvoices.map((data) => (
+  //                         <InvoiceCard
+  //                           key={data.invoice.Invoice_Id}
+  //                           data={data}
+  //                         />
+  //                       ))}
+  //                     </div>
+  //                   ) : (
+  //                     /* 🔥 EMPTY STATE */
+  //                     <div
+  //                       style={{
+  //                         textAlign: "center",
+  //                         padding: "60px 20px",
+  //                         backgroundColor: "#fff",
+  //                         borderRadius: "8px",
+  //                       }}
+  //                       className="flex justify-center items-center"
+  //                     >
+  //                       <FileText
+  //                         size={48}
+  //                         style={{ color: "#ccc", marginBottom: "16px" }}
+  //                       />
+  //                       <p style={{ fontSize: "16px", color: "#999" }}>
+  //                         No table invoices found
+  //                       </p>
+  //                     </div>
+  //                   )}
+  //                 </div>
+
+  //                 {/* RIGHT COLUMN - TAKEAWAY INVOICES */}
+
+  //                 <div>
+  //                   <div className="flex justify-center items-center mb-4">
+  //                     <h4 className="text-2xl font-bold uppercase">
+  //                       Takeaway Invoices
+  //                     </h4>
+  //                   </div>
+
+  //                   {isLoadingAllInvoicesAndOrderEachDay ||
+  //                     isFetchingAllInvoicesAndOrderEachDay ? (
+  //                     /* 🔥 LOADING STATE */
+  //                     <div>
+  //                       {[...Array(5)].map((_, i) => (
+  //                         <InvoiceSkeleton key={i} />
+  //                       ))}
+  //                     </div>
+  //                   ) : takeAwayInvoices?.length > 0 ? (
+  //                     /* 🔥 DATA EXISTS */
+  //                     <div>
+  //                       {takeAwayInvoices.map((data) => (
+  //                         <InvoiceCard
+  //                           key={data.invoice.Invoice_Id}
+  //                           data={data}
+  //                         />
+  //                       ))}
+  //                     </div>
+  //                   ) : (
+  //                     /* 🔥 EMPTY STATE */
+  //                     <div
+  //                       style={{
+  //                         textAlign: "center",
+  //                         padding: "60px 20px",
+  //                         backgroundColor: "#fff",
+  //                         borderRadius: "8px",
+  //                       }}
+  //                       className="flex justify-center items-center"
+  //                     >
+  //                       <FileText
+  //                         size={48}
+  //                         style={{ color: "#ccc", marginBottom: "16px" }}
+  //                       />
+  //                       <p style={{ fontSize: "16px", color: "#999" }}>
+  //                         No takeaway invoices found
+  //                       </p>
+  //                     </div>
+  //                   )}
+  //                 </div>
+  //               </div>
+
+  //               <div className="flex justify-center align-center p-4">
+  //                 <div className="flex items-center space-x-2 flex-wrap justify-center">
+  //                   {/* PREVIOUS */}
+  //                   <button
+  //                     type="button"
+  //                     onClick={() => handlePreviousPage()}
+  //                     disabled={page === 1}
+  //                     className={`px-3 py-1 bg-gray-200 hover:bg-gray-300 rounded
+  //       ${page === 1 ? "opacity-50 " : ""}
+  //     `}
+  //                   >
+  //                     ← Previous
+  //                   </button>
+
+  //                   {/* PAGE NUMBERS — HIDE ON SMALL SCREENS */}
+  //                   <div
+  //                     style={{ marginRight: "0px" }}
+  //                     className="hidden sm:flex space-x-2"
+  //                   >
+  //                     {(() => {
+  //                       const totalPages =
+  //                         allInvoicesAndOrderEachDay?.totalPages || 1;
+  //                       const maxVisible = 5; // how many pages around current
+  //                       const pages = [];
+
+  //                       let start = Math.max(1, page - 2);
+  //                       let end = Math.min(totalPages, page + 2);
+
+  //                       // Adjust if near start
+  //                       if (page <= 3) {
+  //                         end = Math.min(totalPages, maxVisible);
+  //                       }
+
+  //                       // Adjust if near end
+  //                       if (page > totalPages - 3) {
+  //                         start = Math.max(1, totalPages - maxVisible + 1);
+  //                       }
+
+  //                       // First page + dots
+  //                       if (start > 1) {
+  //                         pages.push(
+  //                           <button
+  //                             key={1}
+  //                             onClick={() => handlePageChange(1)}
+  //                             className="px-3 py-1 rounded bg-gray-200 hover:bg-gray-300"
+  //                           >
+  //                             1
+  //                           </button>,
+  //                         );
+
+  //                         if (start > 2) {
+  //                           pages.push(
+  //                             <span key="start-dots" className="px-2">
+  //                               ...
+  //                             </span>,
+  //                           );
+  //                         }
+  //                       }
+
+  //                       // Middle pages
+  //                       for (let i = start; i <= end; i++) {
+  //                         pages.push(
+  //                           <button
+  //                             key={i}
+  //                             onClick={() => handlePageChange(i)}
+  //                             className={`px-3 py-1 rounded ${page === i
+  //                               ? "bg-[#ff0000] text-white"
+  //                               : "bg-gray-200 hover:bg-gray-300"
+  //                               }`}
+  //                           >
+  //                             {i}
+  //                           </button>,
+  //                         );
+  //                       }
+
+  //                       // Last page + dots
+  //                       if (end < totalPages) {
+  //                         if (end < totalPages - 1) {
+  //                           pages.push(
+  //                             <span key="end-dots" className="px-2">
+  //                               ...
+  //                             </span>,
+  //                           );
+  //                         }
+
+  //                         pages.push(
+  //                           <button
+  //                             key={totalPages}
+  //                             onClick={() => handlePageChange(totalPages)}
+  //                             className="px-3 py-1 rounded bg-gray-200 hover:bg-gray-300"
+  //                           >
+  //                             {totalPages}
+  //                           </button>,
+  //                         );
+  //                       }
+
+  //                       return pages;
+  //                     })()}
+  //                   </div>
+
+  //                   {/* CURRENT PAGE — ONLY ON SMALL SCREENS */}
+  //                   <div className="sm:hidden px-3 py-1 bg-gray-100 rounded text-sm">
+  //                     Page {page} /{" "}
+  //                     {allInvoicesAndOrderEachDay?.totalPages || 1}
+  //                   </div>
+
+  //                   {/* NEXT */}
+  //                   <button
+  //                     type="button"
+  //                     onClick={() => handleNextPage()}
+  //                     disabled={
+  //                       page === allInvoicesAndOrderEachDay?.totalPages ||
+  //                       allInvoicesAndOrderEachDay?.totalPages === 0
+  //                     }
+  //                     className={`px-3 py-1 bg-gray-200 hover:bg-gray-300 rounded
+  //       ${page === allInvoicesAndOrderEachDay?.totalPages ||
+  //                         allInvoicesAndOrderEachDay?.totalPages === 0
+  //                         ? "opacity-50 "
+  //                         : ""
+  //                       }
+  //     `}
+  //                   >
+  //                     Next →
+  //                   </button>
+  //                 </div>
+  //               </div>
+  //             </div>
+  //           </div>
+  //         </div>
+  //       </div>
+  //     </div>
+
+  //     {showDeleteConfirmation && (
+  //       <DeleteFoodItemModal
+  //         title="Are you sure you want to delete Invoice?"
+  //         description={`Invoice #${selectedInvoice.Invoice_Number} will be deleted`}
+  //         onClose={() => setShowDeleteConfirmation(false)}
+  //         onConfirm={handleInvoiceDelete}
+  //         isLoading={isInvoiceDeleting}
+  //       />
+  //     )}
+  //   </>
+  // );
+
+return (
+  <>
+    <div className="sb2-2-3">
+      <div className="row" style={{ margin: "0px" }}>
+        <div className="col-md-12">
+          <div style={{ padding: "20px" }} className="box-inn-sp">
+
+            {/* HEADER */}
+            <div className="inn-title w-full">
+              <div
+                className="
+                  flex flex-col
+                  lg:flex-row
+                  lg:items-center
+                  lg:justify-between
+                  gap-4
+                "
+              >
+                {/* TITLE */}
                 <div
                   className="
-      flex flex-col
-      lg:flex-row 
-      lg:items-center 
-      lg:justify-between 
-      gap-4
-    "
+                    flex flex-col
+                    items-center
+                    text-center
+                    gap-2
+                    flex-1
+                    sm:ml-56
+                  "
                 >
-                  {/* LEFT + CENTER grouped for desktop */}
-                  <div
-                    className="
-        flex flex-col 
-        items-center 
-        text-center 
-        gap-2 
-        flex-1
-        sm:ml-56
-      "
-                  >
-                    {/* Title */}
-                    <h3 className="text-lg font-semibold">DAILY REPORT</h3>
+                  <h3 className="text-lg font-semibold">
+                    DAILY REPORT
+                  </h3>
 
-                    {/* Total invoices */}
-                    <h4 className="text-uppercase mt-2 text-gray-700">
-                      Total Invoices:{" "}
-                      {allInvoicesAndOrderEachDay?.totalInvoices}
+                  <h4 className="text-uppercase mt-2 text-gray-700">
+                    Total Invoices:{" "}
+                    {allInvoicesAndOrderEachDay?.totalInvoices}
+                  </h4>
+                </div>
+
+                {/* SEARCH */}
+                <div className="w-full lg:w-56">
+                  <input
+                    type="text"
+                    placeholder="Search ..."
+                    value={searchTerm}
+                    onChange={(e) => setSearchTerm(e.target.value)}
+                    className="w-full"
+                  />
+                </div>
+              </div>
+            </div>
+
+            {/* MAIN CONTENT */}
+            <div
+              style={{
+                padding: "20px",
+                backgroundColor: "#f1f1f19d",
+              }}
+              className="tab-inn"
+            >
+              {/* INVOICE GRID */}
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-stretch">
+
+                {/* LEFT COLUMN - DINE IN */}
+                <div className="flex flex-col min-w-0">
+
+                  <div className="flex justify-center items-center mb-4">
+                    <h4 className="text-2xl font-bold uppercase">
+                      Dine-In Invoices
                     </h4>
                   </div>
 
-                  {/* SEARCH (Desktop Right) */}
+                  {/* LOADING */}
+                  {isLoadingAllInvoicesAndOrderEachDay ||
+                  isFetchingAllInvoicesAndOrderEachDay ? (
+                    <div>
+                      {[...Array(5)].map((_, i) => (
+                        <InvoiceSkeleton key={i} />
+                      ))}
+                    </div>
+                  ) : dineInvoices?.length > 0 ? (
 
-                  <div className="w-full lg:w-56">
-                    <input
-                      type="text"
-                      placeholder="Search ..."
-                      value={searchTerm}
-                      onChange={(e) => setSearchTerm(e.target.value)}
-                      className="w-full"
-                    />
-                  </div>
-
-                  {/* SEARCH (Mobile full width) */}
-                </div>
-              </div>
-
-              <div
-                style={{ padding: "20px", backgroundColor: "#f1f1f19d" }}
-                className="tab-inn"
-              >
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                  {/* LEFT COLUMN - DINE IN INVOICES */}
-
-                  <div>
-                    <div className="flex justify-center items-center mb-4">
-                      <h4 className="text-2xl font-bold uppercase">
-                        Dine-In Invoices
-                      </h4>
+                    /* DATA EXISTS */
+                    <div>
+                      {dineInvoices.map((data) => (
+                        <InvoiceCard
+                          key={data.invoice.Invoice_Id}
+                          data={data}
+                        />
+                      ))}
                     </div>
 
-                    {/* 🔥 Loading State */}
-                    {isLoadingAllInvoicesAndOrderEachDay ||
-                      isFetchingAllInvoicesAndOrderEachDay ? (
-                      <div>
-                        {[...Array(5)].map((_, i) => (
-                          <InvoiceSkeleton key={i} />
-                        ))}
-                      </div>
-                    ) : dineInvoices?.length > 0 ? (
-                      /* 🔥 DATA EXISTS */
-                      <div>
-                        {dineInvoices.map((data) => (
-                          <InvoiceCard
-                            key={data.invoice.Invoice_Id}
-                            data={data}
-                          />
-                        ))}
-                      </div>
-                    ) : (
-                      /* 🔥 EMPTY STATE */
-                      <div
-                        style={{
-                          textAlign: "center",
-                          padding: "60px 20px",
-                          backgroundColor: "#fff",
-                          borderRadius: "8px",
-                        }}
-                        className="flex justify-center items-center"
-                      >
-                        <FileText
-                          size={48}
-                          style={{ color: "#ccc", marginBottom: "16px" }}
-                        />
-                        <p style={{ fontSize: "16px", color: "#999" }}>
-                          No table invoices found
-                        </p>
-                      </div>
-                    )}
-                  </div>
+                  ) : (
 
-                  {/* RIGHT COLUMN - TAKEAWAY INVOICES */}
-
-                  <div>
-                    <div className="flex justify-center items-center mb-4">
-                      <h4 className="text-2xl font-bold uppercase">
-                        Takeaway Invoices
-                      </h4>
-                    </div>
-
-                    {isLoadingAllInvoicesAndOrderEachDay ||
-                      isFetchingAllInvoicesAndOrderEachDay ? (
-                      /* 🔥 LOADING STATE */
-                      <div>
-                        {[...Array(5)].map((_, i) => (
-                          <InvoiceSkeleton key={i} />
-                        ))}
-                      </div>
-                    ) : takeAwayInvoices?.length > 0 ? (
-                      /* 🔥 DATA EXISTS */
-                      <div>
-                        {takeAwayInvoices.map((data) => (
-                          <InvoiceCard
-                            key={data.invoice.Invoice_Id}
-                            data={data}
-                          />
-                        ))}
-                      </div>
-                    ) : (
-                      /* 🔥 EMPTY STATE */
-                      <div
-                        style={{
-                          textAlign: "center",
-                          padding: "60px 20px",
-                          backgroundColor: "#fff",
-                          borderRadius: "8px",
-                        }}
-                        className="flex justify-center items-center"
-                      >
-                        <FileText
-                          size={48}
-                          style={{ color: "#ccc", marginBottom: "16px" }}
-                        />
-                        <p style={{ fontSize: "16px", color: "#999" }}>
-                          No takeaway invoices found
-                        </p>
-                      </div>
-                    )}
-                  </div>
-                </div>
-
-                <div className="flex justify-center align-center p-4">
-                  <div className="flex items-center space-x-2 flex-wrap justify-center">
-                    {/* PREVIOUS */}
-                    <button
-                      type="button"
-                      onClick={() => handlePreviousPage()}
-                      disabled={page === 1}
-                      className={`px-3 py-1 bg-gray-200 hover:bg-gray-300 rounded
-        ${page === 1 ? "opacity-50 " : ""}
-      `}
-                    >
-                      ← Previous
-                    </button>
-
-                    {/* PAGE NUMBERS — HIDE ON SMALL SCREENS */}
+                    /* EMPTY STATE */
                     <div
-                      style={{ marginRight: "0px" }}
-                      className="hidden sm:flex space-x-2"
+                      style={{
+                        minHeight: "320px",
+                        padding: "40px 20px",
+                        backgroundColor: "#fff",
+                        borderRadius: "8px",
+                        textAlign: "center",
+                      }}
+                      className="flex flex-1 justify-center items-center"
                     >
-                      {(() => {
-                        const totalPages =
-                          allInvoicesAndOrderEachDay?.totalPages || 1;
-                        const maxVisible = 5; // how many pages around current
-                        const pages = [];
+                      <FileText
+                        size={48}
+                        style={{ color: "#ccc" }}
+                      />
 
-                        let start = Math.max(1, page - 2);
-                        let end = Math.min(totalPages, page + 2);
-
-                        // Adjust if near start
-                        if (page <= 3) {
-                          end = Math.min(totalPages, maxVisible);
-                        }
-
-                        // Adjust if near end
-                        if (page > totalPages - 3) {
-                          start = Math.max(1, totalPages - maxVisible + 1);
-                        }
-
-                        // First page + dots
-                        if (start > 1) {
-                          pages.push(
-                            <button
-                              key={1}
-                              onClick={() => handlePageChange(1)}
-                              className="px-3 py-1 rounded bg-gray-200 hover:bg-gray-300"
-                            >
-                              1
-                            </button>,
-                          );
-
-                          if (start > 2) {
-                            pages.push(
-                              <span key="start-dots" className="px-2">
-                                ...
-                              </span>,
-                            );
-                          }
-                        }
-
-                        // Middle pages
-                        for (let i = start; i <= end; i++) {
-                          pages.push(
-                            <button
-                              key={i}
-                              onClick={() => handlePageChange(i)}
-                              className={`px-3 py-1 rounded ${page === i
-                                ? "bg-[#ff0000] text-white"
-                                : "bg-gray-200 hover:bg-gray-300"
-                                }`}
-                            >
-                              {i}
-                            </button>,
-                          );
-                        }
-
-                        // Last page + dots
-                        if (end < totalPages) {
-                          if (end < totalPages - 1) {
-                            pages.push(
-                              <span key="end-dots" className="px-2">
-                                ...
-                              </span>,
-                            );
-                          }
-
-                          pages.push(
-                            <button
-                              key={totalPages}
-                              onClick={() => handlePageChange(totalPages)}
-                              className="px-3 py-1 rounded bg-gray-200 hover:bg-gray-300"
-                            >
-                              {totalPages}
-                            </button>,
-                          );
-                        }
-
-                        return pages;
-                      })()}
+                      <p
+                        style={{
+                          fontSize: "16px",
+                          color: "#999",
+                        }}
+                      >
+                        No table invoices found
+                      </p>
                     </div>
+                  )}
+                </div>
 
-                    {/* CURRENT PAGE — ONLY ON SMALL SCREENS */}
-                    <div className="sm:hidden px-3 py-1 bg-gray-100 rounded text-sm">
-                      Page {page} /{" "}
-                      {allInvoicesAndOrderEachDay?.totalPages || 1}
-                    </div>
+                {/* RIGHT COLUMN - TAKEAWAY */}
+                <div className="flex flex-col min-w-0">
 
-                    {/* NEXT */}
-                    <button
-                      type="button"
-                      onClick={() => handleNextPage()}
-                      disabled={
-                        page === allInvoicesAndOrderEachDay?.totalPages ||
-                        allInvoicesAndOrderEachDay?.totalPages === 0
-                      }
-                      className={`px-3 py-1 bg-gray-200 hover:bg-gray-300 rounded
-        ${page === allInvoicesAndOrderEachDay?.totalPages ||
-                          allInvoicesAndOrderEachDay?.totalPages === 0
-                          ? "opacity-50 "
-                          : ""
-                        }
-      `}
-                    >
-                      Next →
-                    </button>
+                  <div className="flex justify-center items-center mb-4">
+                    <h4 className="text-2xl font-bold uppercase">
+                      Takeaway Invoices
+                    </h4>
                   </div>
+
+                  {/* LOADING */}
+                  {isLoadingAllInvoicesAndOrderEachDay ||
+                  isFetchingAllInvoicesAndOrderEachDay ? (
+                    <div>
+                      {[...Array(5)].map((_, i) => (
+                        <InvoiceSkeleton key={i} />
+                      ))}
+                    </div>
+                  ) : takeAwayInvoices?.length > 0 ? (
+
+                    /* DATA EXISTS */
+                    <div>
+                      {takeAwayInvoices.map((data) => (
+                        <InvoiceCard
+                          key={data.invoice.Invoice_Id}
+                          data={data}
+                        />
+                      ))}
+                    </div>
+
+                  ) : (
+
+                    /* EMPTY STATE */
+                    <div
+                      style={{
+                        minHeight: "320px",
+                        padding: "40px 20px",
+                        backgroundColor: "#fff",
+                        borderRadius: "8px",
+                        textAlign: "center",
+                      }}
+                      className="flex flex-1 justify-center items-center"
+                    >
+                      <FileText
+                        size={48}
+                        style={{ color: "#ccc" }}
+                      />
+
+                      <p
+                        style={{
+                          fontSize: "16px",
+                          color: "#999",
+                        }}
+                      >
+                        No takeaway invoices found
+                      </p>
+                    </div>
+                  )}
                 </div>
               </div>
+
+              {/* PAGINATION - SEPARATE ROW BELOW BOTH COLUMNS */}
+              <div
+                className="
+                  w-full
+                  flex
+                  justify-center
+                  items-center
+                  mt-6
+                  pt-4
+                  pb-2
+                "
+              >
+                <div className="flex items-center gap-2 flex-wrap justify-center">
+
+                  {/* PREVIOUS */}
+                  <button
+                    type="button"
+                    onClick={() => handlePreviousPage()}
+                    disabled={page === 1}
+                    className={`
+                      px-3 py-1
+                      bg-gray-200
+                      hover:bg-gray-300
+                      rounded
+                      ${page === 1 ? "opacity-50 cursor-not-allowed" : ""}
+                    `}
+                  >
+                    ← Previous
+                  </button>
+
+                  {/* PAGE NUMBERS - DESKTOP */}
+                  <div className="hidden sm:flex items-center gap-2">
+                    {(() => {
+                      const totalPages =
+                        allInvoicesAndOrderEachDay?.totalPages || 1;
+
+                      const maxVisible = 5;
+                      const pages = [];
+
+                      let start = Math.max(1, page - 2);
+                      let end = Math.min(totalPages, page + 2);
+
+                      // Adjust near start
+                      if (page <= 3) {
+                        end = Math.min(totalPages, maxVisible);
+                      }
+
+                      // Adjust near end
+                      if (page > totalPages - 3) {
+                        start = Math.max(
+                          1,
+                          totalPages - maxVisible + 1
+                        );
+                      }
+
+                      // First page + dots
+                      if (start > 1) {
+                        pages.push(
+                          <button
+                            key={1}
+                            type="button"
+                            onClick={() => handlePageChange(1)}
+                            className={`
+                              px-3 py-1 rounded
+                              ${
+                                page === 1
+                                  ? "bg-[#ff0000] text-white"
+                                  : "bg-gray-200 hover:bg-gray-300"
+                              }
+                            `}
+                          >
+                            1
+                          </button>
+                        );
+
+                        if (start > 2) {
+                          pages.push(
+                            <span
+                              key="start-dots"
+                              className="px-2"
+                            >
+                              ...
+                            </span>
+                          );
+                        }
+                      }
+
+                      // Middle pages
+                      for (let i = start; i <= end; i++) {
+                        pages.push(
+                          <button
+                            key={i}
+                            type="button"
+                            onClick={() => handlePageChange(i)}
+                            className={`
+                              px-3 py-1 rounded
+                              ${
+                                page === i
+                                  ? "bg-[#ff0000] text-white"
+                                  : "bg-gray-200 hover:bg-gray-300"
+                              }
+                            `}
+                          >
+                            {i}
+                          </button>
+                        );
+                      }
+
+                      // Last page + dots
+                      if (end < totalPages) {
+                        if (end < totalPages - 1) {
+                          pages.push(
+                            <span
+                              key="end-dots"
+                              className="px-2"
+                            >
+                              ...
+                            </span>
+                          );
+                        }
+
+                        pages.push(
+                          <button
+                            key={totalPages}
+                            type="button"
+                            onClick={() =>
+                              handlePageChange(totalPages)
+                            }
+                            className={`
+                              px-3 py-1 rounded
+                              ${
+                                page === totalPages
+                                  ? "bg-[#ff0000] text-white"
+                                  : "bg-gray-200 hover:bg-gray-300"
+                              }
+                            `}
+                          >
+                            {totalPages}
+                          </button>
+                        );
+                      }
+
+                      return pages;
+                    })()}
+                  </div>
+
+                  {/* CURRENT PAGE - MOBILE */}
+                  <div className="sm:hidden px-3 py-1 bg-gray-100 rounded text-sm">
+                    Page {page} /{" "}
+                    {allInvoicesAndOrderEachDay?.totalPages || 1}
+                  </div>
+
+                  {/* NEXT */}
+                  <button
+                    type="button"
+                    onClick={() => handleNextPage()}
+                    disabled={
+                      page ===
+                        allInvoicesAndOrderEachDay?.totalPages ||
+                      allInvoicesAndOrderEachDay?.totalPages === 0
+                    }
+                    className={`
+                      px-3 py-1
+                      bg-gray-200
+                      hover:bg-gray-300
+                      rounded
+                      ${
+                        page ===
+                          allInvoicesAndOrderEachDay?.totalPages ||
+                        allInvoicesAndOrderEachDay?.totalPages === 0
+                          ? "opacity-50 cursor-not-allowed"
+                          : ""
+                      }
+                    `}
+                  >
+                    Next →
+                  </button>
+
+                </div>
+              </div>
+
             </div>
           </div>
         </div>
       </div>
+    </div>
 
-      {showDeleteConfirmation && (
-        <DeleteFoodItemModal
-          title="Are you sure you want to delete Invoice?"
-          description={`Invoice #${selectedInvoice.Invoice_Number} will be deleted`}
-          onClose={() => setShowDeleteConfirmation(false)}
-          onConfirm={handleInvoiceDelete}
-          isLoading={isInvoiceDeleting}
-        />
-      )}
-    </>
-  );
+    {/* DELETE CONFIRMATION */}
+    {showDeleteConfirmation && (
+      <DeleteFoodItemModal
+        title="Are you sure you want to delete Invoice?"
+        description={`Invoice #${selectedInvoice.Invoice_Number} will be deleted`}
+        onClose={() => setShowDeleteConfirmation(false)}
+        onConfirm={handleInvoiceDelete}
+        isLoading={isInvoiceDeleting}
+      />
+    )}
+  </>
+);
+
 }

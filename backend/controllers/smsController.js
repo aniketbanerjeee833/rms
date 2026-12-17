@@ -355,6 +355,7 @@ async function generateNextInvoiceId(connection, prefix, column, table) {
 //   }
 // };
 
+
 const generateSms = async (req, res, next) => {
   let connection;
 
@@ -399,6 +400,8 @@ const generateSms = async (req, res, next) => {
     connection = await db.getConnection();
     await connection.beginTransaction();
 
+    const round2 = (value) => Number(Number(value).toFixed(2));
+
     /* ---------------- FETCH ORDER & WAITER ---------------- */
 
     const [[orderRow]] = await connection.execute(
@@ -442,9 +445,7 @@ const generateSms = async (req, res, next) => {
 
     const KOT_Id = kotRow?.KOT_Id || null;
 
-    /* =========================================
-       GET ACTIVE TAX TYPE
-    ========================================= */
+    /* ---------------- FETCH ACTIVE TAX TYPE ---------------- */
 
     const [activeTaxRows] = await connection.execute(
       `SELECT tax_type
@@ -459,20 +460,20 @@ const generateSms = async (req, res, next) => {
 
     const taxMatch = String(invoiceTaxType || "")
       .trim()
-      .match(/^GST\s*(\d+(?:\.\d+)?)\s*%?$/i);
+      .toUpperCase()
+      .match(/^GST\s*(\d+(?:\.\d+)?)\s*%?$/);
 
     const taxRate = taxMatch ? Number(taxMatch[1]) : 0;
 
-    /* =========================================
-       MANUAL DISCOUNT (BEFORE GST)
-    ========================================= */
+    /* ---------------- 1. SUBTOTAL ---------------- */
+
+    const calculatedSubTotal = round2(subTotal);
+
+    /* ---------------- 2. MANUAL DISCOUNT ---------------- */
 
     const discountValue = Number(Discount || 0);
 
-    if (
-      !Number.isFinite(discountValue) ||
-      discountValue < 0
-    ) {
+    if (!Number.isFinite(discountValue) || discountValue < 0) {
       await connection.rollback();
 
       return res.status(400).json({
@@ -481,10 +482,7 @@ const generateSms = async (req, res, next) => {
       });
     }
 
-    if (
-      Discount_Type === "percentage" &&
-      discountValue > 100
-    ) {
+    if (Discount_Type === "percentage" && discountValue > 100) {
       await connection.rollback();
 
       return res.status(400).json({
@@ -493,25 +491,23 @@ const generateSms = async (req, res, next) => {
       });
     }
 
-    const actualDiscountAmount = Number(
+    const actualDiscountAmount = round2(
       Math.min(
-        subTotal,
+        calculatedSubTotal,
         Math.max(
           0,
           Discount_Type === "percentage"
-            ? (subTotal * discountValue) / 100
+            ? (calculatedSubTotal * discountValue) / 100
             : discountValue
         )
-      ).toFixed(2)
+      )
     );
 
-    const amountAfterManualDiscount = Number(
-      (subTotal - actualDiscountAmount).toFixed(2)
+    const amountAfterManualDiscount = round2(
+      calculatedSubTotal - actualDiscountAmount
     );
 
-    /* =========================================
-       COUPON VALIDATION
-    ========================================= */
+    /* ---------------- 3. COUPON VALIDATION ---------------- */
 
     const normalizedCouponDiscountType = String(
       Coupon_Discount_Type || ""
@@ -575,10 +571,7 @@ const generateSms = async (req, res, next) => {
         });
       }
 
-      if (
-        Coupon_Code &&
-        dbCoupon.code !== Coupon_Code
-      ) {
+      if (Coupon_Code && dbCoupon.code !== Coupon_Code) {
         await connection.rollback();
 
         return res.status(400).json({
@@ -600,8 +593,7 @@ const generateSms = async (req, res, next) => {
       }
 
       if (
-        Number(dbCoupon.discount_value) !==
-        couponDiscountValue
+        Number(dbCoupon.discount_value) !== couponDiscountValue
       ) {
         await connection.rollback();
 
@@ -612,9 +604,7 @@ const generateSms = async (req, res, next) => {
       }
     }
 
-    /* =========================================
-       COUPON DISCOUNT (BEFORE GST)
-    ========================================= */
+    /* ---------------- 4. COUPON DISCOUNT ---------------- */
 
     let actualCouponDiscountAmount = 0;
 
@@ -631,9 +621,7 @@ const generateSms = async (req, res, next) => {
         });
       }
 
-      if (
-        normalizedCouponDiscountType === "PERCENT"
-      ) {
+      if (normalizedCouponDiscountType === "PERCENT") {
         if (couponDiscountValue > 100) {
           await connection.rollback();
 
@@ -646,9 +634,7 @@ const generateSms = async (req, res, next) => {
         actualCouponDiscountAmount =
           (amountAfterManualDiscount * couponDiscountValue) / 100;
 
-      } else if (
-        normalizedCouponDiscountType === "FLAT"
-      ) {
+      } else if (normalizedCouponDiscountType === "FLAT") {
         actualCouponDiscountAmount = couponDiscountValue;
 
       } else {
@@ -661,27 +647,20 @@ const generateSms = async (req, res, next) => {
       }
     }
 
-    actualCouponDiscountAmount = Number(
+    actualCouponDiscountAmount = round2(
       Math.min(
         amountAfterManualDiscount,
         Math.max(0, actualCouponDiscountAmount)
-      ).toFixed(2)
+      )
     );
 
-    const amountAfterCoupon = Number(
-      (
-        amountAfterManualDiscount -
-        actualCouponDiscountAmount
-      ).toFixed(2)
+    const amountAfterCoupon = round2(
+      amountAfterManualDiscount - actualCouponDiscountAmount
     );
 
-    /* =========================================
-       SERVICE CHARGE (BEFORE GST)
-    ========================================= */
+    /* ---------------- 5. SERVICE CHARGE ---------------- */
 
-    const serviceChargeValue = Number(
-      Service_Charge || 0
-    );
+    const serviceChargeValue = Number(Service_Charge || 0);
 
     if (
       !Number.isFinite(serviceChargeValue) ||
@@ -720,46 +699,46 @@ const generateSms = async (req, res, next) => {
         (amountAfterCoupon * serviceChargeValue) / 100;
 
     } else {
-      // Flat service charge
       actualServiceCharge = serviceChargeValue;
     }
 
-    actualServiceCharge = Number(
-      actualServiceCharge.toFixed(2)
+    actualServiceCharge = round2(actualServiceCharge);
+
+    /* ---------------- 6. TAXABLE AMOUNT ---------------- */
+
+    const taxableAmount = round2(
+      Math.max(0, amountAfterCoupon + actualServiceCharge)
     );
 
-    /* =========================================
-       TAXABLE AMOUNT INCLUDING SERVICE CHARGE
-    ========================================= */
+    /* ---------------- 7. GST ---------------- */
 
-    const taxableAmount = Number(
-      (amountAfterCoupon + actualServiceCharge).toFixed(2)
+    const cgstAmount = round2(
+      (taxableAmount * (taxRate / 2)) / 100
     );
 
-    /* =========================================
-       GST ON TAXABLE AMOUNT
-    ========================================= */
-
-    const taxAmount = Number(
-      ((taxableAmount * taxRate) / 100).toFixed(2)
+    const sgstAmount = round2(
+      (taxableAmount * (taxRate / 2)) / 100
     );
 
-    // Split rounded GST into CGST and SGST.
-    const cgstAmount = Number(
-      (taxAmount / 2).toFixed(2)
+    const taxAmount = round2(cgstAmount + sgstAmount);
+
+    /* ---------------- 8. AMOUNT BEFORE ROUND OFF ---------------- */
+
+    const amountBeforeRoundOff = round2(
+      taxableAmount + taxAmount
     );
 
-    const sgstAmount = Number(
-      (taxAmount - cgstAmount).toFixed(2)
+    /* ---------------- 9. ROUND OFF ---------------- */
+
+    const roundedFinalAmount = Math.round(amountBeforeRoundOff);
+
+    const roundOff = round2(
+      roundedFinalAmount - amountBeforeRoundOff
     );
 
-    /* =========================================
-       FINAL AMOUNT INCLUDING GST
-    ========================================= */
+    /* ---------------- 10. FINAL AMOUNT ---------------- */
 
-    const calculatedFinalAmount = Number(
-      (taxableAmount + taxAmount).toFixed(2)
-    );
+    const calculatedFinalAmount = roundedFinalAmount;
 
     /* ---------------- CUSTOMER ---------------- */
 
@@ -784,7 +763,6 @@ const generateSms = async (req, res, next) => {
           [normalizedCustomerName, Customer_Id]
         );
       }
-
     } else {
       const [custRes] = await connection.execute(
         `INSERT INTO customers
@@ -795,8 +773,7 @@ const generateSms = async (req, res, next) => {
 
       const id = custRes.insertId;
 
-      Customer_Id =
-        "CUST" + id.toString().padStart(5, "0");
+      Customer_Id = "CUST" + id.toString().padStart(5, "0");
 
       await connection.execute(
         `UPDATE customers
@@ -806,7 +783,7 @@ const generateSms = async (req, res, next) => {
       );
     }
 
-    // Link customer to order
+    // Link customer to order.
     await connection.execute(
       `UPDATE orders
        SET Customer_Id = ?
@@ -832,9 +809,7 @@ const generateSms = async (req, res, next) => {
       });
     }
 
-    /* =========================================
-       CREATE DINE-IN INVOICE
-    ========================================= */
+    /* ---------------- CREATE DINE-IN INVOICE ---------------- */
 
     const [invoiceResult] = await connection.execute(
       `INSERT INTO invoices
@@ -847,6 +822,9 @@ const generateSms = async (req, res, next) => {
         Customer_Id,
 
         Tax_Type,
+        Taxable_Amount,
+        CGST_Amount,
+        SGST_Amount,
         Tax_Amount,
 
         Discount_Type,
@@ -856,6 +834,9 @@ const generateSms = async (req, res, next) => {
         Service_Charge_Type,
 
         Amount,
+        Round_Off,
+        Final_Amount,
+
         Payment_Type,
 
         Coupon_Id,
@@ -865,10 +846,11 @@ const generateSms = async (req, res, next) => {
       )
       VALUES (
         ?, NOW(), ?, ?, ?, ?,
+        ?, ?, ?, ?, ?,
         ?, ?,
         ?, ?,
-        ?, ?,
-        ?, ?,
+        ?, ?, ?,
+        ?,
         ?, ?, ?, ?
       )`,
       [
@@ -879,6 +861,9 @@ const generateSms = async (req, res, next) => {
         Customer_Id,
 
         invoiceTaxType,
+        taxableAmount,
+        cgstAmount,
+        sgstAmount,
         taxAmount,
 
         Discount_Type ?? "percentage",
@@ -890,7 +875,10 @@ const generateSms = async (req, res, next) => {
           ? "percentage"
           : "amount",
 
+        amountBeforeRoundOff,
+        roundOff,
         calculatedFinalAmount,
+
         Payment_Type || "cash",
 
         Coupon_Id ?? null,
@@ -912,9 +900,7 @@ const generateSms = async (req, res, next) => {
       [Invoice_Id, InvoiceIdNum]
     );
 
-    /* =========================================
-       PUBLIC LINK
-    ========================================= */
+    /* ---------------- PUBLIC LINK ---------------- */
 
     const Public_Token = crypto.randomBytes(24).toString("hex");
 
@@ -959,12 +945,22 @@ const generateSms = async (req, res, next) => {
 
     /* ---------------- FREE TABLES ---------------- */
 
-    const [tableIds] = await connection.execute(
-      `SELECT Table_Id
-       FROM order_tables
-       WHERE Order_Id = ?`,
+    const [tableRows] = await connection.execute(
+      `SELECT ot.Table_Id, t.Table_Name
+       FROM order_tables ot
+       INNER JOIN add_table t
+         ON t.Table_Id = ot.Table_Id
+       WHERE ot.Order_Id = ?`,
       [Order_Id]
     );
+
+    const tableIds = tableRows
+      .map((row) => row.Table_Id)
+      .filter(Boolean);
+
+    const tableNames = tableRows
+      .map((row) => row.Table_Name)
+      .filter(Boolean);
 
     if (tableIds.length > 0) {
       await connection.execute(
@@ -973,7 +969,7 @@ const generateSms = async (req, res, next) => {
              Start_Time = NULL,
              End_Time = NOW()
          WHERE Table_Id IN (?)`,
-        [tableIds.map((t) => t.Table_Id)]
+        [tableIds]
       );
     }
 
@@ -1018,9 +1014,21 @@ const generateSms = async (req, res, next) => {
       });
     }
 
-    /* =========================================
-       SMS
-    ========================================= */
+    const tableReadyMessage =
+      tableNames.length > 0
+        ? `${tableNames.join(", ")} ${
+            tableNames.length === 1 ? "Table is" : "Tables are"
+          } now ready for a new order.`
+        : "The table is now ready for a new order.";
+
+    io.to("all_waiters").emit("table_ready_for_order", {
+      Order_Id,
+      Table_Ids: tableIds,
+      Table_Names: tableNames,
+      message: tableReadyMessage,
+    });
+
+    /* ---------------- SMS ---------------- */
 
     const totalAmount = calculatedFinalAmount.toFixed(2);
 
@@ -1051,29 +1059,31 @@ const generateSms = async (req, res, next) => {
 
       invoice: {
         Invoice_Id,
+        Invoice_Number: Invoice_Id,
         Order_Id,
+
         Customer_Name: normalizedCustomerName,
         Customer_Phone,
         Customer_Id,
 
-        Sub_Total: subTotal,
+        Order_Type: "dine-in",
 
-        Tax_Type: invoiceTaxType,
-        Taxable_Amount: taxableAmount,
-        Tax_Amount: taxAmount,
-        CGST_Amount: cgstAmount,
-        SGST_Amount: sgstAmount,
+        // Subtotal
+        Sub_Total: calculatedSubTotal,
 
-        Discount_Type: Discount_Type ?? "percentage",
+        // Manual discount
         Discount: discountValue,
-        Actual_Discount_Amount: actualDiscountAmount,
+        Discount_Type: Discount_Type ?? "percentage",
+        Discount_Amount: actualDiscountAmount,
 
-        Coupon_Id,
-        Coupon_Code,
-        Coupon_Discount_Type,
+        // Coupon discount
+        Coupon_Id: Coupon_Id ?? null,
+        Coupon_Code: Coupon_Code ?? null,
+        Coupon_Discount_Type: Coupon_Discount_Type ?? null,
         Coupon_Discount_Value: couponDiscountValue,
         Coupon_Discount_Amount: actualCouponDiscountAmount,
 
+        // Service charge
         Service_Charge: actualServiceCharge,
         Service_Charge_Type:
           normalizedServiceChargeType === "PERCENTAGE" ||
@@ -1081,12 +1091,24 @@ const generateSms = async (req, res, next) => {
             ? "percentage"
             : "amount",
 
-        Final_Amount: calculatedFinalAmount,
-        Payment_Type: Payment_Type || "cash",
+        // GST breakdown
+        Tax_Type: invoiceTaxType,
+        Taxable_Amount: taxableAmount,
+        CGST_Amount: cgstAmount,
+        SGST_Amount: sgstAmount,
+        Tax_Amount: taxAmount,
 
+        // Final calculation
+        Amount: amountBeforeRoundOff,
+        Round_Off: roundOff,
+        Final_Amount: calculatedFinalAmount,
+
+        Payment_Type: Payment_Type || "cash",
         Invoice_Date: new Date(),
         Financial_Year: fy.Financial_Year,
-        Order_Type: "dine-in",
+
+        Table_Ids: tableIds,
+        Table_Names: tableNames,
       },
     });
 
@@ -1106,6 +1128,406 @@ const generateSms = async (req, res, next) => {
   }
 };
 
+
+
+
+// const getPublicInvoiceHtml = async (req, res, next) => {
+//   let connection;
+
+//   try {
+//     const { Invoice_Id } = req.params;
+
+//     if (!Invoice_Id) {
+//       return res.status(400).json({
+//         success: false,
+//         message: "Invoice Id is required",
+//       });
+//     }
+
+//     connection = await db.getConnection();
+
+//     let invoiceDetails = null;
+//     let orderItems = [];
+//     let tables = [];
+//     let orderType = null;
+//     let orderTypeLabel = null;
+
+//     const roundMoney = (value) =>
+//       Number(Number(value || 0).toFixed(2));
+
+//     /* ================= DINE-IN ================= */
+
+//     const [[dineInvoice]] = await connection.query(
+//       `
+//       SELECT *
+//       FROM invoices
+//       WHERE Invoice_Id = ?
+//       LIMIT 1
+//       `,
+//       [Invoice_Id]
+//     );
+
+//     if (dineInvoice) {
+//       orderType = "dinein";
+//       orderTypeLabel = "DINE-IN";
+//       invoiceDetails = dineInvoice;
+
+//       const [items] = await connection.query(
+//         `
+//         SELECT
+//           fi.Item_Name,
+//           oi.Quantity AS Item_Quantity,
+//           oi.Amount
+//         FROM order_items oi
+//         JOIN add_food_item fi
+//           ON fi.Item_Id = oi.Item_Id
+//         WHERE oi.Order_Id = ?
+//         `,
+//         [dineInvoice.Order_Id]
+//       );
+
+//       orderItems = items;
+
+//       const [tableRows] = await connection.query(
+//         `
+//         SELECT
+//           t.Table_Id,
+//           t.Table_Name
+//         FROM order_tables ot
+//         JOIN add_table t
+//           ON t.Table_Id = ot.Table_Id
+//         WHERE ot.Order_Id = ?
+//         `,
+//         [dineInvoice.Order_Id]
+//       );
+
+//       tables = tableRows;
+//     }
+
+//     /* ================= TAKEAWAY ================= */
+
+//     if (!invoiceDetails) {
+//       const [[takeawayInvoice]] = await connection.query(
+//         `
+//         SELECT *
+//         FROM takeaway_invoices
+//         WHERE Invoice_Id = ?
+//         LIMIT 1
+//         `,
+//         [Invoice_Id]
+//       );
+
+//       if (takeawayInvoice) {
+//         orderType = "takeaway";
+//         orderTypeLabel = "TAKEAWAY";
+//         invoiceDetails = takeawayInvoice;
+
+//         const [items] = await connection.query(
+//           `
+//           SELECT
+//             fi.Item_Name,
+//             oti.Quantity AS Item_Quantity,
+//             oti.Amount
+//           FROM order_takeaway_items oti
+//           JOIN add_food_item fi
+//             ON fi.Item_Id = oti.Item_Id
+//           WHERE oti.Takeaway_Order_Id = ?
+//           `,
+//           [takeawayInvoice.Takeaway_Order_Id]
+//         );
+
+//         orderItems = items;
+//         tables = [];
+//       }
+//     }
+
+//     /* ================= PRE-BOOK ================= */
+
+//     if (!invoiceDetails) {
+//       const [[preBookInvoice]] = await connection.query(
+//         `
+//         SELECT *
+//         FROM pre_book_orders_invoices
+//         WHERE Pre_Book_Invoice_Id = ?
+//         LIMIT 1
+//         `,
+//         [Invoice_Id]
+//       );
+
+//       if (preBookInvoice) {
+//         orderType = "prebook";
+//         invoiceDetails = preBookInvoice;
+
+//         // Fetch the original pre-book order type.
+//         const [[preBookOrder]] = await connection.query(
+//           `
+//           SELECT *
+//           FROM pre_booked_orders
+//           WHERE Pre_Booked_Order_Id = ?
+//           LIMIT 1
+//           `,
+//           [preBookInvoice.Pre_Book_Order_Id]
+//         );
+
+//         const preBookOrderType = String(
+//           preBookOrder?.Order_Type || ""
+//         )
+//           .trim()
+//           .toUpperCase()
+//           .replace(/_/g, "-");
+
+//         // Pre-book DINE-IN
+//         if (preBookOrderType === "DINE-IN") {
+//           orderTypeLabel = "DINE-IN";
+
+//           const [tableRows] = await connection.query(
+//             `
+//             SELECT
+//               t.Table_Id,
+//               t.Table_Name
+//             FROM pre_booked_order_tables pbt
+//             JOIN add_table t
+//               ON t.Table_Id = pbt.Table_Id
+//             WHERE pbt.Pre_Booked_Order_Id = ?
+//             `,
+//             [preBookInvoice.Pre_Book_Order_Id]
+//           );
+
+//           tables = tableRows;
+//         }
+
+//         // Pre-book TAKEAWAY
+//         else {
+//           orderTypeLabel = "TAKEAWAY";
+//           tables = [];
+//         }
+
+//         // Fetch pre-book items.
+//         const [items] = await connection.query(
+//           `
+//           SELECT
+//             fi.Item_Name,
+//             pbi.Quantity AS Item_Quantity,
+//             pbi.Amount
+//           FROM pre_booked_order_items pbi
+//           JOIN add_food_item fi
+//             ON fi.Item_Id = pbi.Item_Id
+//           WHERE pbi.Pre_Booked_Order_Id = ?
+//           `,
+//           [preBookInvoice.Pre_Book_Order_Id]
+//         );
+
+//         orderItems = items;
+//       }
+//     }
+
+//     /* ================= INVOICE NOT FOUND ================= */
+
+//     if (!invoiceDetails) {
+//       return res.status(404).json({
+//         success: false,
+//         message: "Invoice not found",
+//       });
+//     }
+
+//     /* ================= SUBTOTAL ================= */
+
+//     const subTotal = roundMoney(
+//       orderItems.reduce(
+//         (sum, item) => sum + Number(item.Amount || 0),
+//         0
+//       )
+//     );
+
+//     /* ================= GST CALCULATION ================= */
+
+//     const taxType = String(
+//       invoiceDetails.Tax_Type || "NONE"
+//     )
+//       .trim()
+//       .toUpperCase();
+
+//     const gstMatch = taxType.match(
+//       /^GST\s*(\d+(?:\.\d+)?)\s*%?$/
+//     );
+
+//     const taxRate = gstMatch
+//       ? Number(gstMatch[1])
+//       : 0;
+
+//     const taxAmount = roundMoney(
+//       (subTotal * taxRate) / 100
+//     );
+
+//     const halfTaxRate = taxRate / 2;
+
+//     const cgstAmount = roundMoney(taxAmount / 2);
+
+//     const sgstAmount = roundMoney(
+//       taxAmount - cgstAmount
+//     );
+
+//     const amountAfterGST = roundMoney(
+//       subTotal + taxAmount
+//     );
+
+//     /* ================= MANUAL DISCOUNT ================= */
+
+//     const discountInput = Number(
+//       invoiceDetails.Discount || 0
+//     );
+
+//     const discountType = invoiceDetails.Discount_Type;
+
+//     let discountValue = 0;
+
+//     if (
+//       discountType === "percentage" &&
+//       discountInput > 0
+//     ) {
+//       discountValue = roundMoney(
+//         Math.min(
+//           amountAfterGST,
+//           Math.max(
+//             0,
+//             (amountAfterGST * discountInput) / 100
+//           )
+//         )
+//       );
+//     } else if (
+//       discountType === "amount" &&
+//       discountInput > 0
+//     ) {
+//       discountValue = roundMoney(
+//         Math.min(amountAfterGST, discountInput)
+//       );
+//     }
+
+//     const amountAfterManualDiscount = roundMoney(
+//       amountAfterGST - discountValue
+//     );
+
+//     /* ================= COUPON DISCOUNT ================= */
+
+//     const couponDiscountInput = Number(
+//       invoiceDetails.Coupon_Discount_Value || 0
+//     );
+
+//     const couponDiscountType = String(
+//       invoiceDetails.Coupon_Discount_Type || ""
+//     ).toUpperCase();
+
+//     let couponDiscountValue = 0;
+
+//     if (
+//       couponDiscountType === "PERCENT" &&
+//       couponDiscountInput > 0
+//     ) {
+//       couponDiscountValue =
+//         (amountAfterManualDiscount * couponDiscountInput) / 100;
+//     } else if (
+//       couponDiscountType === "FLAT" &&
+//       couponDiscountInput > 0
+//     ) {
+//       couponDiscountValue = couponDiscountInput;
+//     }
+
+//     couponDiscountValue = roundMoney(
+//       Math.min(
+//         amountAfterManualDiscount,
+//         Math.max(0, couponDiscountValue)
+//       )
+//     );
+
+//     /* ================= SERVICE CHARGE ================= */
+
+//     const serviceCharge = roundMoney(
+//       invoiceDetails.Service_Charge || 0
+//     );
+
+//     /* ================= DELIVERY CHARGES ================= */
+
+//     // Pre-book invoices do not have Delivery_Charges.
+//     const deliveryCharges =
+//       orderType === "prebook"
+//         ? 0
+//         : roundMoney(invoiceDetails.Delivery_Charges || 0);
+
+//     /* ================= FINAL TOTAL ================= */
+
+//     const finalTotal = roundMoney(
+//       amountAfterManualDiscount -
+//       couponDiscountValue +
+//       serviceCharge +
+//       deliveryCharges
+//     );
+
+//     /* ================= RESPONSE ================= */
+
+//     return res.status(200).json({
+//       success: true,
+
+//       orderType,
+//       orderTypeLabel,
+
+//       invoice: {
+//         Invoice_Id:
+//           invoiceDetails.Invoice_Id ||
+//           invoiceDetails.Pre_Book_Invoice_Id,
+
+//         Customer_Name: invoiceDetails.Customer_Name,
+//         Customer_Phone: invoiceDetails.Customer_Phone,
+
+//         Invoice_Date:
+//           invoiceDetails.Invoice_Date ||
+//           invoiceDetails.Pre_Book_Invoice_Date,
+
+//         Sub_Total: subTotal,
+
+//         Tax_Type: taxType,
+//         Tax_Rate: taxRate,
+//         Tax_Amount: taxAmount,
+
+//         CGST_Rate: halfTaxRate,
+//         SGST_Rate: halfTaxRate,
+
+//         CGST_Amount: cgstAmount,
+//         SGST_Amount: sgstAmount,
+
+//         Amount_After_Tax: amountAfterGST,
+
+//         Discount: discountInput,
+//         Discount_Type: discountType,
+//         Discount_Value: discountValue,
+
+//         Amount_After_Manual_Discount:
+//           amountAfterManualDiscount,
+
+//         Coupon_Code: invoiceDetails.Coupon_Code || null,
+//         Coupon_Discount_Type: couponDiscountType,
+//         Coupon_Discount_Value: couponDiscountInput,
+//         Coupon_Discount_Amount: couponDiscountValue,
+
+//         Service_Charge: serviceCharge,
+//         Delivery_Charges: deliveryCharges,
+
+//         Total: finalTotal,
+//         Final_Amount: finalTotal,
+//       },
+
+//       items: orderItems,
+//       tables,
+//     });
+
+//   } catch (err) {
+//     console.error("❌ Invoice fetch error:", err);
+//     next(err);
+//   } finally {
+//     if (connection) {
+//       connection.release();
+//     }
+//   }
+// };
 
 
 
@@ -1133,14 +1555,19 @@ const getPublicInvoiceHtml = async (req, res, next) => {
     const roundMoney = (value) =>
       Number(Number(value || 0).toFixed(2));
 
+    const getNumber = (value) => {
+      const number = Number(value ?? 0);
+      return Number.isFinite(number) ? number : 0;
+    };
+
     /* ================= DINE-IN ================= */
 
     const [[dineInvoice]] = await connection.query(
       `
-      SELECT *
-      FROM invoices
-      WHERE Invoice_Id = ?
-      LIMIT 1
+        SELECT *
+        FROM invoices
+        WHERE Invoice_Id = ?
+        LIMIT 1
       `,
       [Invoice_Id]
     );
@@ -1152,14 +1579,14 @@ const getPublicInvoiceHtml = async (req, res, next) => {
 
       const [items] = await connection.query(
         `
-        SELECT
-          fi.Item_Name,
-          oi.Quantity AS Item_Quantity,
-          oi.Amount
-        FROM order_items oi
-        JOIN add_food_item fi
-          ON fi.Item_Id = oi.Item_Id
-        WHERE oi.Order_Id = ?
+          SELECT
+            fi.Item_Name,
+            oi.Quantity AS Item_Quantity,
+            oi.Amount
+          FROM order_items oi
+          JOIN add_food_item fi
+            ON fi.Item_Id = oi.Item_Id
+          WHERE oi.Order_Id = ?
         `,
         [dineInvoice.Order_Id]
       );
@@ -1168,13 +1595,13 @@ const getPublicInvoiceHtml = async (req, res, next) => {
 
       const [tableRows] = await connection.query(
         `
-        SELECT
-          t.Table_Id,
-          t.Table_Name
-        FROM order_tables ot
-        JOIN add_table t
-          ON t.Table_Id = ot.Table_Id
-        WHERE ot.Order_Id = ?
+          SELECT
+            t.Table_Id,
+            t.Table_Name
+          FROM order_tables ot
+          JOIN add_table t
+            ON t.Table_Id = ot.Table_Id
+          WHERE ot.Order_Id = ?
         `,
         [dineInvoice.Order_Id]
       );
@@ -1187,10 +1614,10 @@ const getPublicInvoiceHtml = async (req, res, next) => {
     if (!invoiceDetails) {
       const [[takeawayInvoice]] = await connection.query(
         `
-        SELECT *
-        FROM takeaway_invoices
-        WHERE Invoice_Id = ?
-        LIMIT 1
+          SELECT *
+          FROM takeaway_invoices
+          WHERE Invoice_Id = ?
+          LIMIT 1
         `,
         [Invoice_Id]
       );
@@ -1202,14 +1629,14 @@ const getPublicInvoiceHtml = async (req, res, next) => {
 
         const [items] = await connection.query(
           `
-          SELECT
-            fi.Item_Name,
-            oti.Quantity AS Item_Quantity,
-            oti.Amount
-          FROM order_takeaway_items oti
-          JOIN add_food_item fi
-            ON fi.Item_Id = oti.Item_Id
-          WHERE oti.Takeaway_Order_Id = ?
+            SELECT
+              fi.Item_Name,
+              oti.Quantity AS Item_Quantity,
+              oti.Amount
+            FROM order_takeaway_items oti
+            JOIN add_food_item fi
+              ON fi.Item_Id = oti.Item_Id
+            WHERE oti.Takeaway_Order_Id = ?
           `,
           [takeawayInvoice.Takeaway_Order_Id]
         );
@@ -1224,10 +1651,10 @@ const getPublicInvoiceHtml = async (req, res, next) => {
     if (!invoiceDetails) {
       const [[preBookInvoice]] = await connection.query(
         `
-        SELECT *
-        FROM pre_book_orders_invoices
-        WHERE Pre_Book_Invoice_Id = ?
-        LIMIT 1
+          SELECT *
+          FROM pre_book_orders_invoices
+          WHERE Pre_Book_Invoice_Id = ?
+          LIMIT 1
         `,
         [Invoice_Id]
       );
@@ -1236,13 +1663,12 @@ const getPublicInvoiceHtml = async (req, res, next) => {
         orderType = "prebook";
         invoiceDetails = preBookInvoice;
 
-        // Fetch the original pre-book order type.
         const [[preBookOrder]] = await connection.query(
           `
-          SELECT *
-          FROM pre_booked_orders
-          WHERE Pre_Booked_Order_Id = ?
-          LIMIT 1
+            SELECT *
+            FROM pre_booked_orders
+            WHERE Pre_Booked_Order_Id = ?
+            LIMIT 1
           `,
           [preBookInvoice.Pre_Book_Order_Id]
         );
@@ -1254,43 +1680,38 @@ const getPublicInvoiceHtml = async (req, res, next) => {
           .toUpperCase()
           .replace(/_/g, "-");
 
-        // Pre-book DINE-IN
         if (preBookOrderType === "DINE-IN") {
           orderTypeLabel = "DINE-IN";
 
           const [tableRows] = await connection.query(
             `
-            SELECT
-              t.Table_Id,
-              t.Table_Name
-            FROM pre_booked_order_tables pbt
-            JOIN add_table t
-              ON t.Table_Id = pbt.Table_Id
-            WHERE pbt.Pre_Booked_Order_Id = ?
+              SELECT
+                t.Table_Id,
+                t.Table_Name
+              FROM pre_booked_order_tables pbt
+              JOIN add_table t
+                ON t.Table_Id = pbt.Table_Id
+              WHERE pbt.Pre_Booked_Order_Id = ?
             `,
             [preBookInvoice.Pre_Book_Order_Id]
           );
 
           tables = tableRows;
-        }
-
-        // Pre-book TAKEAWAY
-        else {
+        } else {
           orderTypeLabel = "TAKEAWAY";
           tables = [];
         }
 
-        // Fetch pre-book items.
         const [items] = await connection.query(
           `
-          SELECT
-            fi.Item_Name,
-            pbi.Quantity AS Item_Quantity,
-            pbi.Amount
-          FROM pre_booked_order_items pbi
-          JOIN add_food_item fi
-            ON fi.Item_Id = pbi.Item_Id
-          WHERE pbi.Pre_Booked_Order_Id = ?
+            SELECT
+              fi.Item_Name,
+              pbi.Quantity AS Item_Quantity,
+              pbi.Amount
+            FROM pre_booked_order_items pbi
+            JOIN add_food_item fi
+              ON fi.Item_Id = pbi.Item_Id
+            WHERE pbi.Pre_Booked_Order_Id = ?
           `,
           [preBookInvoice.Pre_Book_Order_Id]
         );
@@ -1312,12 +1733,12 @@ const getPublicInvoiceHtml = async (req, res, next) => {
 
     const subTotal = roundMoney(
       orderItems.reduce(
-        (sum, item) => sum + Number(item.Amount || 0),
+        (sum, item) => sum + getNumber(item.Amount),
         0
       )
     );
 
-    /* ================= GST CALCULATION ================= */
+    /* ================= TAX TYPE ================= */
 
     const taxType = String(
       invoiceDetails.Tax_Type || "NONE"
@@ -1329,85 +1750,62 @@ const getPublicInvoiceHtml = async (req, res, next) => {
       /^GST\s*(\d+(?:\.\d+)?)\s*%?$/
     );
 
-    const taxRate = gstMatch
-      ? Number(gstMatch[1])
-      : 0;
-
-    const taxAmount = roundMoney(
-      (subTotal * taxRate) / 100
-    );
-
+    const taxRate = gstMatch ? Number(gstMatch[1]) : 0;
     const halfTaxRate = taxRate / 2;
-
-    const cgstAmount = roundMoney(taxAmount / 2);
-
-    const sgstAmount = roundMoney(
-      taxAmount - cgstAmount
-    );
-
-    const amountAfterGST = roundMoney(
-      subTotal + taxAmount
-    );
 
     /* ================= MANUAL DISCOUNT ================= */
 
-    const discountInput = Number(
-      invoiceDetails.Discount || 0
+    const discountInput = getNumber(
+      invoiceDetails.Discount
     );
 
-    const discountType = invoiceDetails.Discount_Type;
+    const discountType = String(
+      invoiceDetails.Discount_Type || ""
+    )
+      .trim()
+      .toLowerCase();
 
     let discountValue = 0;
 
-    if (
-      discountType === "percentage" &&
-      discountInput > 0
-    ) {
-      discountValue = roundMoney(
-        Math.min(
-          amountAfterGST,
-          Math.max(
-            0,
-            (amountAfterGST * discountInput) / 100
-          )
-        )
-      );
-    } else if (
-      discountType === "amount" &&
-      discountInput > 0
-    ) {
-      discountValue = roundMoney(
-        Math.min(amountAfterGST, discountInput)
-      );
+    if (discountInput > 0) {
+      if (discountType === "percentage") {
+        discountValue = roundMoney(
+          (subTotal * discountInput) / 100
+        );
+      } else if (discountType === "amount") {
+        discountValue = roundMoney(discountInput);
+      }
     }
 
+    discountValue = roundMoney(
+      Math.min(subTotal, Math.max(0, discountValue))
+    );
+
     const amountAfterManualDiscount = roundMoney(
-      amountAfterGST - discountValue
+      subTotal - discountValue
     );
 
     /* ================= COUPON DISCOUNT ================= */
 
-    const couponDiscountInput = Number(
-      invoiceDetails.Coupon_Discount_Value || 0
+    const couponDiscountInput = getNumber(
+      invoiceDetails.Coupon_Discount_Value
     );
 
     const couponDiscountType = String(
       invoiceDetails.Coupon_Discount_Type || ""
-    ).toUpperCase();
+    )
+      .trim()
+      .toUpperCase();
 
     let couponDiscountValue = 0;
 
-    if (
-      couponDiscountType === "PERCENT" &&
-      couponDiscountInput > 0
-    ) {
-      couponDiscountValue =
-        (amountAfterManualDiscount * couponDiscountInput) / 100;
-    } else if (
-      couponDiscountType === "FLAT" &&
-      couponDiscountInput > 0
-    ) {
-      couponDiscountValue = couponDiscountInput;
+    if (couponDiscountInput > 0) {
+      if (couponDiscountType === "PERCENT") {
+        couponDiscountValue =
+          (amountAfterManualDiscount * couponDiscountInput) / 100;
+      } else if (couponDiscountType === "FLAT") {
+        couponDiscountValue = couponDiscountInput;
+      }
     }
 
     couponDiscountValue = roundMoney(
@@ -1417,28 +1815,99 @@ const getPublicInvoiceHtml = async (req, res, next) => {
       )
     );
 
-    /* ================= SERVICE CHARGE ================= */
-
-    const serviceCharge = roundMoney(
-      invoiceDetails.Service_Charge || 0
+    const amountAfterCoupon = roundMoney(
+      amountAfterManualDiscount - couponDiscountValue
     );
 
-    /* ================= DELIVERY CHARGES ================= */
+    /* ================= SERVICE / DELIVERY CHARGES ================= */
 
-    // Pre-book invoices do not have Delivery_Charges.
-    const deliveryCharges =
-      orderType === "prebook"
-        ? 0
-        : roundMoney(invoiceDetails.Delivery_Charges || 0);
+    const isTakeaway =
+      orderType === "takeaway" ||
+      (orderType === "prebook" && orderTypeLabel === "TAKEAWAY");
 
-    /* ================= FINAL TOTAL ================= */
+    const serviceCharge = isTakeaway
+      ? 0
+      : roundMoney(invoiceDetails.Service_Charge || 0);
 
-    const finalTotal = roundMoney(
-      amountAfterManualDiscount -
-      couponDiscountValue +
-      serviceCharge +
-      deliveryCharges
+    const deliveryCharges = isTakeaway
+      ? roundMoney(invoiceDetails.Delivery_Charges || 0)
+      : 0;
+
+    /* ================= TAXABLE AMOUNT ================= */
+
+    const additionalCharges = isTakeaway
+      ? deliveryCharges
+      : serviceCharge;
+
+    const calculatedTaxableAmount = roundMoney(
+      Math.max(0, amountAfterCoupon + additionalCharges)
     );
+
+    // Prefer the amount saved during invoice generation.
+    const taxableAmount =
+      invoiceDetails.Taxable_Amount != null
+        ? roundMoney(invoiceDetails.Taxable_Amount)
+        : calculatedTaxableAmount;
+
+    /* ================= GST CALCULATION ================= */
+
+    const calculatedCgstAmount = roundMoney(
+      (taxableAmount * (taxRate / 2)) / 100
+    );
+
+    const calculatedSgstAmount = roundMoney(
+      (taxableAmount * (taxRate / 2)) / 100
+    );
+
+    const cgstAmount =
+      invoiceDetails.CGST_Amount != null
+        ? roundMoney(invoiceDetails.CGST_Amount)
+        : calculatedCgstAmount;
+
+    const sgstAmount =
+      invoiceDetails.SGST_Amount != null
+        ? roundMoney(invoiceDetails.SGST_Amount)
+        : calculatedSgstAmount;
+
+    const calculatedTaxAmount = roundMoney(
+      cgstAmount + sgstAmount
+    );
+
+    const taxAmount =
+      invoiceDetails.Tax_Amount != null
+        ? roundMoney(invoiceDetails.Tax_Amount)
+        : calculatedTaxAmount;
+
+    /* ================= AMOUNT BEFORE ROUND OFF ================= */
+
+    const calculatedAmountBeforeRoundOff = roundMoney(
+      taxableAmount + taxAmount
+    );
+
+    const amountBeforeRoundOff =
+      invoiceDetails.Amount != null
+        ? roundMoney(invoiceDetails.Amount)
+        : calculatedAmountBeforeRoundOff;
+
+    /* ================= ROUND OFF ================= */
+
+    const calculatedRoundedFinalAmount = Math.round(
+      amountBeforeRoundOff
+    );
+
+    const roundOff =
+      invoiceDetails.Round_Off != null
+        ? roundMoney(invoiceDetails.Round_Off)
+        : roundMoney(
+            calculatedRoundedFinalAmount - amountBeforeRoundOff
+          );
+
+    /* ================= FINAL AMOUNT ================= */
+
+    const finalTotal =
+      invoiceDetails.Final_Amount != null
+        ? roundMoney(invoiceDetails.Final_Amount)
+        : roundMoney(amountBeforeRoundOff + roundOff);
 
     /* ================= RESPONSE ================= */
 
@@ -1453,6 +1922,11 @@ const getPublicInvoiceHtml = async (req, res, next) => {
           invoiceDetails.Invoice_Id ||
           invoiceDetails.Pre_Book_Invoice_Id,
 
+        Invoice_Number:
+          invoiceDetails.Invoice_Number ||
+          invoiceDetails.Invoice_Id ||
+          invoiceDetails.Pre_Book_Invoice_Id,
+
         Customer_Name: invoiceDetails.Customer_Name,
         Customer_Phone: invoiceDetails.Customer_Phone,
 
@@ -1462,35 +1936,44 @@ const getPublicInvoiceHtml = async (req, res, next) => {
 
         Sub_Total: subTotal,
 
+        // Manual discount
+        Discount: discountInput,
+        Discount_Type: discountType,
+        Discount_Value: discountInput,
+        Discount_Amount: discountValue,
+
+        Amount_After_Manual_Discount:
+          amountAfterManualDiscount,
+
+        // Coupon discount
+        Coupon_Code: invoiceDetails.Coupon_Code || null,
+        Coupon_Discount_Type: couponDiscountType,
+        Coupon_Discount_Value: couponDiscountInput,
+        Coupon_Discount_Amount: couponDiscountValue,
+
+        // Service / delivery charges
+        Service_Charge: serviceCharge,
+        Delivery_Charges: deliveryCharges,
+
+        // GST
         Tax_Type: taxType,
         Tax_Rate: taxRate,
-        Tax_Amount: taxAmount,
+        Taxable_Amount: taxableAmount,
 
         CGST_Rate: halfTaxRate,
         SGST_Rate: halfTaxRate,
 
         CGST_Amount: cgstAmount,
         SGST_Amount: sgstAmount,
+        Tax_Amount: taxAmount,
 
-        Amount_After_Tax: amountAfterGST,
-
-        Discount: discountInput,
-        Discount_Type: discountType,
-        Discount_Value: discountValue,
-
-        Amount_After_Manual_Discount:
-          amountAfterManualDiscount,
-
-        Coupon_Code: invoiceDetails.Coupon_Code || null,
-        Coupon_Discount_Type: couponDiscountType,
-        Coupon_Discount_Value: couponDiscountInput,
-        Coupon_Discount_Amount: couponDiscountValue,
-
-        Service_Charge: serviceCharge,
-        Delivery_Charges: deliveryCharges,
-
+        // Final calculation
+        Amount: amountBeforeRoundOff,
+        Round_Off: roundOff,
         Total: finalTotal,
         Final_Amount: finalTotal,
+
+        Payment_Type: invoiceDetails.Payment_Type || null,
       },
 
       items: orderItems,
