@@ -3397,6 +3397,7 @@ const generateSmsForTakeaway = async (req, res, next) => {
 //   }
 // };
 
+
 const generateSmsForPreBooked = async (req, res, next) => {
   let connection;
   let transactionStarted = false;
@@ -3415,29 +3416,30 @@ const generateSmsForPreBooked = async (req, res, next) => {
       Payment_Type,
     } = req.body;
 
-    const roundMoney = (value) =>
+    const round2 = (value) =>
       Number(Number(value || 0).toFixed(2));
 
-    /* ================= VALIDATION ================= */
+    // --------------------------------------------
+    // 1. VALIDATION
+    // --------------------------------------------
 
-    if (!Pre_Book_Order_Id || !Customer_Phone) {
+    if (!Pre_Book_Order_Id || !Customer_Phone?.trim()) {
       return res.status(400).json({
         success: false,
-        message: "Pre-book order ID and customer phone are required",
+        message: "Pre-book order ID and customer phone are required.",
       });
     }
 
     const normalizedCustomerName =
-      Customer_Name && Customer_Name.trim() !== ""
-        ? Customer_Name.trim()
-        : null;
+      Customer_Name?.trim() || null;
+
+    const normalizedPhone = Customer_Phone.trim();
 
     const discountType = String(
       Discount_Type || "percentage"
     ).trim().toLowerCase();
 
-    const discountInput = Number(Discount || 0);
-
+    const discountValue = Number(Discount || 0);
     const serviceChargeInput = Number(Service_Charge || 0);
 
     const serviceChargeType = String(
@@ -3447,18 +3449,18 @@ const generateSmsForPreBooked = async (req, res, next) => {
     if (!["percentage", "amount"].includes(discountType)) {
       return res.status(400).json({
         success: false,
-        message: "Invalid discount type",
+        message: "Invalid discount type.",
       });
     }
 
     if (
-      !Number.isFinite(discountInput) ||
-      discountInput < 0 ||
-      (discountType === "percentage" && discountInput > 100)
+      !Number.isFinite(discountValue) ||
+      discountValue < 0 ||
+      (discountType === "percentage" && discountValue > 100)
     ) {
       return res.status(400).json({
         success: false,
-        message: "Invalid discount value",
+        message: "Invalid discount value.",
       });
     }
 
@@ -3468,7 +3470,7 @@ const generateSmsForPreBooked = async (req, res, next) => {
     ) {
       return res.status(400).json({
         success: false,
-        message: "Invalid service charge",
+        message: "Invalid service charge.",
       });
     }
 
@@ -3479,27 +3481,43 @@ const generateSmsForPreBooked = async (req, res, next) => {
     ) {
       return res.status(400).json({
         success: false,
-        message: "Invalid service charge type",
+        message: "Invalid service charge type.",
       });
     }
 
+    if (
+      ["PERCENTAGE", "PERCENT"].includes(serviceChargeType) &&
+      serviceChargeInput > 100
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Service charge percentage cannot exceed 100.",
+      });
+    }
+
+    // --------------------------------------------
+    // 2. START TRANSACTION
+    // --------------------------------------------
+
     connection = await db.getConnection();
+
     await connection.beginTransaction();
     transactionStarted = true;
 
-    /* ================= 1. FETCH AND LOCK PRE-BOOK ORDER ================= */
+    // --------------------------------------------
+    // 3. FETCH AND LOCK PRE-BOOK ORDER
+    // --------------------------------------------
 
     const [[preBookOrder]] = await connection.query(
       `
-      SELECT
-        Sub_Total,
-        Advance_Payment,
-        Payment_Left,
-        Tax_Type,
-        Tax_Amount
-      FROM pre_booked_orders
-      WHERE Pre_Booked_Order_Id = ?
-      FOR UPDATE
+        SELECT
+          Sub_Total,
+          Advance_Payment,
+          Payment_Left,
+          Tax_Type
+        FROM pre_booked_orders
+        WHERE Pre_Booked_Order_Id = ?
+        FOR UPDATE
       `,
       [Pre_Book_Order_Id]
     );
@@ -3510,137 +3528,134 @@ const generateSmsForPreBooked = async (req, res, next) => {
 
       return res.status(404).json({
         success: false,
-        message: "Pre-book order not found",
+        message: "Pre-book order not found.",
       });
     }
 
-    const subTotal = roundMoney(preBookOrder.Sub_Total);
+    const subTotal = round2(preBookOrder.Sub_Total);
 
     if (!Number.isFinite(subTotal) || subTotal < 0) {
-      await connection.rollback();
-      transactionStarted = false;
-
-      return res.status(400).json({
-        success: false,
-        message: "Invalid pre-book subtotal",
-      });
+      throw new Error("Invalid pre-book subtotal.");
     }
 
-    /* ================= 2. GST CALCULATION ================= */
+    // Use the tax type saved against this pre-book order.
+    const invoiceTaxType = String(
+      preBookOrder.Tax_Type || ""
+    ).trim();
 
-    
-/* ================= 2. MANUAL DISCOUNT BEFORE GST ================= */
+  const taxMatch = String(invoiceTaxType || "")
+      .trim()
+      .match(/^GST\s*(\d+(?:\.\d+)?)\s*%?$/i);
 
-const actualDiscountAmount = roundMoney(
-  Math.min(
-    subTotal,
-    Math.max(
-      0,
+    const taxRate = taxMatch
+      ? Number(taxMatch[1])
+      : 0;
+
+    // --------------------------------------------
+    // 4. MANUAL DISCOUNT
+    // --------------------------------------------
+
+    let actualDiscountAmount =
       discountType === "percentage"
-        ? (subTotal * discountInput) / 100
-        : discountInput
-    )
-  )
-);
+        ? (subTotal * discountValue) / 100
+        : discountValue;
 
-const amountAfterManualDiscount = roundMoney(
-  subTotal - actualDiscountAmount
-);
+    actualDiscountAmount = round2(
+      Math.min(
+        subTotal,
+        Math.max(0, actualDiscountAmount)
+      )
+    );
 
-/* ================= 3. SERVICE CHARGE BEFORE GST ================= */
+    const amountAfterManualDiscount = round2(
+      subTotal - actualDiscountAmount
+    );
 
-let actualServiceCharge = 0;
+    // --------------------------------------------
+    // 5. SERVICE CHARGE
+    // --------------------------------------------
 
-if (
-  serviceChargeType === "PERCENTAGE" ||
-  serviceChargeType === "PERCENT"
-) {
-  if (serviceChargeInput > 100) {
-    await connection.rollback();
-    transactionStarted = false;
+    let actualServiceCharge = 0;
 
-    return res.status(400).json({
-      success: false,
-      message: "Service charge percentage cannot exceed 100",
-    });
-  }
+    if (
+      serviceChargeType === "PERCENTAGE" ||
+      serviceChargeType === "PERCENT"
+    ) {
+      actualServiceCharge = round2(
+        (amountAfterManualDiscount * serviceChargeInput) / 100
+      );
+    } else {
+      actualServiceCharge = round2(serviceChargeInput);
+    }
 
-  actualServiceCharge = roundMoney(
-    (amountAfterManualDiscount * serviceChargeInput) / 100
-  );
-} else {
-  actualServiceCharge = roundMoney(serviceChargeInput);
-}
+    // --------------------------------------------
+    // 6. TAXABLE AMOUNT
+    // --------------------------------------------
 
-/* ================= 4. TAXABLE AMOUNT ================= */
+    const taxableAmount = round2(
+      Math.max(
+        0,
+        amountAfterManualDiscount + actualServiceCharge
+      )
+    );
 
-const taxableAmount = roundMoney(
-  amountAfterManualDiscount + actualServiceCharge
-);
+    // --------------------------------------------
+    // 7. GST
+    // --------------------------------------------
 
-/* ================= 5. GST ON TAXABLE AMOUNT ================= */
+    const cgstAmount = invoiceTaxType.startsWith("GST")
+      ? round2((taxableAmount * (taxRate / 2)) / 100)
+      : 0;
 
-const taxMatch = invoiceTaxType.match(
-  /^GST\s*(\d+(?:\.\d+)?)\s*%?$/i
-);
+    const sgstAmount = invoiceTaxType.startsWith("GST")
+      ? round2((taxableAmount * (taxRate / 2)) / 100)
+      : 0;
 
-const igstMatch = invoiceTaxType.match(
-  /^IGST\s*(\d+(?:\.\d+)?)\s*%?$/i
-);
+    const taxAmount = round2(
+      cgstAmount + sgstAmount
+    );
 
-const taxRate = taxMatch
-  ? Number(taxMatch[1])
-  : igstMatch
-    ? Number(igstMatch[1])
-    : 0;
+    // --------------------------------------------
+    // 8. AMOUNT BEFORE ROUND OFF
+    // --------------------------------------------
 
-const taxAmount = roundMoney(
-  (taxableAmount * taxRate) / 100
-);
+    const amountBeforeRoundOff = round2(
+      taxableAmount + taxAmount
+    );
 
-let cgstAmount = 0;
-let sgstAmount = 0;
-//let igstAmount = 0;
+    // --------------------------------------------
+    // 9. ROUND OFF
+    // --------------------------------------------
 
-if (invoiceTaxType.startsWith("GST")) {
-  cgstAmount = roundMoney(taxAmount / 2);
-  sgstAmount = roundMoney(taxAmount - cgstAmount);
-} 
-// else if (invoiceTaxType.startsWith("IGST")) {
-//   igstAmount = taxAmount;
-// }
+    const roundedFinalAmount = Math.round(
+      amountBeforeRoundOff
+    );
 
-/* ================= 6. FINAL AMOUNT INCLUDING GST ================= */
+    const roundOff = round2(
+      roundedFinalAmount - amountBeforeRoundOff
+    );
 
-const calculatedFinalAmount = roundMoney(
-  taxableAmount + taxAmount
-);
+    if (
+      !Number.isFinite(roundedFinalAmount) ||
+      roundedFinalAmount <= 0
+    ) {
+      throw new Error("Invalid calculated final amount.");
+    }
 
-if (
-  !Number.isFinite(calculatedFinalAmount) ||
-  calculatedFinalAmount <= 0
-) {
-  await connection.rollback();
-  transactionStarted = false;
-
-  return res.status(400).json({
-    success: false,
-    message: "Invalid calculated final amount",
-  });
-}
-
-    /* ================= 6. CUSTOMER ================= */
+    // --------------------------------------------
+    // 10. CUSTOMER
+    // --------------------------------------------
 
     let Customer_Id;
 
     const [[existingCustomer]] = await connection.query(
       `
-      SELECT Customer_Id
-      FROM customers
-      WHERE Customer_Phone = ?
-      LIMIT 1
+        SELECT Customer_Id
+        FROM customers
+        WHERE Customer_Phone = ?
+        LIMIT 1
       `,
-      [Customer_Phone]
+      [normalizedPhone]
     );
 
     if (existingCustomer) {
@@ -3649,9 +3664,9 @@ if (
       if (normalizedCustomerName) {
         await connection.query(
           `
-          UPDATE customers
-          SET Customer_Name = ?
-          WHERE Customer_Id = ?
+            UPDATE customers
+            SET Customer_Name = ?
+            WHERE Customer_Id = ?
           `,
           [normalizedCustomerName, Customer_Id]
         );
@@ -3666,42 +3681,40 @@ if (
 
       await connection.query(
         `
-        INSERT INTO customers
-          (Customer_Id, Customer_Name, Customer_Phone, created_at)
-        VALUES (?, ?, ?, NOW())
+          INSERT INTO customers
+            (Customer_Id, Customer_Name, Customer_Phone, created_at)
+          VALUES (?, ?, ?, NOW())
         `,
         [
           Customer_Id,
           normalizedCustomerName,
-          Customer_Phone,
+          normalizedPhone,
         ]
       );
     }
 
-    /* ================= 7. FINANCIAL YEAR ================= */
+    // --------------------------------------------
+    // 11. FINANCIAL YEAR
+    // --------------------------------------------
 
     const [[fy]] = await connection.query(
       `
-      SELECT Financial_Year
-      FROM financial_year
-      WHERE Current_Financial_Year = 1
-      LIMIT 1
+        SELECT Financial_Year
+        FROM financial_year
+        WHERE Current_Financial_Year = 1
+        LIMIT 1
       `
     );
 
     if (!fy) {
-      await connection.rollback();
-      transactionStarted = false;
-
-      return res.status(400).json({
-        success: false,
-        message: "No active financial year found",
-      });
+      throw new Error("No active financial year found.");
     }
 
     const activeFY = fy.Financial_Year;
 
-    /* ================= 8. GENERATE INVOICE ID ================= */
+    // --------------------------------------------
+    // 12. GENERATE INVOICE ID
+    // --------------------------------------------
 
     const Pre_Book_Invoice_Id = await generateNextId(
       connection,
@@ -3710,43 +3723,57 @@ if (
       "pre_book_orders_invoices"
     );
 
-    /* ================= 9. INSERT INVOICE ================= */
+    // --------------------------------------------
+    // 13. INSERT PRE-BOOK INVOICE
+    // --------------------------------------------
 
     await connection.query(
       `
-      INSERT INTO pre_book_orders_invoices
-      (
-        Pre_Book_Invoice_Id,
-        Pre_Book_Order_Id,
-        Pre_Book_Invoice_Date,
-        Financial_Year,
-        Customer_Id,
-        Tax_Type,
-        Tax_Amount,
-        Discount_Type,
-        Discount,
-        Service_Charge,
-        Amount,
-        Payment_Type
-      )
-      VALUES (?, ?, NOW(), ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        INSERT INTO pre_book_orders_invoices
+        (
+          Pre_Book_Invoice_Id,
+          Pre_Book_Order_Id,
+          Pre_Book_Invoice_Date,
+          Financial_Year,
+          Customer_Id,
+          Tax_Type,
+          Taxable_Amount,
+          CGST_Amount,
+          SGST_Amount,
+          Tax_Amount,
+          Discount_Type,
+          Discount,
+          Service_Charge,
+          Amount,
+          Round_Off,
+          Final_Amount,
+          Payment_Type
+        )
+        VALUES (?, ?, NOW(), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `,
       [
         Pre_Book_Invoice_Id,
         Pre_Book_Order_Id,
         activeFY,
         Customer_Id,
-        invoiceTaxType,
+        invoiceTaxType || null,
+        taxableAmount,
+        cgstAmount,
+        sgstAmount,
         taxAmount,
         discountType,
-        discountInput,
+        discountValue,
         actualServiceCharge,
-        calculatedFinalAmount,
+        amountBeforeRoundOff,
+        roundOff,
+        roundedFinalAmount,
         Payment_Type ?? "cash",
       ]
     );
 
-    /* ================= 10. CREATE PUBLIC INVOICE LINK ================= */
+    // --------------------------------------------
+    // 14. PUBLIC INVOICE LINK
+    // --------------------------------------------
 
     const Invoice_Public_Link_Id = await generateNextId(
       connection,
@@ -3759,15 +3786,15 @@ if (
 
     await connection.query(
       `
-      INSERT INTO invoice_public_links
-      (
-        Invoice_Public_Link_Id,
-        Invoice_Id,
-        Order_Id,
-        Customer_Id,
-        Public_Token
-      )
-      VALUES (?, ?, ?, ?, ?)
+        INSERT INTO invoice_public_links
+        (
+          Invoice_Public_Link_Id,
+          Invoice_Id,
+          Order_Id,
+          Customer_Id,
+          Public_Token
+        )
+        VALUES (?, ?, ?, ?, ?)
       `,
       [
         Invoice_Public_Link_Id,
@@ -3778,36 +3805,41 @@ if (
       ]
     );
 
-    /* ================= 11. UPDATE PRE-BOOK ORDER ================= */
+    // --------------------------------------------
+    // 15. UPDATE PRE-BOOK ORDER
+    // --------------------------------------------
 
     await connection.query(
       `
-      UPDATE pre_booked_orders
-      SET
-        Customer_Id = ?,
-        Payment_Left = 0,
-        Payment_Status = 'paid',
-        Status = 'completed'
-      WHERE Pre_Booked_Order_Id = ?
+        UPDATE pre_booked_orders
+        SET
+          Customer_Id = ?,
+          Payment_Left = 0,
+          Payment_Status = 'paid',
+          Status = 'completed'
+        WHERE Pre_Booked_Order_Id = ?
       `,
       [Customer_Id, Pre_Book_Order_Id]
     );
 
-    /* ================= 12. COMMIT ================= */
+    // --------------------------------------------
+    // 16. COMMIT
+    // --------------------------------------------
 
     await connection.commit();
     transactionCommitted = true;
     transactionStarted = false;
 
-    /* ================= 13. SEND SMS ================= */
+    // --------------------------------------------
+    // 17. SEND SMS
+    // --------------------------------------------
 
     const billNumber = Pre_Book_Invoice_Id;
+    const totalAmount = roundedFinalAmount.toFixed(2);
 
-    const totalAmount = calculatedFinalAmount.toFixed(2);
+    const invoiceLink =
+      `http://192.168.1.45:5173/${billNumber}`;
 
-    // Replace with your actual deployed public invoice URL.
-    //const invoiceLink =`http://localhost:5173/${billNumber}`;
-     const invoiceLink = `http://192.168.1.45:5173/${billNumber}`;
     const smsMessage =
       `Hi, Your bill from Hello Guys Shakuntala Park : ` +
       `Total Rs.${totalAmount} (incl. Tax). ` +
@@ -3818,20 +3850,25 @@ if (
 
     try {
       smsSent = await sendSMS(
-        Customer_Phone,
+        normalizedPhone,
         smsMessage
       );
     } catch (smsError) {
-      console.error("❌ Pre-book invoice SMS failed:", smsError);
+      console.error(
+        "Pre-book invoice SMS failed:",
+        smsError
+      );
     }
 
-    /* ================= 14. RESPONSE ================= */
+    // --------------------------------------------
+    // 18. RESPONSE
+    // --------------------------------------------
 
     return res.status(200).json({
       success: true,
       message: smsSent
-        ? "Invoice generated, order completed & SMS sent"
-        : "Invoice generated & order completed, SMS failed",
+        ? "Invoice generated, order completed & SMS sent."
+        : "Invoice generated & order completed, SMS failed.",
 
       smsSent,
 
@@ -3845,31 +3882,31 @@ if (
 
         Sub_Total: subTotal,
 
-        Tax_Type: invoiceTaxType,
-        Tax_Amount: taxAmount,
-
-        CGST_Amount: cgstAmount,
-        SGST_Amount: sgstAmount,
-        // IGST_Amount: igstAmount,
-
-        Amount_After_GST: amountAfterGST,
-
         Discount_Type: discountType,
-        Discount: discountInput,
+        Discount: discountValue,
         Actual_Discount_Amount: actualDiscountAmount,
 
         Amount_After_Manual_Discount:
           amountAfterManualDiscount,
 
         Service_Charge: actualServiceCharge,
-
         Service_Charge_Type:
-          serviceChargeType === "PERCENTAGE" ||
-          serviceChargeType === "PERCENT"
+          ["PERCENTAGE", "PERCENT"].includes(serviceChargeType)
             ? "percentage"
             : "amount",
 
-        Final_Amount: calculatedFinalAmount,
+        Tax_Type: invoiceTaxType || null,
+        Taxable_Amount: taxableAmount,
+        CGST_Amount: cgstAmount,
+        SGST_Amount: sgstAmount,
+        Tax_Amount: taxAmount,
+
+        Amount: amountBeforeRoundOff,
+        Round_Off: roundOff,
+        Final_Amount: roundedFinalAmount,
+
+        Advance_Payment: round2(preBookOrder.Advance_Payment),
+        Payment_Left: 0,
 
         Payment_Type: Payment_Type ?? "cash",
         Financial_Year: activeFY,
@@ -3882,17 +3919,19 @@ if (
     }
 
     console.error(
-      "❌ Error generating pre-book invoice & SMS:",
+      "Error generating pre-book invoice & SMS:",
       err
     );
 
     next(err);
+
   } finally {
     if (connection) {
       connection.release();
     }
   }
 };
+
 
 export { generateSms,getPublicInvoiceHtml ,generateSmsForTakeaway,generateSmsForPreBooked};
 

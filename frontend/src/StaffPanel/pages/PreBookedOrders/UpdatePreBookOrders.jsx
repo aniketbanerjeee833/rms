@@ -108,7 +108,15 @@ export default function UpdatePreBookOrders() {
     isLoading: isMenuItemsLoading,
     isFetching,
   } = useGetAllFoodItemsQuery({ orderType });
-  const items = menuItems?.foodItems
+  // const items = menuItems?.foodItems
+  const items = useMemo(
+    () =>
+      menuItems?.foodItems?.map((item) => ({
+        ...item,
+        id: item.Item_Id,
+      })) || [],
+    [menuItems?.foodItems]
+  );
   const [updatePreBookOrder, { isLoading: isUpdateOrderLoading }] = useUpdatePreBookOrderMutation();
   // const lastUpdatedItemRef = useRef(null);
   const [updateAndPrintPreBookKOT, { isLoading: isUpdateAndPrintPreBookKOTLoading }] = useUpdateAndPrintPreBookKOTMutation();
@@ -276,12 +284,28 @@ export default function UpdatePreBookOrders() {
     // }
 
     reset({
+      // items: preBookedOrderDetails.items.map((item) => ({
+      //   Item_Name: item.Item_Name,
+      //   Item_Price: item.Booked_Price,
+      //   Item_Quantity: item.Quantity,
+      //   Amount: item.Amount,
+      //   id: item.Item_Id,
+      // })),
       items: preBookedOrderDetails.items.map((item) => ({
-        Item_Name: item.Item_Name,
-        Item_Price: item.Booked_Price,
-        Item_Quantity: item.Quantity,
-        Amount: item.Amount,
         id: item.Item_Id,
+        Item_Name: item.Item_Name,
+
+        // Saved booking price is excluding GST
+        Item_Price: Number(item.Booked_Price),
+        Item_Price_Without_GST: Number(item.Booked_Price),
+
+        // Current inclusive-GST menu price, if returned by API
+        Original_Item_Price: Number(
+          item.Current_Price ?? item.Booked_Price
+        ),
+
+        Item_Quantity: Number(item.Quantity),
+        Amount: item.Amount,
       })),
 
       Customer_Phone: preBookedOrderDetails.order.Customer_Phone,
@@ -295,7 +319,8 @@ export default function UpdatePreBookOrders() {
       Booking_Period: period || "AM",
 
       Sub_Total: preBookedOrderDetails.order.Sub_Total,
-      Amount: preBookedOrderDetails.order.Total,
+      Amount: preBookedOrderDetails.order.Amount,
+      //Amount: preBookedOrderDetails.order.Total,
       Advance_Payment: preBookedOrderDetails.order.Advance_Payment,
       Payment_Left: preBookedOrderDetails.order.Payment_Left,
       Table_Names: tableNames,
@@ -335,78 +360,69 @@ export default function UpdatePreBookOrders() {
 
     let subTotal = 0;
 
+    itemsValues.forEach((item) => {
+      const price = Number(
+        item.Item_Price_Without_GST ?? 0
+      );
 
-    itemsValues.forEach(item => {
-      const price = parseFloat(item.Item_Price) || 0;
-      const qty = parseInt(item.Item_Quantity) || 0;
-
+      const qty = Number(item.Item_Quantity) || 0;
 
       subTotal += price * qty;
-
     });
 
-
-
     setValue("Sub_Total", subTotal.toFixed(2));
-
-    setValue("Amount", subTotal.toFixed(2));
   };
 
 
-const calculateBill = (advanceValue = watch("Advance_Payment")) => {
-  const subtotal = Number(
-    Number(watch("Sub_Total") || 0).toFixed(2)
-  );
+  const round2 = (value) =>
+    Number(Number(value || 0).toFixed(2));
 
-  const normalizedTaxType = String(activeTaxType || "None")
-    .trim()
-    .toUpperCase();
+  const calculateBill = (advanceValue = watch("Advance_Payment")) => {
+    const subtotal = round2(watch("Sub_Total"));
 
-  const rate = TAX_RATES[normalizedTaxType] ?? 0;
+    const normalizedTaxType = String(activeTaxType || "None")
+      .trim()
+      .toUpperCase();
 
-  // Calculate full tax first and round it
-  const taxAmount = Number(
-    ((subtotal * rate) / 100).toFixed(2)
-  );
+    // Only GST is supported here. No IGST.
+    const taxMatch = normalizedTaxType.match(
+      /^GST\s*(\d+(?:\.\d+)?)\s*%?$/
+    );
 
-  let taxBreakdown = [];
+    const rate = taxMatch ? Number(taxMatch[1]) : 0;
 
-  if (normalizedTaxType.startsWith("GST") && rate > 0) {
-    const halfRate = rate / 2;
+    // Calculate and round CGST and SGST separately.
+    const cgstAmount = round2(
+      (subtotal * (rate / 2)) / 100
+    );
 
-    // Split the already-rounded total tax
-    const cgst = Number((taxAmount / 2).toFixed(2));
-    const sgst = Number((taxAmount - cgst).toFixed(2));
+    const sgstAmount = round2(
+      (subtotal * (rate / 2)) / 100
+    );
 
-    taxBreakdown = [
-      { label: `CGST (${halfRate}%)`, amount: cgst },
-      { label: `SGST (${halfRate}%)`, amount: sgst },
-    ];
-  } else if (normalizedTaxType.startsWith("IGST") && rate > 0) {
-    taxBreakdown = [
-      { label: `IGST (${rate}%)`, amount: taxAmount },
-    ];
-  }
+    const taxAmount = round2(cgstAmount + sgstAmount);
 
-  const total = Number(
-    (subtotal + taxAmount).toFixed(2)
-  );
+    const total = round2(subtotal + taxAmount);
 
-  const advance = Number(
-    Number(advanceValue || 0).toFixed(2)
-  );
+    const advance = round2(advanceValue);
 
-  return {
-    subtotal,
-    taxAmount,
-    taxBreakdown,
-    total,
-    advance,
-    paymentLeft: Number(
-      Math.max(0, total - advance).toFixed(2)
-    ),
+    return {
+      subtotal,
+      cgstAmount,
+      sgstAmount,
+      taxAmount,
+      taxBreakdown: rate > 0
+        ? [
+          { label: `CGST (${rate / 2}%)`, amount: cgstAmount },
+          { label: `SGST (${rate / 2}%)`, amount: sgstAmount },
+        ]
+        : [],
+      total,
+      advance,
+      paymentLeft: round2(Math.max(0, total - advance)),
+    };
   };
-};
+
 
 
   useEffect(() => {
@@ -430,21 +446,23 @@ const calculateBill = (advanceValue = watch("Advance_Payment")) => {
       // Preserve the row if this item is not in the fetched menu.
       if (!menuItem) return;
 
-      const newPrice = Number(menuItem.Item_Price);
+      const newPrice = Number(menuItem.Item_Price_Without_GST);
+      const originalPrice = Number(menuItem.Item_Price);
       const quantity = Number(orderItem.Item_Quantity) || 0;
 
       if (!Number.isFinite(newPrice) || newPrice < 0) return;
 
-      // Update the unit price for the selected order type.
-      setValue(`items.${index}.Item_Price`, newPrice, {
-        shouldDirty: true,
-      });
+      // Excluding GST price
+      setValue(`items.${index}.Item_Price`, newPrice);
+      setValue(`items.${index}.Item_Price_Without_GST`, newPrice);
 
-      // Recalculate this item's total.
+      // Inclusive GST price
+      setValue(`items.${index}.Original_Item_Price`, originalPrice);
+
+      // Item amount = excluding GST price × quantity
       setValue(
         `items.${index}.Amount`,
-        (newPrice * quantity).toFixed(2),
-        { shouldDirty: true }
+        (newPrice * quantity).toFixed(2)
       );
     });
 
@@ -470,13 +488,19 @@ const calculateBill = (advanceValue = watch("Advance_Payment")) => {
   })
 
 
-  const updateCart = (itemId, delta, _index, itemName, itemPrice) => {
-    const price = Number(itemPrice); // ✅ UNIT PRICE ONLY
 
-    if (!price || price <= 0) {
-      console.warn("Invalid price passed to updateCart:", itemId, itemPrice);
-      return;
-    }
+  const updateCart = (
+    itemId,
+    delta,
+    _index,
+    itemName,
+    itemPriceWithoutGST,
+    originalItemPrice
+  ) => {
+    const price = Number(itemPriceWithoutGST);
+    const originalPrice = Number(originalItemPrice);
+
+    if (!Number.isFinite(price) || price <= 0) return;
 
     setCart((prev) => {
       const currentQty = Number(prev[itemId] || 0);
@@ -484,42 +508,51 @@ const calculateBill = (advanceValue = watch("Advance_Payment")) => {
 
       let rowIndex = itemRowMap.current[itemId];
 
-      /* ---------------- REMOVE ITEM ---------------- */
+      // REMOVE ITEM
       if (newQty <= 0) {
         if (rowIndex !== undefined) {
           remove(rowIndex);
 
-          // 🔥 rebuild mapping safely
-          const newMap = {};
-          watch("items")
-            ?.filter(Boolean)
-            .forEach((it, idx) => {
-              newMap[it.id] = idx;
+          setTimeout(() => {
+            const remainingItems = watch("items") || [];
+            const newMap = {};
+
+            remainingItems.forEach((item, index) => {
+              newMap[item.id] = index;
             });
-          itemRowMap.current = newMap;
+
+            itemRowMap.current = newMap;
+            updateTotals();
+          }, 0);
         }
 
         const updatedCart = { ...prev };
         delete updatedCart[itemId];
 
-        setTimeout(updateTotals, 0);
         return updatedCart;
       }
 
-      /* ---------------- ADD / UPDATE ---------------- */
+      // ADD ITEM
       if (rowIndex === undefined) {
         rowIndex = fields.length;
         itemRowMap.current[itemId] = rowIndex;
 
         append({
           id: itemId,
-          Item_Name: itemName,      // ✅ name from param
-          Item_Price: price,        // ✅ unit price stored once
+          Item_Name: itemName,
+          Item_Price: price,
+          Item_Price_Without_GST: price,
+          Original_Item_Price: originalPrice,
           Item_Quantity: newQty,
           Amount: (price * newQty).toFixed(2),
         });
       } else {
+        // UPDATE EXISTING ITEM
         setValue(`items.${rowIndex}.Item_Quantity`, newQty);
+        setValue(`items.${rowIndex}.Item_Price`, price);
+        setValue(`items.${rowIndex}.Item_Price_Without_GST`, price);
+        setValue(`items.${rowIndex}.Original_Item_Price`, originalPrice);
+
         setValue(
           `items.${rowIndex}.Amount`,
           (price * newQty).toFixed(2)
@@ -534,7 +567,6 @@ const calculateBill = (advanceValue = watch("Advance_Payment")) => {
       };
     });
   };
-
   const filteredItems = useMemo(() => {
     if (!items) return [];
 
@@ -617,62 +649,61 @@ const calculateBill = (advanceValue = watch("Advance_Payment")) => {
     return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}:00`;
   };
 
-const hasGST = (invoice) => {
-  const taxType = String(
-    invoice?.Tax_Type || "NONE"
-  ).trim().toUpperCase();
+  const hasGST = (invoice) => {
+    const taxType = String(
+      invoice?.Tax_Type || "NONE"
+    ).trim().toUpperCase();
 
-  const taxAmount = Number(invoice?.Tax_Amount || 0);
+    const taxAmount = Number(invoice?.Tax_Amount || 0);
 
-  return (
-    /^GST\s*\d+(?:\.\d+)?\s*%?$/.test(taxType) &&
-    taxAmount > 0
-  );
-};
+    return (
+      /^GST\s*\d+(?:\.\d+)?\s*%?$/.test(taxType) &&
+      taxAmount > 0
+    );
+  };
+
+
   const printPreBookReceipt = (invoiceDetails, bookingTimeForReceipt) => {
-   const subtotal = Number(invoiceDetails?.Sub_Total || 0);
+    const subtotal = Number(invoiceDetails?.Sub_Total || 0);
+    const taxableAmount = Number(invoiceDetails?.Taxable_Amount || 0);
+    const normalizedTaxType = String(
+      invoiceDetails?.Tax_Type || activeTaxType || "None"
+    )
+      .trim()
+      .toUpperCase();
 
-const normalizedTaxType = String(
-  invoiceDetails?.Tax_Type || activeTaxType || "None"
-).trim().toUpperCase();
+    const rate = TAX_RATES[normalizedTaxType] ?? 0;
 
-const rate = TAX_RATES[normalizedTaxType] ?? 0;
-
-const taxAmount = Number(
-  invoiceDetails?.Tax_Amount || 0
-);
-
-const showGST = hasGST({
-  Tax_Type: normalizedTaxType,
-  Tax_Amount: taxAmount,
-});
-
-let taxRows = "";
-
-if (showGST && rate > 0) {
-  const halfRate = rate / 2;
-
-  const cgst = Number((taxAmount / 2).toFixed(2));
-  const sgst = Number((taxAmount - cgst).toFixed(2));
-
-  taxRows = `
-    <div class="summary-row">
-      <span>CGST (${halfRate}%)</span>
-      <span>₹${cgst.toFixed(2)}</span>
-    </div>
-
-    <div class="summary-row">
-      <span>SGST (${halfRate}%)</span>
-      <span>₹${sgst.toFixed(2)}</span>
-    </div>
-  `;
-}
-
-const grandTotal = Number(
-  (subtotal + taxAmount).toFixed(2)
-);
+    // All bill values come directly from the backend.
+    const cgst = Number(invoiceDetails?.CGST_Amount || 0);
+    const sgst = Number(invoiceDetails?.SGST_Amount || 0);
+    const taxAmount = Number(invoiceDetails?.Tax_Amount || 0);
+    const grandTotal = Number(invoiceDetails?.Amount || 0);
     const advance = Number(invoiceDetails?.Advance_Payment || 0);
-    const paymentLeft = Number((grandTotal - advance).toFixed(2));
+    const paymentLeft = Number(invoiceDetails?.Payment_Left || 0);
+
+    const showGST = hasGST({
+      Tax_Type: normalizedTaxType,
+      Tax_Amount: taxAmount,
+    });
+
+    let taxRows = "";
+
+    if (showGST && rate > 0) {
+      const halfRate = rate / 2;
+
+      taxRows = `
+      <div class="summary-row">
+        <span>CGST (${halfRate}%)</span>
+        <span>₹${cgst.toFixed(2)}</span>
+      </div>
+
+      <div class="summary-row">
+        <span>SGST (${halfRate}%)</span>
+        <span>₹${sgst.toFixed(2)}</span>
+      </div>
+    `;
+    }
 
     const html = `<!DOCTYPE html>
 <html>
@@ -726,6 +757,13 @@ const grandTotal = Number(
     .line-solid {
       border-top: 1px solid #000;
       margin: 5px 0;
+    }
+
+    .info-row {
+      display: flex;
+      justify-content: space-between;
+      font-size: 9px;
+      gap: 3px;
     }
 
     .info-row.date-time {
@@ -837,96 +875,127 @@ const grandTotal = Number(
       <div style="font-size:9px">
         FSSAI No: 12826019000014
       </div>
-      ${showGST ? `
-  <div style="font-size:9px">
-    GSTIN: 19XXXXXXXXXXXXX
-  </div>
-` : ""}
+
+      ${showGST
+        ? `
+            <div style="font-size:9px">
+              GSTIN: 19XXXXXXXXXXXXX
+            </div>
+          `
+        : ""
+      }
     </div>
 
-    ${invoiceDetails?.Customer_Name ? `
-      <div class="info-row">
-        <span class="info-label">Customer:</span>
-        <span>${invoiceDetails.Customer_Name}</span>
-      </div>
-    ` : ""}
+    ${invoiceDetails?.Customer_Name
+        ? `
+          <div class="info-row">
+            <span class="info-label">Customer:</span>
+            <span>${invoiceDetails.Customer_Name}</span>
+          </div>
+        `
+        : ""
+      }
 
-    ${invoiceDetails?.Customer_Phone ? `
-      <div class="info-row">
-        <span class="info-label">Phone:</span>
-        <span>${invoiceDetails.Customer_Phone}</span>
-      </div>
-    ` : ""}
+    ${invoiceDetails?.Customer_Phone
+        ? `
+          <div class="info-row">
+            <span class="info-label">Phone:</span>
+            <span>${invoiceDetails.Customer_Phone}</span>
+          </div>
+        `
+        : ""
+      }
 
     <div class="line"></div>
 
     <div class="info-row date-time">
       <span>
-        <b>Booking Date:</b> ${invoiceDetails?.Booking_Date || ""}
+        <b>Booking Date:</b>
+        ${invoiceDetails?.Booking_Date || ""}
       </span>
 
       <span>
-        <b>Booking Time:</b> ${bookingTimeForReceipt || ""}
+        <b>Booking Time:</b>
+        ${bookingTimeForReceipt || ""}
       </span>
     </div>
 
     <div class="line-solid"></div>
 
-    ${invoiceDetails?.items?.length > 0 ? `
-      <div class="items-header">
-        <div class="col-no">No</div>
-        <div class="item-name">ITEM</div>
-        <div class="item-qty">QTY</div>
-        <div class="item-amount">AMT</div>
-      </div>
-    ` : ""}
+    ${invoiceDetails?.items?.length > 0
+        ? `
+          <div class="items-header">
+            <div class="col-no">No</div>
+            <div class="item-name">ITEM</div>
+            <div class="item-qty">QTY</div>
+            <div class="item-amount">AMT</div>
+          </div>
+        `
+        : ""
+      }
 
-    ${(invoiceDetails?.items || []).map((it, i) => `
-      <div class="item-row">
-        <div class="col-no">${i + 1}</div>
-        <div class="item-name">${it.Item_Name}</div>
-        <div class="item-qty">${it.Item_Quantity}</div>
-        <div class="item-amount">
-          ₹${Number(it.Amount || 0).toFixed(2)}
-        </div>
-      </div>
-    `).join("")}
+    ${(invoiceDetails?.items || [])
+        .map(
+          (it, i) => `
+          <div class="item-row">
+            <div class="col-no">${i + 1}</div>
+
+            <div class="item-name">
+              ${it.Item_Name || ""}
+            </div>
+
+            <div class="item-qty">
+              ${it.Item_Quantity || 0}
+            </div>
+
+            <div class="item-amount">
+              ₹${Number(it.Amount || 0).toFixed(2)}
+            </div>
+          </div>
+        `
+        )
+        .join("")}
 
     <div class="line-solid"></div>
 
     <div class="summary">
 
-      ${invoiceDetails?.items?.length > 0 ? `
-        <div class="summary-row">
-          <span>Subtotal</span>
-          <span>₹${subtotal.toFixed(2)}</span>
-        </div>
-        <div class="summary-row">
-  <span>Taxable Amount</span>
-  <span>₹${subtotal.toFixed(2)}</span>
-</div>
+      ${invoiceDetails?.items?.length > 0
+        ? `
+            <div class="summary-row">
+              <span>Subtotal</span>
+              <span>₹${subtotal.toFixed(2)}</span>
+            </div>
 
-        ${taxRows}
+                 <div class="summary-row">
+          <span>Taxable Amount</span>
+         <span>₹${taxableAmount.toFixed(2)}</span>
+            </div>
 
-        <div class="summary-row total">
-          <span>Total</span>
-          <span>₹${grandTotal.toFixed(2)}</span>
-        </div>
-      ` : ""}
+            ${taxRows}
+
+            <div class="summary-row total">
+              <span>Total</span>
+              <span>₹${grandTotal.toFixed(2)}</span>
+            </div>
+          `
+        : ""
+      }
 
       <div class="summary-row">
         <span>Advance</span>
         <span>₹${advance.toFixed(2)}</span>
       </div>
 
-      ${invoiceDetails?.items?.length > 0 && paymentLeft !== 0 ? `
-        <div class="summary-row">
-          <span>
-            ${paymentLeft < 0 ? "Extra Paid" : "Payment Left"}
-          </span>
-          <span>₹${Math.abs(paymentLeft).toFixed(2)}</span>
-        </div>
-      ` : ""}
+      ${invoiceDetails?.items?.length > 0 && paymentLeft !== 0
+        ? `
+            <div class="summary-row">
+              <span>Payment Left</span>
+              <span>₹${paymentLeft.toFixed(2)}</span>
+            </div>
+          `
+        : ""
+      }
 
     </div>
 
@@ -939,7 +1008,9 @@ const grandTotal = Number(
 </body>
 </html>`;
 
+    // Print using hidden iframe.
     const iframe = document.createElement("iframe");
+
     iframe.style.display = "none";
     document.body.appendChild(iframe);
 
@@ -958,6 +1029,7 @@ const grandTotal = Number(
       }
     }, 1000);
   };
+
 
 
 
@@ -1026,12 +1098,27 @@ const grandTotal = Number(
     );
 
     /* ---------------- PREPARE ITEMS (EMPTY OK) ---------------- */
-    const itemsSafe = cleanedItems.map((item) => ({
-      Item_Name: item.Item_Name,
-      Item_Price: item.Item_Price,
-      Item_Quantity: item.Item_Quantity,
-      Amount: item.Amount,
-    }));
+    // const itemsSafe = cleanedItems.map((item) => ({
+    //   Item_Name: item.Item_Name,
+    //   Item_Price: item.Item_Price,
+    //   Item_Quantity: item.Item_Quantity,
+    //   Amount: item.Amount,
+    // }));
+    const itemsSafe = cleanedItems.map((item) => {
+      const price = Number(
+        item.Item_Price_Without_GST ?? 0
+      );
+
+      const quantity = Number(item.Item_Quantity || 0);
+
+      return {
+        Item_Id: item.id,
+        Item_Name: item.Item_Name,
+        Item_Price: price,
+        Item_Quantity: quantity,
+        Amount: (price * quantity).toFixed(2),
+      };
+    });
     const finalBill = calculateBill(data.Advance_Payment);
     /* ---------------- FINAL PAYLOAD ---------------- */
 
@@ -1046,12 +1133,15 @@ const grandTotal = Number(
       Order_Type: orderType === "DINE_IN" ? "dine-in" : "takeaway",
       Table_Names: orderType === "DINE_IN" ? data.Table_Names : [],
 
-      Sub_Total: data.Sub_Total || "0.00",
-      Amount: data.Amount || "0.00",
+      // Sub_Total: data.Sub_Total || "0.00",
+      // Amount: data.Amount || "0.00",
       Advance_Payment: data.Advance_Payment || "0.00",
-      Payment_Left: data.Payment_Left || "0.00",
+      Sub_Total: finalBill.subtotal.toFixed(2),
+      Amount: finalBill.total.toFixed(2),
+      Payment_Left: finalBill.paymentLeft.toFixed(2),
+      //Payment_Left: data.Payment_Left || "0.00",
       Tax_Type: activeTaxType,
-    Tax_Amount: finalBill.taxAmount.toFixed(2),
+      Tax_Amount: finalBill.taxAmount.toFixed(2),
 
       items: itemsSafe,
     };
@@ -1063,7 +1153,7 @@ const grandTotal = Number(
 
     /* ---------------- API CALL ---------------- */
     try {
-   
+
 
       const res = await updatePreBookOrder({
         Pre_Booked_Order_Id,
@@ -1096,7 +1186,11 @@ const grandTotal = Number(
         }
       } else {
         // Pending order: save and print the customer receipt as before.
-        printPreBookReceipt(payload, bookingTimeForReceipt);
+        // printPreBookReceipt(payload, bookingTimeForReceipt);
+        printPreBookReceipt(
+          res.preBookOrder,
+          bookingTimeForReceipt
+        );
         toast.success("Order updated successfully!");
       }
 
@@ -1106,12 +1200,6 @@ const grandTotal = Number(
         navigate("/staff/pre-book-order/all-pre-booked-orders");
       }, 100);
 
-      // printPreBookReceipt(payload, bookingTimeForReceipt);
-      // toast.success("Order updated successfully!");
-
-      // setTimeout(() => {
-      //   navigate("/staff/pre-book-order/all-pre-booked-orders");
-      // }, 100);
 
     } catch (error) {
       console.error("❌ Order update Error:", error);
@@ -1424,14 +1512,24 @@ const grandTotal = Number(
 
   const renderItemCard = (item, index, compact = false) => {
     const unavailable = item.is_available === 0;
-    const inCart = Number(cart[item.Item_Id] || 0) > 0;
+    //const inCart = Number(cart[item.Item_Id] || 0) > 0;
+    const inCart = Number(cart[item.id] || 0) > 0;
 
     return (
       <div
-        key={item.Item_Id ?? index}
+        // key={item.Item_Id ?? index}
+        key={item.id ?? index}
         onClick={() => {
           if (unavailable) return;
-          updateCart(item.Item_Id, 1, index, item.Item_Name, item.Item_Price);
+          updateCart(
+            item.id,
+            1,
+            index,
+            item.Item_Name,
+            item.Item_Price_Without_GST,
+            item.Original_Item_Price
+          )
+          // updateCart(item.Item_Id, 1, index, item.Item_Name, item.Item_Price);
         }}
         className={`relative bg-white rounded-xl overflow-hidden shadow-md transition-all duration-300 ${unavailable
           ? "opacity-40 grayscale cursor-not-allowed"
@@ -1475,6 +1573,12 @@ const grandTotal = Number(
             <div>
               <div className={`${compact ? "text-sm" : "text-base"} font-semibold text-gray-800`}>
                 ₹{Number(item?.Item_Price || 0).toFixed(2)}
+              </div>
+              <div className={`${compact ? "text-[10px]" : "text-[11px]"} text-green-700 font-medium`}>
+                Excl. GST: ₹
+                {Number(
+                  item?.Item_Price_Without_GST ?? 0
+                ).toFixed(2)}
               </div>
               {/* <div className="text-[10px] text-gray-500">
                 Tax: {TAX_RATES[item?.Tax_Type] ?? 0}%
@@ -1521,7 +1625,18 @@ const grandTotal = Number(
               <button
                 type="button"
                 disabled={qty === 0}
-                onClick={() => updateCart(item.id, -1, index, item.Item_Name, item.Item_Price)}
+                onClick={() =>
+                  updateCart(
+                    item.id,
+                    -1,
+                    index,
+                    item.Item_Name,
+                    item.Item_Price_Without_GST,
+                    item.Original_Item_Price
+                  )
+                  //  updateCart(item.id, -1, index, item.Item_Name, item.Item_Price)
+
+                }
                 className={`w-7 h-7 flex items-center justify-center rounded-md shadow transition ${qty === 0
                   ? "bg-gray-300 text-gray-500 cursor-not-allowed"
                   : "bg-white hover:bg-gray-100 text-[#ff0000]"
@@ -1534,7 +1649,18 @@ const grandTotal = Number(
 
               <button
                 type="button"
-                onClick={() => updateCart(item.id, 1, index, item.Item_Name, item.Item_Price)}
+                onClick={() =>
+                  // updateCart(item.id, 1, index, item.Item_Name, item.Item_Price)
+                  updateCart(
+                    item.id,
+                    1,
+                    index,
+                    item.Item_Name,
+                    item.Item_Price_Without_GST,
+                    item.Original_Item_Price
+                  )
+
+                }
                 className="w-7 h-7 flex items-center justify-center rounded-md shadow transition bg-[#ff0000] text-white"
               >
                 <Plus className="w-3 h-3" />
@@ -2400,7 +2526,10 @@ const grandTotal = Number(
                           <div className="border-t px-4 py-3 space-y-2 bg-white">
                             <div className="flex justify-between font-bold text-gray-900">
                               <span>Total</span>
-                              <span className="text-[#ff0000] text-lg">₹{watch("Amount")}</span>
+                              <span className="text-[#ff0000] text-lg">
+                                ₹{bill.subtotal.toFixed(2)}
+                              </span>
+                              {/* <span className="text-[#ff0000] text-lg">₹{watch("Amount")}</span> */}
                             </div>
 
                             {renderActionButtons(() => setShowOrderDrawer(false))}
@@ -2468,7 +2597,10 @@ const grandTotal = Number(
                         <div className="border-t bg-white px-4 py-3 space-y-3 flex-shrink-0">
                           <div className="flex justify-between items-center text-base font-bold text-gray-900">
                             <span>Total</span>
-                            <span className="text-[#ff0000] text-lg">₹{watch("Amount")}</span>
+                            <span className="text-[#ff0000] text-lg">
+                              ₹{bill.subtotal.toFixed(2)}
+                            </span>
+                            {/* <span className="text-[#ff0000] text-lg">₹{watch("Amount")}</span> */}
                           </div>
 
                           {renderActionButtons()}
@@ -2561,6 +2693,7 @@ const grandTotal = Number(
                           <div className="flex justify-between text-lg font-bold text-gray-900">
                             <span>Total</span>
                             <span >
+                              {/* ₹{bill.subtotal.toFixed(2)} */}
                               ₹{bill.total.toFixed(2)}
                             </span>
                           </div>

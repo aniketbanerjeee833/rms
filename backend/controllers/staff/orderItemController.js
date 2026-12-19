@@ -4819,10 +4819,10 @@ Tax_Amount,
       NULL AS Coupon_Discount_Type,
       0.00 AS Coupon_Discount_Value,
       pbo.Tax_Type,
-     NULL AS Taxable_Amount,
-     NULL AS CGST_Amount,
-     NULL AS SGST_Amount,
-     pbo.Tax_Amount,
+    pbo.Taxable_Amount,
+pbo.CGST_Amount,
+pbo.SGST_Amount,
+pbo.Tax_Amount,
 
       inv.Pre_Book_Invoice_Date AS sort_time,
       inv.Pre_Book_Invoice_Date AS Invoice_Date,
@@ -4902,10 +4902,10 @@ const [sideInvoices] = await connection.query(
       NULL AS Coupon_Discount_Type,
       0.00 AS Coupon_Discount_Value,
       pbo.Tax_Type,
-      NULL AS Taxable_Amount,
-       NULL AS CGST_Amount,
-      NULL AS SGST_Amount,
-        pbo.Tax_Amount,
+     pbo.Taxable_Amount,
+pbo.CGST_Amount,
+pbo.SGST_Amount,
+pbo.Tax_Amount,
 
       inv.Pre_Book_Invoice_Date AS sort_time,
       inv.Pre_Book_Invoice_Date AS Invoice_Date,
@@ -8956,455 +8956,172 @@ const getAllPreBookingOrders = async (req, res, next) => {
   }
 };
 //OLD POSSIBILITY OF DUPLICATE IDS
-// const addPreBookOrder = async (req, res, next) => {
-//   let connection;
 
-//   try {
-//     const {
-//       Customer_Name,
-//       Customer_Phone,
-//       userId,
 
-//       Customer_Address = null,
-//       Booking_Date,
-//       Booking_Time,
-
-//       items = [],            // 👈 existing
-//      Table_Names = [],           // 👈 NEW (optional)
-//       //Order_Type = "dine-in", // NEW
-//       Order_Type,
-
-//       Sub_Total,
-//       Amount,
-//       Advance_Payment,
-//       Payment_Left,
-//     } = req.body;
-// if (!Customer_Phone || !String(Customer_Phone).trim()) {
-//   return res.status(400).json({
-//     success: false,
-//     message: "Customer phone number is required for pre-booking.",
-//   });
-// }
-//     if (!userId) {
-//       return res.status(400).json({
-//         success: false,
-//         message: "User ID required",
-//       });
-//     }
-//     if (!Order_Type) {
-//   return res.status(400).json({
-//     success: false,
-//     message: "Order type is required",
-//   });
-// }
-
-//     if (!Booking_Date || !Booking_Time) {
-//       return res.status(400).json({
-//         success: false,
-//         message: "Booking date and time required",
-//       });
-//     }
-
-//     if (!["dine-in", "takeaway"].includes(Order_Type)) {
-//   return res.status(400).json({
-//     success: false,
-//     message: "Invalid order type. Use dine-in or takeaway.",
-//   });
-// }
-
-//     const parsedPaymentLeft = Number(Payment_Left);
-
-//     connection = await db.getConnection();
-//     await connection.beginTransaction();
-
-//     /* ================= CUSTOMER ================= */
-//     let Customer_Id = null;
-
-//     if (Customer_Phone) {
-//       const [existingCustomer] = await connection.query(
-//         `SELECT Customer_Id FROM customers WHERE Customer_Phone = ? LIMIT 1`,
-//         [Customer_Phone]
-//       );
-
-//       if (existingCustomer.length) {
-//         Customer_Id = existingCustomer[0].Customer_Id;
-//       } else {
-//         Customer_Id = await generateNextId(
-//           connection,
-//           "CUST",
-//           "Customer_Id",
-//           "customers"
-//         );
-
-//         await connection.query(
-//           `INSERT INTO customers (Customer_Id, Customer_Name, Customer_Phone)
-//            VALUES (?, ?, ?)`,
-//           [Customer_Id, Customer_Name?.trim() || null, Customer_Phone]
-//         );
-//       }
-//     }
-
-//     /* ================= PRE-BOOK ORDER ================= */
-//     const Pre_Booked_Order_Id = await generateNextId(
-//       connection,
-//       "PRBODR",
-//       "Pre_Booked_Order_Id",
-//       "pre_booked_orders"
-//     );
-//     await connection.query(
-//   `INSERT INTO pre_booked_orders
-//    (
-//      Pre_Booked_Order_Id,
-//      User_Id,
-//      Customer_Id,
-//      Booking_Date,
-//      Booking_Time,
-//      Address,
-//      Order_Type,
-//      Advance_Payment,
-//      Payment_Left,
-//      Sub_Total,
-//      Amount,
-//      Status,
-//      Payment_Status
-//    )
-//    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', 'pending')`,
-//   [
-//     Pre_Booked_Order_Id,
-//     userId,
-//     Customer_Id,
-//     Booking_Date,
-//     Booking_Time,
-//     Customer_Address,
-//     Order_Type,
-//     Advance_Payment,
-//     parsedPaymentLeft,
-//     Sub_Total,
-//     Amount,
-//   ]
-// );
-//     // await connection.query(
-//     //   `INSERT INTO pre_booked_orders
-//     //    (Pre_Booked_Order_Id, User_Id, Customer_Id,
-//     //     Booking_Date, Booking_Time,
-//     //     Address,
-//     //     Advance_Payment, Payment_Left,
-//     //     Sub_Total, Amount,
-//     //     Status, Payment_Status)
-//     //    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', 'pending')`,
-//     //   [
-//     //     Pre_Booked_Order_Id,
-//     //     userId,
-//     //     Customer_Id,
-//     //     Booking_Date,
-//     //     Booking_Time,
-//     //     Customer_Address,
-//     //     Advance_Payment,
-//     //     parsedPaymentLeft,
-//     //     Sub_Total,
-//     //     Amount,
-//     //   ]
-//     // );
-
-//     /* ================= ITEMS (UNCHANGED) ================= */
-//     if (Array.isArray(items) && items.length > 0) {
-//       for (const item of items) {
-//         const [[dbItem]] = await connection.query(
-//           `SELECT Item_Id FROM add_food_item WHERE Item_Name = ? LIMIT 1`,
-//           [item.Item_Name]
-//         );
-
-//         if (!dbItem) {
-//           await connection.rollback();
-//           return res.status(400).json({
-//             success: false,
-//             message: `Item not found: ${item.Item_Name}`,
-//           });
-//         }
-
-//         const Pre_Booked_Order_Item_Id = await generateNextId(
-//           connection,
-//           "PRBODRITM",
-//           "Pre_Booked_Order_Item_Id",
-//           "pre_booked_order_items"
-//         );
-
-//         await connection.query(
-//           `INSERT INTO pre_booked_order_items
-//            (Pre_Booked_Order_Item_Id, Pre_Booked_Order_Id, Item_Id,
-//             Item_Name, Quantity, Price, Amount)
-//            VALUES (?, ?, ?, ?, ?, ?, ?)`,
-//           [
-//             Pre_Booked_Order_Item_Id,
-//             Pre_Booked_Order_Id,
-//             dbItem.Item_Id,
-//             item.Item_Name,
-//             item.Item_Quantity,
-//             item.Item_Price,
-//             item.Amount,
-//           ]
-//         );
-//       }
-//     }
-
-//     /* ================= TABLES (NEW, OPTIONAL) ================= */
-//   // if (Array.isArray(Table_Names) && Table_Names.length > 0) {
-//   //     const uniqueTables = [...new Set(Table_Names)];
-
-//   //     for (const tableName of uniqueTables) {
-//   //       const [[tbl]] = await connection.query(
-//   //         `SELECT Table_Id FROM add_table WHERE Table_Name = ? LIMIT 1`,
-//   //         [tableName]
-//   //       );
-
-//   //       if (!tbl) continue; // silently ignore invalid table names
-
-//   //       const Pre_Booked_Order_Table_Id = await generateNextId(
-//   //         connection,
-//   //         "PRBODRTBL",
-//   //         "Pre_Booked_Order_Table_Id",
-//   //         "pre_booked_order_tables"
-//   //       );
-
-//   //       await connection.query(
-//   //         `INSERT INTO pre_booked_order_tables
-//   //          (Pre_Booked_Order_Table_Id, Pre_Booked_Order_Id, Table_Id)
-//   //          VALUES (?, ?, ?)`,
-//   //         [
-//   //           Pre_Booked_Order_Table_Id,
-//   //           Pre_Booked_Order_Id,
-//   //           tbl.Table_Id,
-//   //         ]
-//   //       );
-//   //     }
-//   //   }
-
-// if (
-//   Order_Type === "dine-in" &&
-//   Array.isArray(Table_Names) &&
-//   Table_Names.length > 0
-// ) {
-//   const uniqueTables = [
-//     ...new Set(
-//       Table_Names
-//         .filter((name) => typeof name === "string")
-//         .map((name) => name.trim())
-//         .filter(Boolean)
-//     ),
-//   ];
-
-//   for (const tableName of uniqueTables) {
-//     const [[tbl]] = await connection.query(
-//       `SELECT Table_Id
-//        FROM add_table
-//        WHERE Table_Name = ?
-//        LIMIT 1`,
-//       [tableName]
-//     );
-
-//     if (!tbl) {
-//       await connection.rollback();
-
-//       return res.status(400).json({
-//         success: false,
-//         message: `Selected table "${tableName}" does not exist.`,
-//       });
-//     }
-
-//     const Pre_Booked_Order_Table_Id = await generateNextId(
-//       connection,
-//       "PRBODRTBL",
-//       "Pre_Booked_Order_Table_Id",
-//       "pre_booked_order_tables"
-//     );
-
-//     await connection.query(
-//       `INSERT INTO pre_booked_order_tables
-//        (Pre_Booked_Order_Table_Id, Pre_Booked_Order_Id, Table_Id)
-//        VALUES (?, ?, ?)`,
-//       [
-//         Pre_Booked_Order_Table_Id,
-//         Pre_Booked_Order_Id,
-//         tbl.Table_Id,
-//       ]
-//     );
-//   }
-// }
-
-//     await connection.commit();
-//     io.emit("prebooking_updated", {
-//   action: "created",
-//   Pre_Booked_Order_Id,
-//   Table_Names: Order_Type === "dine-in" ? Table_Names : [],
-//   Booking_Date,
-//   Booking_Time,
-//   Order_Type,
-// });
-
-//     return res.status(201).json({
-//       success: true,
-//       message: "Pre-book order created successfully",
-//       Pre_Booked_Order_Id,
-//     });
-
-//   } catch (err) {
-//     if (connection) await connection.rollback();
-//     console.error("❌ Pre-book Error:", err);
-//     next(err);
-//   } finally {
-//     if (connection) connection.release();
-//   }
-// };
 const addPreBookOrder = async (req, res, next) => {
   let connection;
+
+  const round2 = (value) => Number(Number(value).toFixed(2));
 
   try {
     const {
       Customer_Name,
       Customer_Phone,
       userId,
-
       Customer_Address = null,
       Booking_Date,
       Booking_Time,
-
       items = [],
       Table_Names = [],
-
       Order_Type,
-
-      Sub_Total,
-      Advance_Payment,
+      Advance_Payment = 0,
     } = req.body;
 
-    /* ================= VALIDATIONS ================= */
+    // ================= VALIDATION =================
 
-    if (!Customer_Phone || !String(Customer_Phone).trim()) {
+    if (!Customer_Phone || !Customer_Phone.trim()) {
       return res.status(400).json({
         success: false,
-        message: "Customer phone number is required for pre-booking.",
+        message: "Customer phone is required.",
       });
     }
 
     if (!userId) {
       return res.status(400).json({
         success: false,
-        message: "User ID required",
-      });
-    }
-
-    if (!Order_Type) {
-      return res.status(400).json({
-        success: false,
-        message: "Order type is required",
+        message: "User ID is required.",
       });
     }
 
     if (!["dine-in", "takeaway"].includes(Order_Type)) {
       return res.status(400).json({
         success: false,
-        message: "Invalid order type. Use dine-in or takeaway.",
+        message: "Invalid order type.",
       });
     }
 
     if (!Booking_Date || !Booking_Time) {
       return res.status(400).json({
         success: false,
-        message: "Booking date and time required",
+        message: "Booking date and time are required.",
       });
     }
 
-    const subTotalNum = Number(Sub_Total);
-    const advanceNum = Number(Advance_Payment || 0);
+    if (!Array.isArray(items) || items.length === 0) {
+      return res.status(400).json({
+        success: false,
+        message: "At least one item is required.",
+      });
+    }
 
     if (
-      !Number.isFinite(subTotalNum) ||
-      !Number.isFinite(advanceNum) ||
-      subTotalNum < 0 ||
-      advanceNum < 0
+      Order_Type === "dine-in" &&
+      (!Array.isArray(Table_Names) || Table_Names.length === 0)
     ) {
       return res.status(400).json({
         success: false,
-        message: "Invalid subtotal or advance payment.",
+        message: "Please select at least one table.",
       });
     }
 
-    if (!Array.isArray(items)) {
+    const advancePayment = Number(Advance_Payment);
+
+    if (!Number.isFinite(advancePayment) || advancePayment < 0) {
       return res.status(400).json({
         success: false,
-        message: "Items must be an array.",
+        message: "Invalid advance payment.",
       });
     }
+
+    // ================= DATABASE TRANSACTION =================
 
     connection = await db.getConnection();
     await connection.beginTransaction();
 
-    /* ================= TAX CALCULATION ================= */
+    // ================= ACTIVE TAX SETTINGS =================
 
-    // Get the active tax setting at booking creation time.
-    const [[activeTax]] = await connection.query(
+    const [activeTaxRows] = await connection.execute(
       `SELECT tax_type
        FROM tax_settings
        WHERE is_active = 1
        LIMIT 1`
     );
 
-   
+    const taxType = activeTaxRows.length
+      ? activeTaxRows[0].tax_type
+      : null;
 
-   
-    
-const taxType = activeTax?.tax_type || null;
+    const taxMatch = String(taxType || "").trim().match(
+      /^GST\s*(\d+(?:\.\d+)?)\s*%?$/i
+    );
 
-const normalizedTaxType = String(taxType || "NONE")
-  .trim()
-  .toUpperCase();
+    const taxRate = taxMatch ? Number(taxMatch[1]) : 0;
 
-const taxMatch = normalizedTaxType.match(
-  /^(GST|IGST)\s*(\d+(?:\.\d+)?)\s*%?$/
-);
+    if (taxType && !taxMatch) {
+      throw new Error(`Invalid GST tax type: ${taxType}`);
+    }
 
-const taxRate = taxMatch ? Number(taxMatch[2]) : 0;
+    // ================= ITEM SUBTOTAL =================
 
-// 1. Calculate complete GST first and round it.
-const taxAmount = Number(
-  ((subTotalNum * taxRate) / 100).toFixed(2)
-);
+    let calculatedSubTotal = 0;
 
-// 2. Split the already-rounded GST.
-let cgstAmount = 0;
-let sgstAmount = 0;
-let igstAmount = 0;
+    for (const item of items) {
+      const price = Number(
+        item.Item_Price_Without_GST ?? item.Item_Price
+      );
 
-if (normalizedTaxType.startsWith("GST") && taxRate > 0) {
-  cgstAmount = Number((taxAmount / 2).toFixed(2));
+      const quantity = Number(item.Item_Quantity);
 
-  // Remainder goes to SGST to maintain exact total.
-  sgstAmount = Number(
-    (taxAmount - cgstAmount).toFixed(2)
-  );
-} else if (normalizedTaxType.startsWith("IGST") && taxRate > 0) {
-  igstAmount = taxAmount;
-}
+      if (!Number.isFinite(price) || price < 0) {
+        throw new Error(`Invalid price for item: ${item.Item_Name}`);
+      }
 
-// 3. Calculate amount after GST.
-const amountNum = Number(
-  (subTotalNum + taxAmount).toFixed(2)
-);
+      if (!Number.isFinite(quantity) || quantity <= 0) {
+        throw new Error(`Invalid quantity for item: ${item.Item_Name}`);
+      }
 
-// 4. Calculate payment left.
-const paymentLeftNum = Number(
-  Math.max(0, amountNum - advanceNum).toFixed(2)
-);
+      // Frontend sends excluding-GST price.
+      item.Item_Price = price;
+      item.Item_Price_Without_GST = price;
+      item.Amount = round2(price * quantity);
 
-const paymentStatus =
-  paymentLeftNum <= 0 ? "paid" : "pending";
+      calculatedSubTotal += item.Amount;
+    }
 
+    calculatedSubTotal = round2(calculatedSubTotal);
 
-    /* ================= CUSTOMER ================= */
+    // ================= TAXABLE AMOUNT =================
+
+    const taxableAmount = calculatedSubTotal;
+
+    // ================= CGST AND SGST =================
+
+    const cgstAmount = round2(
+      (taxableAmount * (taxRate / 2)) / 100
+    );
+
+    const sgstAmount = round2(
+      (taxableAmount * (taxRate / 2)) / 100
+    );
+
+    const taxAmount = round2(cgstAmount + sgstAmount);
+
+    // ================= FINAL AMOUNT =================
+
+    const amount = round2(taxableAmount + taxAmount);
+
+    const paymentLeft = round2(
+      Math.max(0, amount - advancePayment)
+    );
+
+    const paymentStatus =
+      paymentLeft <= 0 ? "paid" : "pending";
+
+    // ================= CUSTOMER =================
 
     let Customer_Id = null;
 
-    const [existingCustomer] = await connection.query(
+    const [existingCustomer] = await connection.execute(
       `SELECT Customer_Id
        FROM customers
        WHERE Customer_Phone = ?
@@ -9412,30 +9129,35 @@ const paymentStatus =
       [Customer_Phone]
     );
 
-    if (existingCustomer.length) {
+    if (existingCustomer.length > 0) {
       Customer_Id = existingCustomer[0].Customer_Id;
     } else {
-      Customer_Id = await generateNextId(
-        connection,
-        "CUST",
-        "Customer_Id",
-        "customers"
-      );
-
-      await connection.query(
+      const [customerResult] = await connection.execute(
         `INSERT INTO customers
-         (Customer_Id, Customer_Name, Customer_Phone)
-         VALUES (?, ?, ?)`,
+         (Customer_Name, Customer_Phone)
+         VALUES (?, ?)`,
         [
-          Customer_Id,
           Customer_Name?.trim() || null,
           Customer_Phone,
         ]
       );
+
+      const customerNum = customerResult.insertId;
+
+      Customer_Id =
+        "CUST" + String(customerNum).padStart(5, "0");
+
+      await connection.execute(
+        `UPDATE customers
+         SET Customer_Id = ?
+         WHERE id = ?`,
+        [Customer_Id, customerNum]
+      );
     }
 
-    /* ================= PRE-BOOK ORDER ================= */
+    // ================= PRE-BOOK ORDER ID =================
 
+    // Preserve your existing pre-book order ID format.
     const Pre_Booked_Order_Id = await generateNextId(
       connection,
       "PRBODR",
@@ -9443,26 +9165,31 @@ const paymentStatus =
       "pre_booked_orders"
     );
 
-    await connection.query(
+    // ================= INSERT PRE-BOOK ORDER =================
+
+    await connection.execute(
       `INSERT INTO pre_booked_orders
-       (
-         Pre_Booked_Order_Id,
-         User_Id,
-         Customer_Id,
-         Booking_Date,
-         Booking_Time,
-         Address,
-         Order_Type,
-         Advance_Payment,
-         Payment_Left,
-         Sub_Total,
-         Tax_Type,
-         Tax_Amount,
-         Amount,
-         Status,
-         Payment_Status
-       )
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?)`,
+      (
+        Pre_Booked_Order_Id,
+        User_Id,
+        Customer_Id,
+        Booking_Date,
+        Booking_Time,
+        Address,
+        Order_Type,
+        Advance_Payment,
+        Payment_Left,
+        Sub_Total,
+        Tax_Type,
+        Taxable_Amount,
+        CGST_Amount,
+        SGST_Amount,
+        Tax_Amount,
+        Amount,
+        Status,
+        Payment_Status
+      )
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         Pre_Booked_Order_Id,
         userId,
@@ -9471,87 +9198,71 @@ const paymentStatus =
         Booking_Time,
         Customer_Address,
         Order_Type,
-        advanceNum,
-        paymentLeftNum,
-        subTotalNum,
+        advancePayment,
+        paymentLeft,
+        calculatedSubTotal,
         taxType,
+        taxableAmount,
+        cgstAmount,
+        sgstAmount,
         taxAmount,
-        amountNum,
+        amount,
+        "pending",
         paymentStatus,
       ]
     );
 
-    /* ================= ITEMS ================= */
+    // ================= PRE-BOOK ITEMS =================
 
-    if (items.length > 0) {
-      for (const item of items) {
-        const [[dbItem]] = await connection.query(
-          `SELECT Item_Id
-           FROM add_food_item
-           WHERE Item_Name = ?
-           LIMIT 1`,
-          [item.Item_Name]
-        );
+    for (const item of items) {
+      const [[dbItem]] = await connection.query(
+        `SELECT Item_Id
+         FROM add_food_item
+         WHERE Item_Name = ?
+         LIMIT 1`,
+        [item.Item_Name]
+      );
 
-        if (!dbItem) {
-          await connection.rollback();
-
-          return res.status(400).json({
-            success: false,
-            message: `Item not found: ${item.Item_Name}`,
-          });
-        }
-
-        const Pre_Booked_Order_Item_Id = await generateNextId(
-          connection,
-          "PRBODRITM",
-          "Pre_Booked_Order_Item_Id",
-          "pre_booked_order_items"
-        );
-
-        await connection.query(
-          `INSERT INTO pre_booked_order_items
-           (
-             Pre_Booked_Order_Item_Id,
-             Pre_Booked_Order_Id,
-             Item_Id,
-             Item_Name,
-             Quantity,
-             Price,
-             Amount
-           )
-           VALUES (?, ?, ?, ?, ?, ?, ?)`,
-          [
-            Pre_Booked_Order_Item_Id,
-            Pre_Booked_Order_Id,
-            dbItem.Item_Id,
-            item.Item_Name,
-            item.Item_Quantity,
-            item.Item_Price,
-            item.Amount,
-          ]
-        );
+      if (!dbItem) {
+        throw new Error(`Item not found: ${item.Item_Name}`);
       }
+
+      const Pre_Booked_Order_Item_Id = await generateNextId(
+        connection,
+        "PRBODRITM",
+        "Pre_Booked_Order_Item_Id",
+        "pre_booked_order_items"
+      );
+
+      await connection.execute(
+        `INSERT INTO pre_booked_order_items
+        (
+          Pre_Booked_Order_Item_Id,
+          Pre_Booked_Order_Id,
+          Item_Id,
+          Item_Name,
+          Quantity,
+          Price,
+          Amount
+        )
+        VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        [
+          Pre_Booked_Order_Item_Id,
+          Pre_Booked_Order_Id,
+          dbItem.Item_Id,
+          item.Item_Name,
+          item.Item_Quantity,
+          item.Item_Price,
+          item.Amount,
+        ]
+      );
     }
 
-    /* ================= TABLES (DINE-IN ONLY) ================= */
+    // ================= PRE-BOOK TABLES =================
 
-    if (
-      Order_Type === "dine-in" &&
-      Array.isArray(Table_Names) &&
-      Table_Names.length > 0
-    ) {
-      const uniqueTables = [
-        ...new Set(
-          Table_Names
-            .filter((name) => typeof name === "string")
-            .map((name) => name.trim())
-            .filter(Boolean)
-        ),
-      ];
-
-      for (const tableName of uniqueTables) {
-        const [[tbl]] = await connection.query(
+    if (Order_Type === "dine-in") {
+      for (const tableName of Table_Names) {
+        const [tableRows] = await connection.execute(
           `SELECT Table_Id
            FROM add_table
            WHERE Table_Name = ?
@@ -9559,69 +9270,78 @@ const paymentStatus =
           [tableName]
         );
 
-        if (!tbl) {
-          await connection.rollback();
-
-          return res.status(400).json({
-            success: false,
-            message: `Selected table "${tableName}" does not exist.`,
-          });
+        if (!tableRows.length) {
+          throw new Error(`Table not found: ${tableName}`);
         }
 
         const Pre_Booked_Order_Table_Id = await generateNextId(
-          connection,
-          "PRBODRTBL",
-          "Pre_Booked_Order_Table_Id",
-          "pre_booked_order_tables"
-        );
+  connection,
+  "PRBODRTBL",
+  "Pre_Booked_Order_Table_Id",
+  "pre_booked_order_tables"
+);
 
-        await connection.query(
-          `INSERT INTO pre_booked_order_tables
-           (
-             Pre_Booked_Order_Table_Id,
-             Pre_Booked_Order_Id,
-             Table_Id
-           )
-           VALUES (?, ?, ?)`,
-          [
-            Pre_Booked_Order_Table_Id,
-            Pre_Booked_Order_Id,
-            tbl.Table_Id,
-          ]
-        );
+await connection.execute(
+  `INSERT INTO pre_booked_order_tables
+   (
+     Pre_Booked_Order_Table_Id,
+     Pre_Booked_Order_Id,
+     Table_Id
+   )
+   VALUES (?, ?, ?)`,
+  [
+    Pre_Booked_Order_Table_Id,
+    Pre_Booked_Order_Id,
+    tableRows[0].Table_Id,
+  ]
+);
       }
     }
 
-    /* ================= COMMIT ================= */
+    // ================= COMMIT =================
 
     await connection.commit();
 
-    io.emit("prebooking_updated", {
-      action: "created",
+    // ================= SOCKET EVENT =================
+
+    io.to("staff").emit("prebooking_updated", {
       Pre_Booked_Order_Id,
-      Table_Names: Order_Type === "dine-in" ? Table_Names : [],
-      Booking_Date,
-      Booking_Time,
-      Order_Type,
+      message: "New pre-booking created.",
+      at: new Date().toISOString(),
     });
+
+    // ================= RESPONSE =================
 
     return res.status(201).json({
       success: true,
-      message: "Pre-book order created successfully",
+      message: "Pre-booking created successfully.",
 
-      Pre_Booked_Order_Id,
+      preBookOrder: {
+        Pre_Booked_Order_Id,
+        Customer_Id,
+        Customer_Name,
+        Customer_Phone,
+        Booking_Date,
+        Booking_Time,
+        Order_Type,
 
-      Sub_Total: subTotalNum,
-      Tax_Type: taxType,
-      Tax_Amount: taxAmount,
+        Sub_Total: calculatedSubTotal,
+        Tax_Type: taxType,
+        Taxable_Amount: taxableAmount,
+        CGST_Amount: cgstAmount,
+        SGST_Amount: sgstAmount,
+        Tax_Amount: taxAmount,
+        Amount: amount,
 
-      CGST_Amount: cgstAmount,
-      SGST_Amount: sgstAmount,
+        Advance_Payment: advancePayment,
+        Payment_Left: paymentLeft,
+        Payment_Status: paymentStatus,
 
-      Amount: amountNum,
-      Advance_Payment: advanceNum,
-      Payment_Left: paymentLeftNum,
-      Payment_Status: paymentStatus,
+        Table_Names:
+          Order_Type === "dine-in" ? Table_Names : [],
+
+        items,
+      },
     });
 
   } catch (err) {
@@ -9629,7 +9349,7 @@ const paymentStatus =
       await connection.rollback();
     }
 
-    console.error("❌ Pre-book Error:", err);
+    console.error("Pre-book order error:", err);
     next(err);
 
   } finally {
@@ -9638,6 +9358,7 @@ const paymentStatus =
     }
   }
 };
+
 
 const getPreBookOrderItemsForKOT = async (req, res, next) => {
   let connection;
@@ -9764,10 +9485,18 @@ const getPreBookOrderDetails = async (req, res, next) => {
         DATE_FORMAT(pbo.Booking_Date, '%Y-%m-%d') AS Booking_Date,
         TIME_FORMAT(pbo.Booking_Time, '%h:%i %p') AS Booking_Time,
         pbo.Address,
+        
+        
+      
+        pbo.Tax_Type,
+       pbo.CGST_Amount,
+       pbo.SGST_Amount,
+       pbo.Tax_Amount,
         pbo.Sub_Total,
-        pbo.Amount,
-        pbo.Advance_Payment,
+      pbo.Amount,
+       pbo.Advance_Payment,
         pbo.Payment_Left,
+       
         pbo.Status,
         pbo.Payment_Status,
         c.Customer_Name,
@@ -9788,25 +9517,76 @@ const getPreBookOrderDetails = async (req, res, next) => {
     }
 
     /* ================= ITEMS ================= */
-    const [items] = await connection.query(
-      `
-      SELECT
-        pboi.Item_Id,
-        COALESCE(afi.Item_Name, pboi.Item_Id) AS Item_Name,
-        pboi.Quantity,
-        pboi.Price AS Booked_Price,
-        afi.Item_Price AS Current_Price,
-        pboi.Amount,
-        (afi.Item_Id IS NULL) AS Item_Deleted,
-        (afi.Item_Price IS NOT NULL AND pboi.Price <> afi.Item_Price) AS Price_Changed
-      FROM pre_booked_order_items pboi
-      LEFT JOIN add_food_item afi
-        ON pboi.Item_Id = afi.Item_Id
-      WHERE pboi.Pre_Booked_Order_Id = ?
-      `,
-      [Pre_Booked_Order_Id]
-    );
+//     const [items] = await connection.query(
+//   `
+//   SELECT
+//     pboi.Item_Id,
+//     COALESCE(afi.Item_Name, pboi.Item_Id) AS Item_Name,
 
+//     pboi.Quantity,
+
+//     -- Price saved in the booking: excluding GST
+//     pboi.Price AS Booked_Price,
+
+//     -- Current menu prices
+//     afi.Item_Price AS Current_Price,
+//     afi.Item_Price_Without_GST AS Current_Price_Without_GST,
+
+//     pboi.Amount,
+
+//     (afi.Item_Id IS NULL) AS Item_Deleted,
+
+//     (
+//       afi.Item_Price_Without_GST IS NOT NULL
+//       AND pboi.Price <> afi.Item_Price_Without_GST
+//     ) AS Price_Changed
+
+//   FROM pre_booked_order_items pboi
+
+//   LEFT JOIN add_food_item afi
+//     ON pboi.Item_Id = afi.Item_Id
+
+//   WHERE pboi.Pre_Booked_Order_Id = ?
+//   `,
+//   [Pre_Booked_Order_Id]
+// );
+/* ================= ITEMS ================= */
+const [items] = await connection.query(
+  `
+  SELECT
+    pboi.Item_Id,
+    COALESCE(afi.Item_Name, pboi.Item_Id) AS Item_Name,
+    pboi.Quantity,
+
+    -- Price saved when booking was created (excluding GST)
+    pboi.Price AS Booked_Price,
+
+    -- Current menu price for this order type
+    fp.Item_Price AS Current_Price,
+    fp.Item_Price_Without_GST AS Current_Price_Without_GST,
+
+    pboi.Amount,
+
+    (afi.Item_Id IS NULL) AS Item_Deleted,
+
+    (
+      fp.Item_Id IS NOT NULL
+      AND pboi.Price <> fp.Item_Price_Without_GST
+    ) AS Price_Changed
+
+  FROM pre_booked_order_items pboi
+
+  LEFT JOIN add_food_item afi
+    ON pboi.Item_Id = afi.Item_Id
+
+  LEFT JOIN food_item_price fp
+    ON fp.Item_Id = pboi.Item_Id
+   AND fp.Order_Type = ?
+
+  WHERE pboi.Pre_Booked_Order_Id = ?
+  `,
+  [order.Order_Type === "dine-in" ? "DINE_IN" : "TAKEAWAY", Pre_Booked_Order_Id]
+);
     /* ================= TABLES (OPTIONAL) ================= */
     const [tables] = await connection.query(
       `
@@ -10037,8 +9817,13 @@ const startPreBookOrder = async (req, res, next) => {
     if (connection) connection.release();
   }
 };
+
+
 const updatePreBookOrder = async (req, res, next) => {
   let connection;
+
+  const round2 = (value) =>
+    Number(Number(value).toFixed(2));
 
   try {
     const { Pre_Booked_Order_Id } = req.params;
@@ -10050,16 +9835,13 @@ const updatePreBookOrder = async (req, res, next) => {
       Booking_Date,
       Booking_Time,
       Order_Type,
-      //Order_Type = "DINE_IN",
       items,
-      Sub_Total,
-      Amount,
       Advance_Payment,
-      Payment_Left,
-       Table_Names = [], 
+      Table_Names = [],
     } = req.body;
 
-    /* ---------------- BASIC VALIDATION ---------------- */
+    // ================= BASIC VALIDATION =================
+
     if (!Pre_Booked_Order_Id) {
       return res.status(400).json({
         success: false,
@@ -10068,451 +9850,562 @@ const updatePreBookOrder = async (req, res, next) => {
     }
 
     if (!Booking_Date || !Booking_Time) {
-  return res.status(400).json({
-    success: false,
-    message: "Booking date and time are required",
-  });
-}
-if (!Customer_Phone || !String(Customer_Phone).trim()) {
-  return res.status(400).json({
-    success: false,
-    message: "Customer phone number is required for pre-booking.",
-  });
-}
-if (!Order_Type) {
-  return res.status(400).json({
-    success: false,
-    message: "Order type is required",
-  });
-}
- if (!["dine-in", "takeaway"].includes(Order_Type)) {
-  return res.status(400).json({
-    success: false,
-    message: "Invalid order type. Use dine-in or takeaway.",
-  });
-}
+      return res.status(400).json({
+        success: false,
+        message: "Booking date and time are required",
+      });
+    }
 
-    // const subTotalNum = Number(Sub_Total);
-    // const amountNum = Number(Amount);
-    // const advanceNum = Number(Advance_Payment);
-    // const paymentLeftNum = Number(Payment_Left);
+    if (!Customer_Phone || !String(Customer_Phone).trim()) {
+      return res.status(400).json({
+        success: false,
+        message: "Customer phone number is required for pre-booking.",
+      });
+    }
 
-    // if (
-    //   [subTotalNum, amountNum, advanceNum, paymentLeftNum].some(
-    //     (v) => Number.isNaN(v)
-    //   )
-    // ) {
-    //   return res.status(400).json({
-    //     success: false,
-    //     message: "Invalid numeric values",
-    //   });
-    // }
+    if (!["dine-in", "takeaway"].includes(Order_Type)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid order type. Use dine-in or takeaway.",
+      });
+    }
 
-    const subTotalNum = Number(Sub_Total);
-const advanceNum = Number(Advance_Payment);
+    const itemsProvided = Array.isArray(items);
 
-if (
-  !Number.isFinite(subTotalNum) ||
-  !Number.isFinite(advanceNum) ||
-  subTotalNum < 0 ||
-  advanceNum < 0
-) {
-  return res.status(400).json({
-    success: false,
-    message: "Invalid subtotal or advance payment",
-  });
-}
-
-    /* 🔒 Payment consistency (negative allowed) */
-    // if (amountNum - advanceNum !== paymentLeftNum) {
-    //   return res.status(400).json({
-    //     success: false,
-    //     message: "Payment left mismatch",
-    //   });
-    // }
-
-    // const Payment_Status = paymentLeftNum <= 0 ? "paid" : "pending";
-
-    /* ---------------- ITEMS VALIDATION (ONLY IF PROVIDED) ---------------- */
-    //const hasItems = Array.isArray(items) && items.length > 0;
-const itemsProvided = Array.isArray(items);
-const hasItems = itemsProvided && items.length > 0;
-    if (hasItems) {
+    if (itemsProvided) {
       for (const item of items) {
-        if (!item.Item_Name || !item.Item_Name.trim()) {
+        if (
+          !item.Item_Name ||
+          !String(item.Item_Name).trim()
+        ) {
           return res.status(400).json({
             success: false,
             message: "Item name is required",
           });
         }
 
-        if (!item.Item_Quantity || Number(item.Item_Quantity) <= 0) {
+        const quantity = Number(item.Item_Quantity);
+
+        const price = Number(
+          item.Item_Price_Without_GST ?? item.Item_Price
+        );
+
+        if (!Number.isFinite(quantity) || quantity <= 0) {
           return res.status(400).json({
             success: false,
             message: `Invalid quantity for ${item.Item_Name}`,
           });
         }
 
-        if (Number.isNaN(Number(item.Amount))) {
+        if (!Number.isFinite(price) || price < 0) {
           return res.status(400).json({
             success: false,
-            message: `Invalid amount for ${item.Item_Name}`,
+            message: `Invalid price for ${item.Item_Name}`,
           });
         }
       }
     }
 
+    // ================= DATABASE TRANSACTION =================
+
     connection = await db.getConnection();
+
     await connection.beginTransaction();
 
-    /* --------------------------------------------------
-       1️⃣ FETCH EXISTING ORDER
-    -------------------------------------------------- */
+    // ================= FETCH EXISTING ORDER =================
+
     const [[order]] = await connection.query(
-      `SELECT Customer_Id,Advance_Payment, Status
+      `SELECT
+         Customer_Id,
+         Advance_Payment,
+         Status
        FROM pre_booked_orders
-       WHERE Pre_Booked_Order_Id = ? FOR UPDATE`,
+       WHERE Pre_Booked_Order_Id = ?
+       FOR UPDATE`,
       [Pre_Booked_Order_Id]
     );
 
     if (!order) {
       await connection.rollback();
+
       return res.status(404).json({
         success: false,
         message: "Pre-book order not found",
       });
     }
 
-    /* ---------------- GST CALCULATION ---------------- */
+    // ================= ADVANCE PAYMENT =================
 
-// Get currently active tax type
-const [activeTaxRows] = await connection.execute(
-  `SELECT tax_type
-   FROM tax_settings
-   WHERE is_active = 1
-   LIMIT 1`
-);
+    const previousAdvance =
+      Number(order.Advance_Payment) || 0;
 
-const invoiceTaxType = activeTaxRows.length
-  ? activeTaxRows[0].tax_type
-  : null;
+    const advanceNum =
+      Advance_Payment !== undefined &&
+      Advance_Payment !== null
+        ? Number(Advance_Payment)
+        : previousAdvance;
 
-// Same GST calculation as confirmPreOrderBillPaidAndInvoiceGenerated
-
-const normalizedTaxType = String(invoiceTaxType || "NONE")
-  .trim()
-  .toUpperCase();
-
-const taxMatch = normalizedTaxType.match(
-  /^(GST|IGST)\s*(\d+(?:\.\d+)?)\s*%?$/
-);
-
-const taxRate = taxMatch ? Number(taxMatch[2]) : 0;
-
-// Calculate and round the complete GST first.
-const taxAmount = Number(
-  ((subTotalNum * taxRate) / 100).toFixed(2)
-);
-
-let cgstAmount = 0;
-let sgstAmount = 0;
-let igstAmount = 0;
-
-if (normalizedTaxType.startsWith("GST") && taxRate > 0) {
-  const halfRate = taxRate / 2;
-
-  cgstAmount = Number((taxAmount / 2).toFixed(2));
-  sgstAmount = Number((taxAmount - cgstAmount).toFixed(2));
-} else if (normalizedTaxType.startsWith("IGST") && taxRate > 0) {
-  igstAmount = taxAmount;
-}
-
-const amountNum = Number(
-  (subTotalNum + taxAmount).toFixed(2)
-);
-
-const paymentLeftNum = Number(
-  Math.max(0, amountNum - advanceNum).toFixed(2)
-);
-
-const paymentStatus =
-  paymentLeftNum <= 0 ? "paid" : "pending";
-
-
-    let Customer_Id = order.Customer_Id;
-const previousAdvance = Number(order.Advance_Payment) || 0;
-if (advanceNum < previousAdvance) {
-  await connection.rollback();
-  return res.status(400).json({
-    success: false,
-    message: `Advance payment cannot be less than previous amount ₹${previousAdvance}`,
-  });
-}
-
-    /* --------------------------------------------------
-       2️⃣ CUSTOMER UPSERT
-    -------------------------------------------------- */
-    if (Customer_Phone) {
-      const [customers] = await connection.query(
-        `SELECT Customer_Id FROM customers WHERE Customer_Phone = ? LIMIT 1`,
-        [Customer_Phone]
-      );
-
-      if (customers.length) {
-        Customer_Id = customers[0].Customer_Id;
-
-        if (Customer_Name && Customer_Name.trim()) {
-          await connection.query(
-            `UPDATE customers SET Customer_Name = ? WHERE Customer_Id = ?`,
-            [Customer_Name.trim(), Customer_Id]
-          );
-        }
-      } else {
-        Customer_Id = await generateNextId(
-          connection,
-          "CUST",
-          "Customer_Id",
-          "customers"
-        );
-
-        await connection.query(
-          `INSERT INTO customers (Customer_Id, Customer_Name, Customer_Phone)
-           VALUES (?, ?, ?)`,
-          [Customer_Id, Customer_Name?.trim() || null, Customer_Phone]
-        );
-      }
-    }
-
-    /* --------------------------------------------------
-       3️⃣ ITEMS UPDATE (ONLY IF PROVIDED)
-    -------------------------------------------------- */
- /* --------------------------------------------------
-   3️⃣ ITEMS UPDATE (INTENT-AWARE)
--------------------------------------------------- */
-// const itemsProvided = Array.isArray(items);
-// const hasItems = itemsProvided && items.length > 0;
-
-// ✅ If frontend explicitly sent items (even empty array)
-if (itemsProvided) {
-
-  // 🔥 Always delete old items
-  await connection.query(
-    `DELETE FROM pre_booked_order_items
-     WHERE Pre_Booked_Order_Id = ?`,
-    [Pre_Booked_Order_Id]
-  );
-
-  // 🔥 Insert again ONLY if items exist
-  if (hasItems) {
-    for (const item of items) {
-      const [[dbItem]] = await connection.query(
-        `SELECT Item_Id FROM add_food_item WHERE Item_Name = ? LIMIT 1`,
-        [item.Item_Name]
-      );
-
-      if (!dbItem) {
-        await connection.rollback();
-        return res.status(400).json({
-          success: false,
-          message: `Item not found: ${item.Item_Name}`,
-        });
-      }
-
-      const Pre_Booked_Order_Item_Id = await generateNextId(
-        connection,
-        "PRBODRITM",
-        "Pre_Booked_Order_Item_Id",
-        "pre_booked_order_items"
-      );
-
-      await connection.query(
-        `INSERT INTO pre_booked_order_items
-         (Pre_Booked_Order_Item_Id, Pre_Booked_Order_Id, Item_Id, Item_Name,
-          Quantity, Price, Amount)
-         VALUES (?, ?, ?, ?, ?, ?, ?)`,
-        [
-          Pre_Booked_Order_Item_Id,
-          Pre_Booked_Order_Id,
-          dbItem.Item_Id,
-          item.Item_Name,
-          Number(item.Item_Quantity),
-          Number(item.Item_Price || 0),
-          Number(item.Amount),
-        ]
-      );
-    }
-  }
-}
-
-
-    
-
-    /* --------------------------------------------------
-   4️⃣ UPDATE ORDER (NO RECALCULATION)
--------------------------------------------------- */
-
-
-// const paymentStatus = paymentLeftNum <= 0 ? "paid" : "pending";
-
-await connection.query(
-  `UPDATE pre_booked_orders
-   SET Customer_Id = ?,
-       Booking_Date = ?,
-       Booking_Time = ?,
-       Address = ?,
-       Order_Type = ?,
-       Sub_Total = ?,
-       Tax_Type = ?,
-       Tax_Amount = ?,
-       Amount = ?,
-       Advance_Payment = ?,
-       Payment_Left = ?,
-       Payment_Status = ?
-   WHERE Pre_Booked_Order_Id = ?`,
-  [
-    Customer_Id,
-    Booking_Date,
-    Booking_Time,
-    Address,
-    Order_Type,
-    subTotalNum,
-    invoiceTaxType,
-    taxAmount,
-    amountNum,
-    advanceNum,
-    paymentLeftNum,
-    paymentStatus,
-    Pre_Booked_Order_Id,
-  ]
-);
-
-/* --------------------------------------------------
-   5️⃣ UPDATE TABLES (DIFF-BASED, SAFE)
--------------------------------------------------- */
-
-
-
-if (String(order.Status).toLowerCase() === "pending") {
-if (Order_Type === "takeaway") {
-  await connection.query(
-    `DELETE FROM pre_booked_order_tables
-     WHERE Pre_Booked_Order_Id = ?`,
-    [Pre_Booked_Order_Id]
-  );
-}
-
-// DINE-IN: selected tables are optional
-else if (Order_Type === "dine-in") {
-  const incomingTableNames = Array.isArray(Table_Names)
-    ? [
-        ...new Set(
-          Table_Names
-            .filter(
-              (name) =>
-                typeof name === "string" && name.trim() !== ""
-            )
-            .map((name) => name.trim())
-        ),
-      ]
-    : [];
-
-  // Get currently assigned tables
-  const [existingRows] = await connection.query(
-    `SELECT t.Table_Name
-     FROM pre_booked_order_tables pbot
-     JOIN add_table t ON t.Table_Id = pbot.Table_Id
-     WHERE pbot.Pre_Booked_Order_Id = ?`,
-    [Pre_Booked_Order_Id]
-  );
-
-  const existingTableNames = existingRows.map(
-    (row) => row.Table_Name
-  );
-
-  // Remove assignments that are no longer selected
-  const tablesToRemove = existingTableNames.filter(
-    (name) => !incomingTableNames.includes(name)
-  );
-
-  if (tablesToRemove.length > 0) {
-    await connection.query(
-      `DELETE pbot
-       FROM pre_booked_order_tables pbot
-       JOIN add_table t ON t.Table_Id = pbot.Table_Id
-       WHERE pbot.Pre_Booked_Order_Id = ?
-         AND t.Table_Name IN (?)`,
-      [Pre_Booked_Order_Id, tablesToRemove]
-    );
-  }
-
-  // Add newly selected tables
-  const tablesToAdd = incomingTableNames.filter(
-    (name) => !existingTableNames.includes(name)
-  );
-
-  for (const tableName of tablesToAdd) {
-    const [[table]] = await connection.query(
-      `SELECT Table_Id
-       FROM add_table
-       WHERE Table_Name = ?
-       LIMIT 1`,
-      [tableName]
-    );
-
-    if (!table) {
+    if (
+      !Number.isFinite(advanceNum) ||
+      advanceNum < 0
+    ) {
       await connection.rollback();
 
       return res.status(400).json({
         success: false,
-        message: `Selected table "${tableName}" does not exist.`,
+        message: "Invalid advance payment",
       });
     }
 
-    const Pre_Booked_Order_Table_Id = await generateNextId(
-      connection,
-      "PRBODRTBL",
-      "Pre_Booked_Order_Table_Id",
-      "pre_booked_order_tables"
+    if (advanceNum < previousAdvance) {
+      await connection.rollback();
+
+      return res.status(400).json({
+        success: false,
+        message: `Advance payment cannot be less than previous amount ₹${previousAdvance}`,
+      });
+    }
+
+    // ================= GST CALCULATION =================
+
+    const [activeTaxRows] = await connection.execute(
+      `SELECT tax_type
+       FROM tax_settings
+       WHERE is_active = 1
+       LIMIT 1`
     );
+
+    const taxType = activeTaxRows.length
+      ? activeTaxRows[0].tax_type
+      : null;
+
+    const taxMatch = String(taxType || "").trim().match(
+      /^GST\s*(\d+(?:\.\d+)?)\s*%?$/i
+    );
+
+    const taxRate = taxMatch
+      ? Number(taxMatch[1])
+      : 0;
+
+    if (taxType && !taxMatch) {
+      throw new Error(`Invalid GST tax type: ${taxType}`);
+    }
+
+    // ================= ITEM SUBTOTAL =================
+
+    let subTotalNum = 0;
+
+    if (itemsProvided) {
+      // Calculate subtotal from incoming excluding-GST prices.
+
+      for (const item of items) {
+        const price = Number(
+          item.Item_Price_Without_GST ?? item.Item_Price
+        );
+
+        const quantity = Number(item.Item_Quantity);
+
+        // Frontend already sends excluding-GST price.
+        item.Item_Price = price;
+        item.Item_Price_Without_GST = price;
+
+        item.Amount = round2(price * quantity);
+
+        subTotalNum += item.Amount;
+      }
+    } else {
+      // If items are not sent, calculate from existing saved items.
+
+      const [existingItems] = await connection.query(
+        `SELECT Price, Quantity
+         FROM pre_booked_order_items
+         WHERE Pre_Booked_Order_Id = ?`,
+        [Pre_Booked_Order_Id]
+      );
+
+      for (const item of existingItems) {
+        subTotalNum += round2(
+          Number(item.Price) * Number(item.Quantity)
+        );
+      }
+    }
+
+    subTotalNum = round2(subTotalNum);
+
+    // ================= TAXABLE AMOUNT =================
+
+    // No discount or delivery charges in pre-book calculation.
+    const taxableAmount = round2(subTotalNum);
+
+    // ================= CGST AND SGST =================
+
+    const cgstAmount = round2(
+      (taxableAmount * (taxRate / 2)) / 100
+    );
+
+    const sgstAmount = round2(
+      (taxableAmount * (taxRate / 2)) / 100
+    );
+
+    const taxAmount = round2(
+      cgstAmount + sgstAmount
+    );
+
+    // ================= TOTAL AMOUNT =================
+
+    const amountNum = round2(
+      taxableAmount + taxAmount
+    );
+
+    const paymentLeftNum = round2(
+      Math.max(0, amountNum - advanceNum)
+    );
+
+    const paymentStatus =
+      paymentLeftNum <= 0 ? "paid" : "pending";
+
+    // ================= CUSTOMER UPSERT =================
+
+    let Customer_Id = order.Customer_Id;
+
+    const [customers] = await connection.query(
+      `SELECT Customer_Id
+       FROM customers
+       WHERE Customer_Phone = ?
+       LIMIT 1`,
+      [Customer_Phone]
+    );
+
+    if (customers.length) {
+      Customer_Id = customers[0].Customer_Id;
+
+      if (Customer_Name && Customer_Name.trim()) {
+        await connection.query(
+          `UPDATE customers
+           SET Customer_Name = ?
+           WHERE Customer_Id = ?`,
+          [Customer_Name.trim(), Customer_Id]
+        );
+      }
+    } else {
+      Customer_Id = await generateNextId(
+        connection,
+        "CUST",
+        "Customer_Id",
+        "customers"
+      );
+
+      await connection.query(
+        `INSERT INTO customers
+        (
+          Customer_Id,
+          Customer_Name,
+          Customer_Phone
+        )
+        VALUES (?, ?, ?)`,
+        [
+          Customer_Id,
+          Customer_Name?.trim() || null,
+          Customer_Phone,
+        ]
+      );
+    }
+
+    // ================= ITEMS UPDATE =================
+
+    if (itemsProvided) {
+      // Delete old items.
+
+      await connection.query(
+        `DELETE FROM pre_booked_order_items
+         WHERE Pre_Booked_Order_Id = ?`,
+        [Pre_Booked_Order_Id]
+      );
+
+      // Insert updated items.
+
+      for (const item of items) {
+        const [[dbItem]] = await connection.query(
+          `SELECT Item_Id
+           FROM add_food_item
+           WHERE Item_Name = ?
+           LIMIT 1`,
+          [item.Item_Name]
+        );
+
+        if (!dbItem) {
+          await connection.rollback();
+
+          return res.status(400).json({
+            success: false,
+            message: `Item not found: ${item.Item_Name}`,
+          });
+        }
+
+        const Pre_Booked_Order_Item_Id = await generateNextId(
+          connection,
+          "PRBODRITM",
+          "Pre_Booked_Order_Item_Id",
+          "pre_booked_order_items"
+        );
+
+        await connection.query(
+          `INSERT INTO pre_booked_order_items
+          (
+            Pre_Booked_Order_Item_Id,
+            Pre_Booked_Order_Id,
+            Item_Id,
+            Item_Name,
+            Quantity,
+            Price,
+            Amount
+          )
+          VALUES (?, ?, ?, ?, ?, ?, ?)`,
+          [
+            Pre_Booked_Order_Item_Id,
+            Pre_Booked_Order_Id,
+            dbItem.Item_Id,
+            item.Item_Name,
+            Number(item.Item_Quantity),
+            item.Item_Price,
+            item.Amount,
+          ]
+        );
+      }
+    }
+
+    // ================= UPDATE PRE-BOOK ORDER =================
 
     await connection.query(
-      `INSERT INTO pre_booked_order_tables
-       (Pre_Booked_Order_Table_Id, Pre_Booked_Order_Id, Table_Id)
-       VALUES (?, ?, ?)`,
+      `UPDATE pre_booked_orders
+       SET Customer_Id = ?,
+           Booking_Date = ?,
+           Booking_Time = ?,
+           Address = ?,
+           Order_Type = ?,
+           Sub_Total = ?,
+           Tax_Type = ?,
+           Taxable_Amount = ?,
+           CGST_Amount = ?,
+           SGST_Amount = ?,
+           Tax_Amount = ?,
+           Amount = ?,
+           Advance_Payment = ?,
+           Payment_Left = ?,
+           Payment_Status = ?
+       WHERE Pre_Booked_Order_Id = ?`,
       [
-        Pre_Booked_Order_Table_Id,
+        Customer_Id,
+        Booking_Date,
+        Booking_Time,
+        Address,
+        Order_Type,
+        subTotalNum,
+        taxType,
+        taxableAmount,
+        cgstAmount,
+        sgstAmount,
+        taxAmount,
+        amountNum,
+        advanceNum,
+        paymentLeftNum,
+        paymentStatus,
         Pre_Booked_Order_Id,
-        table.Table_Id,
       ]
     );
-  }
-}
-}
 
+    // ================= UPDATE TABLES =================
+
+    if (String(order.Status).toLowerCase() === "pending") {
+
+      if (Order_Type === "takeaway") {
+        await connection.query(
+          `DELETE FROM pre_booked_order_tables
+           WHERE Pre_Booked_Order_Id = ?`,
+          [Pre_Booked_Order_Id]
+        );
+      }
+
+      else if (Order_Type === "dine-in") {
+        const incomingTableNames = Array.isArray(Table_Names)
+          ? [
+              ...new Set(
+                Table_Names
+                  .filter(
+                    (name) =>
+                      typeof name === "string" &&
+                      name.trim() !== ""
+                  )
+                  .map((name) => name.trim())
+              ),
+            ]
+          : [];
+
+        // Get existing assigned tables.
+
+        const [existingRows] = await connection.query(
+          `SELECT t.Table_Name
+           FROM pre_booked_order_tables pbot
+           JOIN add_table t
+             ON t.Table_Id = pbot.Table_Id
+           WHERE pbot.Pre_Booked_Order_Id = ?`,
+          [Pre_Booked_Order_Id]
+        );
+
+        const existingTableNames = existingRows.map(
+          (row) => row.Table_Name
+        );
+
+        // Remove tables no longer selected.
+
+        const tablesToRemove = existingTableNames.filter(
+          (name) => !incomingTableNames.includes(name)
+        );
+
+        if (tablesToRemove.length > 0) {
+          await connection.query(
+            `DELETE pbot
+             FROM pre_booked_order_tables pbot
+             JOIN add_table t
+               ON t.Table_Id = pbot.Table_Id
+             WHERE pbot.Pre_Booked_Order_Id = ?
+               AND t.Table_Name IN (?)`,
+            [Pre_Booked_Order_Id, tablesToRemove]
+          );
+        }
+
+        // Add newly selected tables.
+
+        const tablesToAdd = incomingTableNames.filter(
+          (name) => !existingTableNames.includes(name)
+        );
+
+        for (const tableName of tablesToAdd) {
+          const [[table]] = await connection.query(
+            `SELECT Table_Id
+             FROM add_table
+             WHERE Table_Name = ?
+             LIMIT 1`,
+            [tableName]
+          );
+
+          if (!table) {
+            await connection.rollback();
+
+            return res.status(400).json({
+              success: false,
+              message: `Selected table "${tableName}" does not exist.`,
+            });
+          }
+
+          const Pre_Booked_Order_Table_Id = await generateNextId(
+            connection,
+            "PRBODRTBL",
+            "Pre_Booked_Order_Table_Id",
+            "pre_booked_order_tables"
+          );
+
+          await connection.query(
+            `INSERT INTO pre_booked_order_tables
+            (
+              Pre_Booked_Order_Table_Id,
+              Pre_Booked_Order_Id,
+              Table_Id
+            )
+            VALUES (?, ?, ?)`,
+            [
+              Pre_Booked_Order_Table_Id,
+              Pre_Booked_Order_Id,
+              table.Table_Id,
+            ]
+          );
+        }
+      }
+    }
+
+    // ================= RECEIPT ITEMS =================
+
+    const [receiptItems] = await connection.query(
+      `SELECT
+         Item_Name,
+         Quantity AS Item_Quantity,
+         Price AS Item_Price,
+         Amount
+       FROM pre_booked_order_items
+       WHERE Pre_Booked_Order_Id = ?`,
+      [Pre_Booked_Order_Id]
+    );
+
+    // ================= COMMIT =================
 
     await connection.commit();
-io.emit("prebooking_updated", {
-  action: "updated",
-  Pre_Booked_Order_Id,
-  Table_Names: Order_Type === "dine-in" ? Table_Names : [],
-  Booking_Date,
-  Booking_Time,
-  Order_Type,
-});
+
+    // ================= SOCKET EVENT =================
+
+    io.emit("prebooking_updated", {
+      action: "updated",
+      Pre_Booked_Order_Id,
+      Table_Names: Order_Type === "dine-in" ? Table_Names : [],
+      Booking_Date,
+      Booking_Time,
+      Order_Type,
+    });
+
+    // ================= RESPONSE =================
+
     return res.status(200).json({
       success: true,
       message: "Pre-book order updated successfully",
+
+      preBookOrder: {
+        Pre_Booked_Order_Id,
+
+        Customer_Id,
+        Customer_Name,
+        Customer_Phone,
+        Address,
+
+        Booking_Date,
+        Booking_Time,
+        Order_Type,
+
+        Sub_Total: subTotalNum,
+
+        Tax_Type: taxType,
+        Taxable_Amount: taxableAmount,
+        CGST_Amount: cgstAmount,
+        SGST_Amount: sgstAmount,
+        Tax_Amount: taxAmount,
+
+        Amount: amountNum,
+
+        Advance_Payment: advanceNum,
+        Payment_Left: paymentLeftNum,
+        Payment_Status: paymentStatus,
+
+        Table_Names:
+          Order_Type === "dine-in" ? Table_Names : [],
+
+        items: receiptItems,
+      },
     });
 
   } catch (err) {
-    if (connection) await connection.rollback();
-    console.error("❌ Error updating pre-book order:", err);
-    next(err);
-  } finally {
-    if (connection) connection.release();
-  }
+    if (connection) {
+      await connection.rollback();
+    }
 
-}
+    console.error("Error updating pre-book order:", err);
+    next(err);
+
+  } finally {
+    if (connection) {
+      connection.release();
+    }
+  }
+};
+
+
 
  const cancelPreBookOrder = async (req, res, next) => {
   let connection;
@@ -10603,6 +10496,467 @@ io.emit("prebooking_updated", {
 
 
 
+// const confirmPreOrderBillPaidAndInvoiceGenerated = async (req, res, next) => {
+//   let connection;
+
+//   try {
+//     const { Pre_Book_Order_Id } = req.params;
+
+//     const {
+//       Customer_Name,
+//       Customer_Phone,
+//       Discount_Type,
+//       Discount,
+//       Service_Charge,
+//       Service_Charge_Type,
+//       Payment_Type,
+//     } = req.body;
+
+//     /* ---------------- VALIDATION ---------------- */
+
+//     if (!Pre_Book_Order_Id) {
+//       return res.status(400).json({
+//         success: false,
+//         message: "Pre-book order ID missing",
+//       });
+//     }
+
+//     const normalizedCustomerName =
+//       Customer_Name && Customer_Name.trim() !== ""
+//         ? Customer_Name.trim()
+//         : null;
+
+//     connection = await db.getConnection();
+//     await connection.beginTransaction();
+
+//     /* ---------------- 1. LOCK PRE-BOOK ORDER ---------------- */
+
+//    const [[preBookOrder]] = await connection.query(
+//   `SELECT
+//       Sub_Total,
+//       Advance_Payment,
+//       Payment_Left,
+//       Tax_Type,
+//       Tax_Amount
+//    FROM pre_booked_orders
+//    WHERE Pre_Booked_Order_Id = ?
+//    FOR UPDATE`,
+//   [Pre_Book_Order_Id]
+// );
+
+//     if (!preBookOrder) {
+//       await connection.rollback();
+
+//       return res.status(404).json({
+//         success: false,
+//         message: "Pre-book order not found",
+//       });
+//     }
+
+//     const subTotal = Number(preBookOrder.Sub_Total || 0);
+
+//     if (!Number.isFinite(subTotal) || subTotal < 0) {
+//       await connection.rollback();
+
+//       return res.status(400).json({
+//         success: false,
+//         message: "Invalid pre-book subtotal",
+//       });
+//     }
+
+    
+
+   
+
+
+// /* ---------------- 2. FETCH ACTIVE TAX TYPE ---------------- */
+
+// const [activeTaxRows] = await connection.execute(
+//   `SELECT tax_type
+//    FROM tax_settings
+//    WHERE is_active = 1
+//    LIMIT 1`
+// );
+
+// const invoiceTaxType = activeTaxRows.length
+//   ? activeTaxRows[0].tax_type
+//   : "NONE";
+
+// const taxMatch = String(invoiceTaxType || "")
+//   .trim()
+//   .toUpperCase()
+//   .match(/^(GST|IGST)\s*(\d+(?:\.\d+)?)\s*%?$/);
+
+// const taxRate = taxMatch ? Number(taxMatch[2]) : 0;
+
+// /* ---------------- 3. SUBTOTAL ---------------- */
+
+// const subtotal = Number(subTotal.toFixed(2));
+
+// /* ---------------- 4. MANUAL DISCOUNT ---------------- */
+
+// const discountValue = Number(Discount || 0);
+
+// if (!Number.isFinite(discountValue) || discountValue < 0) {
+//   await connection.rollback();
+//   return res.status(400).json({
+//     success: false,
+//     message: "Invalid discount value",
+//   });
+// }
+
+// if (
+//   Discount_Type === "percentage" &&
+//   discountValue > 100
+// ) {
+//   await connection.rollback();
+//   return res.status(400).json({
+//     success: false,
+//     message: "Discount percentage cannot exceed 100",
+//   });
+// }
+
+// const actualDiscountAmount = Number(
+//   Math.min(
+//     subtotal,
+//     Math.max(
+//       0,
+//       Discount_Type === "percentage"
+//         ? (subtotal * discountValue) / 100
+//         : discountValue
+//     )
+//   ).toFixed(2)
+// );
+
+// const amountAfterManualDiscount = Number(
+//   (subtotal - actualDiscountAmount).toFixed(2)
+// );
+
+// /* ---------------- 5. SERVICE CHARGE ---------------- */
+
+// const serviceChargeValue = Number(Service_Charge || 0);
+
+// if (!Number.isFinite(serviceChargeValue) || serviceChargeValue < 0) {
+//   await connection.rollback();
+//   return res.status(400).json({
+//     success: false,
+//     message: "Invalid service charge",
+//   });
+// }
+
+// const normalizedServiceChargeType = String(
+//   Service_Charge_Type || ""
+// ).trim().toUpperCase();
+
+// let actualServiceCharge = 0;
+
+// if (
+//   normalizedServiceChargeType === "PERCENTAGE" ||
+//   normalizedServiceChargeType === "PERCENT"
+// ) {
+//   if (serviceChargeValue > 100) {
+//     await connection.rollback();
+//     return res.status(400).json({
+//       success: false,
+//       message: "Service charge percentage cannot exceed 100",
+//     });
+//   }
+
+//   actualServiceCharge =
+//     (amountAfterManualDiscount * serviceChargeValue) / 100;
+// } else {
+//   actualServiceCharge = serviceChargeValue;
+// }
+
+// actualServiceCharge = Number(actualServiceCharge.toFixed(2));
+
+// /* ---------------- 6. TAXABLE AMOUNT ---------------- */
+
+// const taxableAmount = Number(
+//   (amountAfterManualDiscount + actualServiceCharge).toFixed(2)
+// );
+
+// /* ---------------- 7. GST ON TAXABLE AMOUNT ---------------- */
+
+// const taxAmount = Number(
+//   ((taxableAmount * taxRate) / 100).toFixed(2)
+// );
+
+// let cgstAmount = 0;
+// let sgstAmount = 0;
+// //let igstAmount = 0;
+
+// if (invoiceTaxType.toUpperCase().startsWith("GST")) {
+//   cgstAmount = Number((taxAmount / 2).toFixed(2));
+//   sgstAmount = Number((taxAmount - cgstAmount).toFixed(2));
+// } 
+// // else if (invoiceTaxType.toUpperCase().startsWith("IGST")) {
+// //   igstAmount = taxAmount;
+// // }
+
+// /* ---------------- 8. FINAL AMOUNT ---------------- */
+
+// const calculatedFinalAmount = Number(
+//   (taxableAmount + taxAmount).toFixed(2)
+// );
+
+// const amountAfterGST = Number(
+//   (taxableAmount + taxAmount).toFixed(2)
+// );
+    
+//     /* ---------------- 6. PAYMENT LEFT ---------------- */
+
+//    const advancePayment = Number(
+//   preBookOrder.Advance_Payment || 0
+// );
+
+//     const calculatedPaymentLeft = Number(
+//       Math.max(0, calculatedFinalAmount - advancePayment).toFixed(2)
+//     );
+
+//     const paymentStatus =
+//       calculatedPaymentLeft <= 0 ? "paid" : "pending";
+
+//     /* ---------------- 7. GENERATE INVOICE ID ---------------- */
+
+//     const Pre_Book_Invoice_Id = await generateNextId(
+//       connection,
+//       "PRBINV",
+//       "Pre_Book_Invoice_Id",
+//       "pre_book_orders_invoices"
+//     );
+
+//     /* ---------------- 8. FINANCIAL YEAR ---------------- */
+
+//     const [fy] = await connection.query(
+//       `SELECT Financial_Year
+//        FROM financial_year
+//        WHERE Current_Financial_Year = 1
+//        LIMIT 1`
+//     );
+
+//     if (fy.length === 0) {
+//       await connection.rollback();
+
+//       return res.status(400).json({
+//         success: false,
+//         message: "No active financial year found",
+//       });
+//     }
+
+//     const activeFY = fy[0].Financial_Year;
+
+//     /* ---------------- 9. CUSTOMER (OPTIONAL) ---------------- */
+
+//     let Customer_Id = null;
+
+//     if (Customer_Phone) {
+//       const [customers] = await connection.query(
+//         `SELECT Customer_Id
+//          FROM customers
+//          WHERE Customer_Phone = ?
+//          LIMIT 1`,
+//         [Customer_Phone]
+//       );
+
+//       if (customers.length === 0) {
+//         Customer_Id = await generateNextId(
+//           connection,
+//           "CUST",
+//           "Customer_Id",
+//           "customers"
+//         );
+
+//         await connection.query(
+//           `INSERT INTO customers
+//            (Customer_Id, Customer_Name, Customer_Phone)
+//            VALUES (?, ?, ?)`,
+//           [
+//             Customer_Id,
+//             normalizedCustomerName,
+//             Customer_Phone,
+//           ]
+//         );
+//       } else {
+//         Customer_Id = customers[0].Customer_Id;
+
+//         if (normalizedCustomerName) {
+//           await connection.query(
+//             `UPDATE customers
+//              SET Customer_Name = ?
+//              WHERE Customer_Id = ?`,
+//             [normalizedCustomerName, Customer_Id]
+//           );
+//         }
+//       }
+
+//       await connection.query(
+//         `UPDATE pre_booked_orders
+//          SET Customer_Id = ?
+//          WHERE Pre_Booked_Order_Id = ?`,
+//         [Customer_Id, Pre_Book_Order_Id]
+//       );
+//     }
+
+//     /* ---------------- 10. CREATE INVOICE ---------------- */
+
+//     await connection.query(
+//       `INSERT INTO pre_book_orders_invoices
+//       (
+//         Pre_Book_Invoice_Id,
+//         Pre_Book_Order_Id,
+//         Pre_Book_Invoice_Date,
+//         Financial_Year,
+//         Customer_Id,
+//         Tax_Type,
+//         Tax_Amount,
+//         Discount_Type,
+//         Discount,
+//         Service_Charge,
+//         Amount,
+//         Payment_Type
+//       )
+//       VALUES (?, ?, NOW(), ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+//       [
+//         Pre_Book_Invoice_Id,
+//         Pre_Book_Order_Id,
+//         activeFY,
+//         Customer_Id,
+//         invoiceTaxType,
+//         taxAmount,
+//         Discount_Type ?? "percentage",
+//         discountValue,
+//         actualServiceCharge,
+//         calculatedFinalAmount,
+//         Payment_Type,
+//       ]
+//     );
+
+//     /* ---------------- 11. UPDATE PRE-BOOK ORDER ---------------- */
+
+//     await connection.query(
+//       `UPDATE pre_booked_orders
+//        SET
+//          payment_left = ?,
+//          Payment_Status = ?,
+//          Status = 'completed'
+//        WHERE Pre_Booked_Order_Id = ?`,
+//       [
+//         calculatedPaymentLeft,
+//         paymentStatus,
+//         Pre_Book_Order_Id,
+//       ]
+//     );
+
+//     /* ---------------- 12. FREE PRE-BOOKED TABLES ---------------- */
+
+//     const [tableRows] = await connection.execute(
+//       `SELECT pbot.Table_Id, t.Table_Name
+//        FROM pre_booked_order_tables pbot
+//        INNER JOIN add_table t
+//          ON t.Table_Id = pbot.Table_Id
+//        WHERE pbot.Pre_Booked_Order_Id = ?`,
+//       [Pre_Book_Order_Id]
+//     );
+
+//     const tableIds = tableRows
+//       .map((row) => row.Table_Id)
+//       .filter(Boolean);
+
+//     const tableNames = tableRows
+//       .map((row) => row.Table_Name)
+//       .filter(Boolean);
+
+//     if (tableIds.length > 0) {
+//       await connection.query(
+//         `UPDATE add_table
+//          SET Status = 'available',
+//              Start_Time = NULL,
+//              End_Time = NOW()
+//          WHERE Table_Id IN (?)`,
+//         [tableIds]
+//       );
+//     }
+
+//     /* ---------------- 13. COMMIT ---------------- */
+
+//     await connection.commit();
+
+//     const tableLabel = tableNames.length
+//       ? tableNames.join(", ")
+//       : "the table";
+
+//     const tableReadyMessage =
+//       tableNames.length === 1
+//         ? `Table ${tableLabel} is now ready for a new order.`
+//         : `Tables ${tableLabel} are now ready for new orders.`;
+
+//     io.to("all_waiters").emit("table_ready_for_order", {
+//       Pre_Book_Order_Id,
+//       Table_Ids: tableIds,
+//       Table_Names: tableNames,
+//       message: tableReadyMessage,
+//     });
+
+//     io.emit("prebooking_updated", {
+//       Pre_Book_Order_Id,
+//       Table_Ids: tableIds,
+//       Table_Names: tableNames,
+//       Status: "completed",
+//       message: `Pre-book bill generated. ${tableReadyMessage}`,
+//     });
+
+//     return res.status(200).json({
+//       success: true,
+//       message: "Invoice generated and pre-book order completed",
+
+//       invoice: {
+//         Pre_Book_Invoice_Id,
+//         Pre_Book_Order_Id,
+//         Customer_Id,
+//         Sub_Total: subTotal,
+
+//         Tax_Type: invoiceTaxType,
+//         Tax_Amount: taxAmount,
+//         CGST_Amount: cgstAmount,
+//         SGST_Amount: sgstAmount,
+
+//         Amount_After_GST: amountAfterGST,
+
+//         Discount_Type: Discount_Type ?? "percentage",
+//         Discount: discountValue,
+//         Actual_Discount_Amount: actualDiscountAmount,
+
+//         Service_Charge: actualServiceCharge,
+//         Service_Charge_Type:
+//           normalizedServiceChargeType === "PERCENTAGE" ||
+//           normalizedServiceChargeType === "PERCENT"
+//             ? "percentage"
+//             : "amount",
+
+//         Final_Amount: calculatedFinalAmount,
+
+//         Advance_Payment: advancePayment,
+//         Payment_Left: calculatedPaymentLeft,
+//         Payment_Status: paymentStatus,
+
+//         Payment_Type,
+//         Financial_Year: activeFY,
+//         Invoice_Date: new Date(),
+//         Order_Type: "pre-book",
+//       },
+//     });
+
+//   } catch (err) {
+//     if (connection) await connection.rollback();
+
+//     console.error("❌ Confirm Pre-book Bill Error:", err);
+//     next(err);
+
+//   } finally {
+//     if (connection) connection.release();
+//   }
+// };
 const confirmPreOrderBillPaidAndInvoiceGenerated = async (req, res, next) => {
   let connection;
 
@@ -10619,7 +10973,7 @@ const confirmPreOrderBillPaidAndInvoiceGenerated = async (req, res, next) => {
       Payment_Type,
     } = req.body;
 
-    /* ---------------- VALIDATION ---------------- */
+    /* ---------------- 1. VALIDATION ---------------- */
 
     if (!Pre_Book_Order_Id) {
       return res.status(400).json({
@@ -10636,20 +10990,20 @@ const confirmPreOrderBillPaidAndInvoiceGenerated = async (req, res, next) => {
     connection = await db.getConnection();
     await connection.beginTransaction();
 
-    /* ---------------- 1. LOCK PRE-BOOK ORDER ---------------- */
+    /* ---------------- 2. LOCK PRE-BOOK ORDER ---------------- */
 
-   const [[preBookOrder]] = await connection.query(
-  `SELECT
-      Sub_Total,
-      Advance_Payment,
-      Payment_Left,
-      Tax_Type,
-      Tax_Amount
-   FROM pre_booked_orders
-   WHERE Pre_Booked_Order_Id = ?
-   FOR UPDATE`,
-  [Pre_Book_Order_Id]
-);
+    const [[preBookOrder]] = await connection.query(
+      `SELECT
+          Sub_Total,
+          Advance_Payment,
+          Payment_Left,
+          Tax_Type,
+          Tax_Amount
+       FROM pre_booked_orders
+       WHERE Pre_Booked_Order_Id = ?
+       FOR UPDATE`,
+      [Pre_Book_Order_Id]
+    );
 
     if (!preBookOrder) {
       await connection.rollback();
@@ -10671,160 +11025,174 @@ const confirmPreOrderBillPaidAndInvoiceGenerated = async (req, res, next) => {
       });
     }
 
-    
+    /* ---------------- 3. ACTIVE TAX TYPE ---------------- */
 
-   
+    const [activeTaxRows] = await connection.execute(
+      `SELECT tax_type
+       FROM tax_settings
+       WHERE is_active = 1
+       LIMIT 1`
+    );
 
+    const invoiceTaxType = activeTaxRows.length
+      ? activeTaxRows[0].tax_type
+      : "NONE";
 
-/* ---------------- 2. FETCH ACTIVE TAX TYPE ---------------- */
+    const taxMatch = String(invoiceTaxType || "")
+      .trim()
+      .toUpperCase()
+      .match(/^GST\s*(\d+(?:\.\d+)?)\s*%?$/);
 
-const [activeTaxRows] = await connection.execute(
-  `SELECT tax_type
-   FROM tax_settings
-   WHERE is_active = 1
-   LIMIT 1`
-);
+    const taxRate = taxMatch ? Number(taxMatch[1]) : 0;
 
-const invoiceTaxType = activeTaxRows.length
-  ? activeTaxRows[0].tax_type
-  : "NONE";
+    /* ---------------- 4. ROUNDING HELPER ---------------- */
 
-const taxMatch = String(invoiceTaxType || "")
-  .trim()
-  .toUpperCase()
-  .match(/^(GST|IGST)\s*(\d+(?:\.\d+)?)\s*%?$/);
+    const round2 = (value) =>
+      Number(Number(value || 0).toFixed(2));
 
-const taxRate = taxMatch ? Number(taxMatch[2]) : 0;
+    /* ---------------- 5. SUBTOTAL ---------------- */
 
-/* ---------------- 3. SUBTOTAL ---------------- */
+    const calculatedSubTotal = round2(subTotal);
 
-const subtotal = Number(subTotal.toFixed(2));
+    /* ---------------- 6. MANUAL DISCOUNT ---------------- */
 
-/* ---------------- 4. MANUAL DISCOUNT ---------------- */
+    const discountValue = Number(Discount || 0);
 
-const discountValue = Number(Discount || 0);
+    if (!Number.isFinite(discountValue) || discountValue < 0) {
+      await connection.rollback();
 
-if (!Number.isFinite(discountValue) || discountValue < 0) {
-  await connection.rollback();
-  return res.status(400).json({
-    success: false,
-    message: "Invalid discount value",
-  });
-}
+      return res.status(400).json({
+        success: false,
+        message: "Invalid discount value",
+      });
+    }
 
-if (
-  Discount_Type === "percentage" &&
-  discountValue > 100
-) {
-  await connection.rollback();
-  return res.status(400).json({
-    success: false,
-    message: "Discount percentage cannot exceed 100",
-  });
-}
+    if (
+      Discount_Type === "percentage" &&
+      discountValue > 100
+    ) {
+      await connection.rollback();
 
-const actualDiscountAmount = Number(
-  Math.min(
-    subtotal,
-    Math.max(
-      0,
+      return res.status(400).json({
+        success: false,
+        message: "Discount percentage cannot exceed 100",
+      });
+    }
+
+    let actualDiscountAmount =
       Discount_Type === "percentage"
-        ? (subtotal * discountValue) / 100
-        : discountValue
+        ? (calculatedSubTotal * discountValue) / 100
+        : discountValue;
+
+    actualDiscountAmount = round2(
+      Math.min(
+        calculatedSubTotal,
+        Math.max(0, actualDiscountAmount)
+      )
+    );
+
+    const amountAfterManualDiscount = round2(
+      calculatedSubTotal - actualDiscountAmount
+    );
+
+    /* ---------------- 7. SERVICE CHARGE ---------------- */
+
+    const serviceChargeValue = Number(Service_Charge || 0);
+
+    if (
+      !Number.isFinite(serviceChargeValue) ||
+      serviceChargeValue < 0
+    ) {
+      await connection.rollback();
+
+      return res.status(400).json({
+        success: false,
+        message: "Invalid service charge",
+      });
+    }
+
+    const normalizedServiceChargeType = String(
+      Service_Charge_Type || ""
     )
-  ).toFixed(2)
-);
+      .trim()
+      .toUpperCase();
 
-const amountAfterManualDiscount = Number(
-  (subtotal - actualDiscountAmount).toFixed(2)
-);
+    let actualServiceCharge = 0;
 
-/* ---------------- 5. SERVICE CHARGE ---------------- */
+    if (
+      normalizedServiceChargeType === "PERCENTAGE" ||
+      normalizedServiceChargeType === "PERCENT"
+    ) {
+      if (serviceChargeValue > 100) {
+        await connection.rollback();
 
-const serviceChargeValue = Number(Service_Charge || 0);
+        return res.status(400).json({
+          success: false,
+          message: "Service charge percentage cannot exceed 100",
+        });
+      }
 
-if (!Number.isFinite(serviceChargeValue) || serviceChargeValue < 0) {
-  await connection.rollback();
-  return res.status(400).json({
-    success: false,
-    message: "Invalid service charge",
-  });
-}
+      actualServiceCharge =
+        (amountAfterManualDiscount * serviceChargeValue) / 100;
+    } else {
+      actualServiceCharge = serviceChargeValue;
+    }
 
-const normalizedServiceChargeType = String(
-  Service_Charge_Type || ""
-).trim().toUpperCase();
+    actualServiceCharge = round2(actualServiceCharge);
 
-let actualServiceCharge = 0;
+    /* ---------------- 8. TAXABLE AMOUNT ---------------- */
 
-if (
-  normalizedServiceChargeType === "PERCENTAGE" ||
-  normalizedServiceChargeType === "PERCENT"
-) {
-  if (serviceChargeValue > 100) {
-    await connection.rollback();
-    return res.status(400).json({
-      success: false,
-      message: "Service charge percentage cannot exceed 100",
-    });
-  }
+    const taxableAmount = round2(
+      Math.max(
+        0,
+        amountAfterManualDiscount + actualServiceCharge
+      )
+    );
 
-  actualServiceCharge =
-    (amountAfterManualDiscount * serviceChargeValue) / 100;
-} else {
-  actualServiceCharge = serviceChargeValue;
-}
+    /* ---------------- 9. GST CALCULATION ---------------- */
 
-actualServiceCharge = Number(actualServiceCharge.toFixed(2));
+    const cgstAmount = round2(
+      (taxableAmount * (taxRate / 2)) / 100
+    );
 
-/* ---------------- 6. TAXABLE AMOUNT ---------------- */
+    const sgstAmount = round2(
+      (taxableAmount * (taxRate / 2)) / 100
+    );
 
-const taxableAmount = Number(
-  (amountAfterManualDiscount + actualServiceCharge).toFixed(2)
-);
+    const taxAmount = round2(
+      cgstAmount + sgstAmount
+    );
 
-/* ---------------- 7. GST ON TAXABLE AMOUNT ---------------- */
+    /* ---------------- 10. AMOUNT BEFORE ROUND OFF ---------------- */
 
-const taxAmount = Number(
-  ((taxableAmount * taxRate) / 100).toFixed(2)
-);
+    const amountBeforeRoundOff = round2(
+      taxableAmount + taxAmount
+    );
 
-let cgstAmount = 0;
-let sgstAmount = 0;
-//let igstAmount = 0;
+    /* ---------------- 11. ROUND OFF ---------------- */
 
-if (invoiceTaxType.toUpperCase().startsWith("GST")) {
-  cgstAmount = Number((taxAmount / 2).toFixed(2));
-  sgstAmount = Number((taxAmount - cgstAmount).toFixed(2));
-} 
-// else if (invoiceTaxType.toUpperCase().startsWith("IGST")) {
-//   igstAmount = taxAmount;
-// }
+    const roundedFinalAmount = Math.round(
+      amountBeforeRoundOff
+    );
 
-/* ---------------- 8. FINAL AMOUNT ---------------- */
+    const roundOff = round2(
+      roundedFinalAmount - amountBeforeRoundOff
+    );
 
-const calculatedFinalAmount = Number(
-  (taxableAmount + taxAmount).toFixed(2)
-);
+    /* ---------------- 12. PAYMENT LEFT ---------------- */
 
-const amountAfterGST = Number(
-  (taxableAmount + taxAmount).toFixed(2)
-);
-    
-    /* ---------------- 6. PAYMENT LEFT ---------------- */
+    const advancePayment = round2(
+      preBookOrder.Advance_Payment || 0
+    );
 
-   const advancePayment = Number(
-  preBookOrder.Advance_Payment || 0
-);
-
-    const calculatedPaymentLeft = Number(
-      Math.max(0, calculatedFinalAmount - advancePayment).toFixed(2)
+    const calculatedPaymentLeft = round2(
+      Math.max(0, roundedFinalAmount - advancePayment)
     );
 
     const paymentStatus =
       calculatedPaymentLeft <= 0 ? "paid" : "pending";
 
-    /* ---------------- 7. GENERATE INVOICE ID ---------------- */
+    /* ---------------- 13. GENERATE INVOICE ID ---------------- */
 
     const Pre_Book_Invoice_Id = await generateNextId(
       connection,
@@ -10833,7 +11201,7 @@ const amountAfterGST = Number(
       "pre_book_orders_invoices"
     );
 
-    /* ---------------- 8. FINANCIAL YEAR ---------------- */
+    /* ---------------- 14. FINANCIAL YEAR ---------------- */
 
     const [fy] = await connection.query(
       `SELECT Financial_Year
@@ -10853,7 +11221,7 @@ const amountAfterGST = Number(
 
     const activeFY = fy[0].Financial_Year;
 
-    /* ---------------- 9. CUSTOMER (OPTIONAL) ---------------- */
+    /* ---------------- 15. CUSTOMER (OPTIONAL) ---------------- */
 
     let Customer_Id = null;
 
@@ -10905,7 +11273,7 @@ const amountAfterGST = Number(
       );
     }
 
-    /* ---------------- 10. CREATE INVOICE ---------------- */
+    /* ---------------- 16. CREATE INVOICE ---------------- */
 
     await connection.query(
       `INSERT INTO pre_book_orders_invoices
@@ -10916,30 +11284,40 @@ const amountAfterGST = Number(
         Financial_Year,
         Customer_Id,
         Tax_Type,
+        Taxable_Amount,
+        CGST_Amount,
+        SGST_Amount,
         Tax_Amount,
         Discount_Type,
         Discount,
         Service_Charge,
         Amount,
+        Round_Off,
+        Final_Amount,
         Payment_Type
       )
-      VALUES (?, ?, NOW(), ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      VALUES (?, ?, NOW(), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         Pre_Book_Invoice_Id,
         Pre_Book_Order_Id,
         activeFY,
         Customer_Id,
         invoiceTaxType,
+        taxableAmount,
+        cgstAmount,
+        sgstAmount,
         taxAmount,
         Discount_Type ?? "percentage",
         discountValue,
         actualServiceCharge,
-        calculatedFinalAmount,
+        amountBeforeRoundOff,
+        roundOff,
+        roundedFinalAmount,
         Payment_Type,
       ]
     );
 
-    /* ---------------- 11. UPDATE PRE-BOOK ORDER ---------------- */
+    /* ---------------- 17. UPDATE PRE-BOOK ORDER ---------------- */
 
     await connection.query(
       `UPDATE pre_booked_orders
@@ -10955,7 +11333,7 @@ const amountAfterGST = Number(
       ]
     );
 
-    /* ---------------- 12. FREE PRE-BOOKED TABLES ---------------- */
+    /* ---------------- 18. FREE PRE-BOOKED TABLES ---------------- */
 
     const [tableRows] = await connection.execute(
       `SELECT pbot.Table_Id, t.Table_Name
@@ -10977,15 +11355,16 @@ const amountAfterGST = Number(
     if (tableIds.length > 0) {
       await connection.query(
         `UPDATE add_table
-         SET Status = 'available',
-             Start_Time = NULL,
-             End_Time = NOW()
+         SET
+           Status = 'available',
+           Start_Time = NULL,
+           End_Time = NOW()
          WHERE Table_Id IN (?)`,
         [tableIds]
       );
     }
 
-    /* ---------------- 13. COMMIT ---------------- */
+    /* ---------------- 19. COMMIT ---------------- */
 
     await connection.commit();
 
@@ -11013,6 +11392,8 @@ const amountAfterGST = Number(
       message: `Pre-book bill generated. ${tableReadyMessage}`,
     });
 
+    /* ---------------- 20. RESPONSE ---------------- */
+
     return res.status(200).json({
       success: true,
       message: "Invoice generated and pre-book order completed",
@@ -11021,14 +11402,8 @@ const amountAfterGST = Number(
         Pre_Book_Invoice_Id,
         Pre_Book_Order_Id,
         Customer_Id,
-        Sub_Total: subTotal,
 
-        Tax_Type: invoiceTaxType,
-        Tax_Amount: taxAmount,
-        CGST_Amount: cgstAmount,
-        SGST_Amount: sgstAmount,
-
-        Amount_After_GST: amountAfterGST,
+        Sub_Total: calculatedSubTotal,
 
         Discount_Type: Discount_Type ?? "percentage",
         Discount: discountValue,
@@ -11041,7 +11416,15 @@ const amountAfterGST = Number(
             ? "percentage"
             : "amount",
 
-        Final_Amount: calculatedFinalAmount,
+        Tax_Type: invoiceTaxType,
+        Taxable_Amount: taxableAmount,
+        CGST_Amount: cgstAmount,
+        SGST_Amount: sgstAmount,
+        Tax_Amount: taxAmount,
+
+        Amount: amountBeforeRoundOff,
+        Round_Off: roundOff,
+        Final_Amount: roundedFinalAmount,
 
         Advance_Payment: advancePayment,
         Payment_Left: calculatedPaymentLeft,
@@ -11064,7 +11447,6 @@ const amountAfterGST = Number(
     if (connection) connection.release();
   }
 };
-
 
 
 const updateAndPrintPreBookKOT = async (req, res, next) => {

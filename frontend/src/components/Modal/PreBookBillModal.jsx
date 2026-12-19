@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import {
-  useConfirmPreOrderBillPaidAndInvoiceGeneratedMutation, useGenerateSmsForPreBookedMutation, 
+  useConfirmPreOrderBillPaidAndInvoiceGeneratedMutation, useGenerateSmsForPreBookedMutation,
   useGetAllCustomersQuery, useNextInvoiceNumberQuery
 } from "../../redux/api/Staff/orderApi";
 import { toast } from "react-toastify";
@@ -15,7 +15,7 @@ import { useGetActiveTaxTypeQuery } from "../../redux/api/itemApi";
 
 
 export default function PreBookBillModal({ onClose, orderDetails, Pre_Book_Order_Id, selectedTables }) {
-  //console.log(orderDetails,"orderDetails",Pre_Book_Order_Id);
+  console.log(orderDetails,"orderDetails",Pre_Book_Order_Id);
   // const [activeTab, setActiveTab] = useState("Order Details");  
   const { data: customers } = useGetAllCustomersQuery();
   //console.log(customers,"customers");
@@ -28,7 +28,7 @@ export default function PreBookBillModal({ onClose, orderDetails, Pre_Book_Order
   const { data: invoiceNumberData } = useNextInvoiceNumberQuery();
 
   // const[customerDetails,setCustomerDetails]=useState({})
-  console.log(invoiceNumberData, "invoiceNumberData");
+  //console.log(invoiceNumberData, "invoiceNumberData");
   const [invoiceNumber, setInvoiceNumber] = useState("")
 
   const [confirmPreOrderBillAndInvoiceGenerated, { isLoading: isConfirmingPreOrderBillAndInvoiceGeneratedLoading }] = useConfirmPreOrderBillPaidAndInvoiceGeneratedMutation();
@@ -118,7 +118,6 @@ export default function PreBookBillModal({ onClose, orderDetails, Pre_Book_Order
 
   const roundMoney = (value) =>
     Number(Number(value || 0).toFixed(2));
-
   const getTaxBreakdown = (taxableAmount, taxType) => {
     const amount = Number(taxableAmount || 0);
     const type = String(taxType || "NONE").trim().toUpperCase();
@@ -126,15 +125,14 @@ export default function PreBookBillModal({ onClose, orderDetails, Pre_Book_Order
     if (type === "NONE" || amount <= 0) return [];
 
     const gstMatch = type.match(/^GST\s*(\d+(?:\.\d+)?)\s*%?$/);
-    const igstMatch = type.match(/^IGST\s*(\d+(?:\.\d+)?)\s*%?$/);
+
 
     if (gstMatch) {
       const taxRate = Number(gstMatch[1]);
       const halfRate = taxRate / 2;
 
-      const totalTax = roundMoney((amount * taxRate) / 100);
-      const cgst = roundMoney(totalTax / 2);
-      const sgst = roundMoney(totalTax - cgst);
+      const cgst = roundMoney((amount * halfRate) / 100);
+      const sgst = roundMoney((amount * halfRate) / 100);
 
       return [
         { label: `CGST (${halfRate}%)`, amount: cgst },
@@ -142,14 +140,7 @@ export default function PreBookBillModal({ onClose, orderDetails, Pre_Book_Order
       ];
     }
 
-    if (igstMatch) {
-      const taxRate = Number(igstMatch[1]);
-      const totalTax = roundMoney((amount * taxRate) / 100);
 
-      return [
-        { label: `IGST (${taxRate}%)`, amount: totalTax },
-      ];
-    }
 
     return [];
   };
@@ -162,7 +153,7 @@ export default function PreBookBillModal({ onClose, orderDetails, Pre_Book_Order
     serviceChargeType,
     taxType,
   }) => {
-    // 1. Manual discount BEFORE GST
+    // 1. Manual discount
     let manualDiscount =
       discountType === "percentage"
         ? (subTotal * discountValue) / 100
@@ -178,31 +169,55 @@ export default function PreBookBillModal({ onClose, orderDetails, Pre_Book_Order
     );
 
     // 3. Service charge after discount
-    // const serviceAmount = roundMoney(
-    //   serviceChargeType === "percentage"
-    //     ? (amountAfterDiscount * serviceCharge) / 100
-    //     : serviceCharge
-    // );
-    const serviceAmount = Number(invoiceDetails.Service_Charge) || 0;
+    const serviceAmount = roundMoney(
+      serviceChargeType === "percentage"
+        ? (amountAfterDiscount * serviceCharge) / 100
+        : serviceCharge
+    );
 
     // 4. Taxable amount
     const taxableAmount = roundMoney(
-      amountAfterDiscount + serviceAmount
+      Math.max(0, amountAfterDiscount + serviceAmount)
     );
 
-    // 5. GST on taxable amount
+    // 5. GST calculation
     const taxBreakdown = getTaxBreakdown(
       taxableAmount,
       taxType
     );
 
-    const taxAmount = roundMoney(
-      taxBreakdown.reduce((sum, tax) => sum + tax.amount, 0)
+    const cgstAmount = roundMoney(
+      taxBreakdown.find((tax) =>
+        tax.label.startsWith("CGST")
+      )?.amount || 0
     );
 
-    // 6. Final amount
-    const finalAmount = roundMoney(
+    const sgstAmount = roundMoney(
+      taxBreakdown.find((tax) =>
+        tax.label.startsWith("SGST")
+      )?.amount || 0
+    );
+
+    const igstAmount = roundMoney(
+      taxBreakdown.find((tax) =>
+        tax.label.startsWith("IGST")
+      )?.amount || 0
+    );
+
+    const taxAmount = roundMoney(
+      cgstAmount + sgstAmount + igstAmount
+    );
+
+    // 6. Amount before round-off
+    const amount = roundMoney(
       taxableAmount + taxAmount
+    );
+
+    // 7. Round off to nearest rupee
+    const finalAmount = Math.round(amount);
+
+    const roundOff = roundMoney(
+      finalAmount - amount
     );
 
     return {
@@ -211,8 +226,13 @@ export default function PreBookBillModal({ onClose, orderDetails, Pre_Book_Order
       amountAfterDiscount,
       serviceAmount,
       taxableAmount,
+      cgstAmount,
+      sgstAmount,
+      igstAmount,
       taxAmount,
       taxBreakdown,
+      amount,
+      roundOff,
       finalAmount,
     };
   };
@@ -228,6 +248,15 @@ export default function PreBookBillModal({ onClose, orderDetails, Pre_Book_Order
       taxType: invoiceDetails?.Tax_Type,
     });
 
+  // const currentCalculation = getPreBookTotals();
+
+  // const currentAdvance = Number(
+  //   invoiceDetails?.Advance_Payment || 0
+  // );
+
+  // const currentPaymentLeft = roundMoney(
+  //   currentCalculation.finalAmount - currentAdvance
+  // );
   const currentCalculation = getPreBookTotals();
 
   const currentAdvance = Number(
@@ -420,22 +449,22 @@ export default function PreBookBillModal({ onClose, orderDetails, Pre_Book_Order
 
       const calculation = getPreBookTotals();
 
-const payload = {
-  Customer_Name: watchedCustomerName || null,
-  Customer_Phone: watchedCustomerPhone || null,
+      const payload = {
+        Customer_Name: watchedCustomerName || null,
+        Customer_Phone: watchedCustomerPhone || null,
 
-  Discount: invoiceDetails?.Discount || 0,
-  Discount_Type: invoiceDetails?.Discount_Type ?? "percentage",
+        Discount: invoiceDetails?.Discount || 0,
+        Discount_Type: invoiceDetails?.Discount_Type ?? "percentage",
 
-  Service_Charge: invoiceDetails?.Service_Charge || 0,
-  Service_Charge_Type:
-    invoiceDetails?.Service_Charge_Type ?? "amount",
+        Service_Charge: invoiceDetails?.Service_Charge || 0,
+        Service_Charge_Type:
+          invoiceDetails?.Service_Charge_Type ?? "amount",
 
-  Payment_Type: invoiceDetails?.Payment_Type,
+        Payment_Type: invoiceDetails?.Payment_Type,
 
-  Final_Amount: calculation.finalAmount.toFixed(2),
-  Payment_Left: currentPaymentLeft.toFixed(2),
-};
+        Final_Amount: calculation.finalAmount.toFixed(2),
+        Payment_Left: currentPaymentLeft.toFixed(2),
+      };
 
       console.log(payload, "payload");
 
@@ -450,12 +479,14 @@ const payload = {
       // 🔥 BACKEND RETURNS Pre_Book_Invoice_Id (NOT Invoice_Id)
       // CORRECT
       const preBookInvoiceId = response?.invoice?.Pre_Book_Invoice_Id;
+      const invoice = response?.invoice;
 
 
 
-
+      // setInvoiceNumber(preBookInvoiceId);
+      // printInvoiceWindow(preBookInvoiceId);
       setInvoiceNumber(preBookInvoiceId);
-      printInvoiceWindow(preBookInvoiceId);
+    printInvoiceWindow(invoice);
 
       onClose();
 
@@ -493,20 +524,20 @@ const payload = {
       // };
       const calculation = getPreBookTotals();
 
-const payload = {
-  Customer_Name: watchedCustomerName,
-  Customer_Phone: watchedCustomerPhone,
+      const payload = {
+        Customer_Name: watchedCustomerName,
+        Customer_Phone: watchedCustomerPhone,
 
-  Discount_Type: invoiceDetails?.Discount_Type,
-  Discount: invoiceDetails?.Discount,
+        Discount_Type: invoiceDetails?.Discount_Type,
+        Discount: invoiceDetails?.Discount,
 
-  Service_Charge: invoiceDetails?.Service_Charge,
-  Service_Charge_Type: invoiceDetails?.Service_Charge_Type,
+        Service_Charge: invoiceDetails?.Service_Charge,
+        Service_Charge_Type: invoiceDetails?.Service_Charge_Type,
 
-  Payment_Type: invoiceDetails?.Payment_Type,
-  Final_Amount: calculation.finalAmount.toFixed(2),
-  Payment_Left: currentPaymentLeft.toFixed(2),
-};
+        Payment_Type: invoiceDetails?.Payment_Type,
+        Final_Amount: calculation.finalAmount.toFixed(2),
+        Payment_Left: currentPaymentLeft.toFixed(2),
+      };
 
       console.log(payload, "payload");
 
@@ -535,34 +566,498 @@ const payload = {
   console.log(invoiceDetails, "invoiceDetails");
 
 
-  const printInvoiceWindow = (preBookInvoiceId) => {
-    const getCurrentDate = () =>
-      new Date().toLocaleDateString("en-GB");
+//   const printInvoiceWindow = (preBookInvoiceId) => {
+//     const getCurrentDate = () =>
+//       new Date().toLocaleDateString("en-GB");
 
-    const getCurrentTime = () =>
-      new Date().toLocaleTimeString("en-US", {
-        hour: "2-digit",
-        minute: "2-digit",
-        hour12: true,
-      });
+//     const getCurrentTime = () =>
+//       new Date().toLocaleTimeString("en-US", {
+//         hour: "2-digit",
+//         minute: "2-digit",
+//         hour12: true,
+//       });
 
-    // Calculate everything from the latest invoice details.
-    const calculation = getPreBookTotals();
+//     // Calculate everything from the latest invoice details.
+//     const calculation = getPreBookTotals();
 
-    //const subtotal = calculation.subTotal;
-    const showGST = calculation.taxBreakdown.some(
-      (tax) => tax.amount > 0
-    );
-    //const taxBreakdown = calculation.taxBreakdown;
-    const total = calculation.finalAmount;
+//     //const subtotal = calculation.subTotal;
+//     const showGST = calculation.taxBreakdown.some(
+//       (tax) => tax.amount > 0
+//     );
+//     //const taxBreakdown = calculation.taxBreakdown;
+//     const total = calculation.finalAmount;
 
-    const advance = Number(invoiceDetails?.Advance_Payment || 0);
-    const paymentLeft = roundMoney(total - advance);
+//     const advance = Number(invoiceDetails?.Advance_Payment || 0);
+//     const paymentLeft = roundMoney(total - advance);
 
-    const html = `<!DOCTYPE html>
+//     const html = `<!DOCTYPE html>
+// <html>
+// <head>
+//   <title>Invoice - ${preBookInvoiceId || ""}</title>
+//   <meta charset="UTF-8">
+
+//   <style>
+//     * {
+//       margin: 0;
+//       padding: 0;
+//       box-sizing: border-box;
+//     }
+
+//     body {
+//       font-family: 'Courier New', Courier, monospace;
+//       font-size: 11px;
+//       line-height: 1.3;
+//       font-weight: 700;
+//       color: #000;
+//       width: 58mm;
+//       margin: 0;
+//       padding: 0;
+//       -webkit-print-color-adjust: exact;
+//       print-color-adjust: exact;
+//     }
+
+//     .invoice {
+//       width: 48mm;
+//       margin: 0 auto;
+//       padding: 2mm;
+//     }
+
+//     .invoice-kitchen {
+//       width: 48mm;
+//       margin: 0 auto;
+//       padding: 2mm;
+//       margin-top: 10px;
+//     }
+
+//     .header-center,
+//     .header-middle {
+//       text-align: center;
+//       margin-bottom: 6px;
+//       border-bottom: 1px dashed #000;
+//       padding-bottom: 6px;
+//     }
+
+//     .brand {
+//       font-size: 15px;
+//       font-weight: 800;
+//       letter-spacing: 1px;
+//     }
+
+//     .line {
+//       border-top: 1px dashed #000;
+//       margin: 5px 0;
+//     }
+
+//     .line-solid {
+//       border-top: 1px solid #000;
+//       margin: 5px 0;
+//     }
+
+//     .info-row {
+//       display: flex;
+//       justify-content: space-between;
+//       width: 100%;
+//       font-size: 10px;
+//       margin: 2px 0;
+//     }
+
+//     .info-row.date-time {
+//       font-size: 9px;
+//       font-weight: 700;
+//     }
+
+//     .info-row.date-time span {
+//       white-space: nowrap;
+//     }
+
+//     .info-label {
+//       font-weight: 800;
+//     }
+
+//     /* ITEMS */
+//     .items-header,
+//     .item-row {
+//       display: flex;
+//       justify-content: space-between;
+//       font-size: 10px;
+//       width: 100%;
+//     }
+
+//     .items-header {
+//       border-bottom: 1px solid #000;
+//       padding-bottom: 3px;
+//       font-weight: 800;
+//     }
+
+//     .item-row {
+//       border-bottom: 1px dashed #ccc;
+//       padding: 2px 0;
+//     }
+
+//     .col-no {
+//       width: 5mm;
+//       flex-shrink: 0;
+//     }
+
+//     .item-name {
+//       flex: 1;
+//       padding-right: 2mm;
+//       word-break: break-word;
+//     }
+
+//     .item-qty {
+//       width: 6mm;
+//       text-align: center;
+//       flex-shrink: 0;
+//     }
+
+//     .item-amount {
+//       width: 10mm;
+//       text-align: right;
+//       flex-shrink: 0;
+//     }
+
+//     /* SUMMARY */
+//     .summary {
+//       margin-top: 6px;
+//       font-size: 11px;
+//       width: 100%;
+//     }
+
+//     .summary-row {
+//       display: flex;
+//       justify-content: space-between;
+//       gap: 3px;
+//       margin: 2px 0;
+//     }
+
+//     .summary-row span:first-child {
+//       flex: 1;
+//     }
+
+//     .summary-row span:last-child {
+//       white-space: nowrap;
+//       text-align: right;
+//     }
+
+//     .summary-row.total {
+//       font-size: 13px;
+//       font-weight: 900;
+//       border-top: 1px solid #000;
+//       border-bottom: 2px solid #000;
+//       padding: 4px 0;
+//       margin-top: 4px;
+//     }
+
+//     .footer {
+//       text-align: center;
+//       margin-top: 8px;
+//       padding-top: 6px;
+//       border-top: 1px dashed #000;
+//       font-size: 10px;
+//       font-weight: 700;
+//     }
+
+//     @media print {
+//       @page {
+//         size: 58mm auto;
+//         margin: 0;
+//       }
+//     }
+//   </style>
+// </head>
+
+// <body>
+//   <div class="invoice">
+
+//     <!-- RESTAURANT HEADER -->
+//     <div class="header-center">
+//       <div class="brand">HELLO GUYS</div>
+//       <div>Ph: +91 9903106989</div>
+
+//       <div style="font-size:9px">
+//         Address: Shakuntala Park, Kolkata 700061
+//       </div>
+
+//       <div style="font-size:9px">
+//         FSSAI No: 12826019000014
+//       </div>
+//       ${showGST ? `
+//   <div style="font-size:9px">
+//     GSTIN: 19XXXXXXXXXXXXX
+//   </div>
+// ` : ""}
+//     </div>
+
+//     <!-- CUSTOMER DETAILS -->
+//     ${watchedCustomerName ? `
+//       <div class="info-row">
+//         <span class="info-label">Customer:</span>
+//         <span>${watchedCustomerName}</span>
+//       </div>
+//     ` : ""}
+
+//     ${watchedCustomerPhone ? `
+//       <div class="info-row">
+//         <span class="info-label">Phone:</span>
+//         <span>${watchedCustomerPhone}</span>
+//       </div>
+//     ` : ""}
+
+//     <div class="line"></div>
+
+//     <!-- TABLE DETAILS -->
+//     ${selectedTables?.length > 0 ? `
+//       <div class="header-middle">
+//         <b>TABLE: ${Array.isArray(selectedTables)
+//           ? selectedTables.join(", ")
+//           : ""
+//         }</b>
+//       </div>
+//     ` : ""}
+
+//     <!-- DATE AND TIME -->
+//     <div class="info-row date-time">
+//       <span><b>Date:</b> ${getCurrentDate()}</span>
+//       <span><b>Time:</b> ${getCurrentTime()}</span>
+//     </div>
+
+//     <!-- INVOICE NUMBER -->
+//       <div class="info-row">
+//       <span><b>Invoice:</b> ${preBookInvoiceId || "-"}</span>
+//     </div>
+
+//     <div class="line-solid"></div>
+
+//     <!-- ITEMS HEADER -->
+//     <div class="items-header">
+//       <div class="col-no">No</div>
+//       <div class="item-name">ITEM</div>
+//       <div class="item-qty">QTY</div>
+//       <div class="item-amount">AMT</div>
+//     </div>
+
+//     <!-- ITEMS -->
+//     ${(orderDetails?.items || []).map((it, i) => `
+//       <div class="item-row">
+//         <div class="col-no">${i + 1}</div>
+//         <div class="item-name">${it.Item_Name || ""}</div>
+//         <div class="item-qty">${it.Item_Quantity || 0}</div>
+//         <div class="item-amount">
+//           ₹${Number(it.Amount || 0).toFixed(2)}
+//         </div>
+//       </div>
+//     `).join("")}
+
+//     <div class="line-solid"></div>
+
+//     <!-- BILL SUMMARY -->
+//     <div class="summary">
+
+//       <!-- SUBTOTAL -->
+//      <div class="summary-row">
+//   <span>Subtotal</span>
+//   <span>₹${calculation.subTotal.toFixed(2)}</span>
+// </div>
+
+// ${calculation.manualDiscount > 0 ? `
+//   <div class="summary-row">
+//     <span>Discount</span>
+//     <span>-₹${calculation.manualDiscount.toFixed(2)}</span>
+//   </div>
+// ` : ""}
+
+// ${calculation.serviceAmount > 0 ? `
+//   <div class="summary-row">
+//     <span>Service Charge</span>
+//     <span>₹${calculation.serviceAmount.toFixed(2)}</span>
+//   </div>
+// ` : ""}
+
+// <div class="summary-row">
+//   <span>Taxable Amount</span>
+//   <span>₹${calculation.taxableAmount.toFixed(2)}</span>
+// </div>
+
+// ${calculation.taxBreakdown.map((tax) => `
+//   <div class="summary-row">
+//     <span>${tax.label}</span>
+//     <span>₹${tax.amount.toFixed(2)}</span>
+//   </div>
+// `).join("")}
+
+//       <!-- TOTAL -->
+//       <div class="summary-row total">
+//         <span>TOTAL</span>
+//         <span>₹${total.toFixed(2)}</span>
+//       </div>
+
+//       <!-- ADVANCE -->
+//       ${advance > 0 ? `
+//         <div class="summary-row">
+//           <span>Advance</span>
+//           <span>₹${advance.toFixed(2)}</span>
+//         </div>
+//       ` : ""}
+
+//       <!-- PAYMENT LEFT / EXTRA PAID -->
+//       ${paymentLeft !== 0 ? `
+//         <div class="summary-row">
+//           <span>
+//             ${paymentLeft < 0 ? "Extra Paid" : "Payment Left"}
+//           </span>
+//           <span>₹${Math.abs(paymentLeft).toFixed(2)}</span>
+//         </div>
+//       ` : ""}
+
+//     </div>
+
+//     <!-- FOOTER -->
+//     <div class="footer">
+//       <b>THANK YOU!</b><br>
+//       Please Visit Again
+//     </div>
+
+//   </div>
+// </body>
+// </html>`;
+
+//     // CREATE HIDDEN IFRAME
+//     const iframe = document.createElement("iframe");
+
+//     iframe.style.position = "fixed";
+//     iframe.style.right = "0";
+//     iframe.style.bottom = "0";
+//     iframe.style.width = "0";
+//     iframe.style.height = "0";
+//     iframe.style.border = "0";
+
+//     document.body.appendChild(iframe);
+
+//     const doc = iframe.contentWindow.document;
+
+//     iframe.onload = () => {
+//       iframe.contentWindow.focus();
+//       iframe.contentWindow.print();
+//     };
+
+//     doc.open();
+//     doc.write(html);
+//     doc.close();
+
+//     // CLEANUP AFTER PRINT
+//     iframe.contentWindow.onafterprint = () => {
+//       if (document.body.contains(iframe)) {
+//         document.body.removeChild(iframe);
+//       }
+//     };
+
+//     // Fallback cleanup
+//     setTimeout(() => {
+//       if (document.body.contains(iframe)) {
+//         document.body.removeChild(iframe);
+//       }
+//     }, 10000);
+//   };
+
+const printInvoiceWindow = (invoice) => {
+  const getCurrentDate = () =>
+    new Date().toLocaleDateString("en-GB");
+
+  const getCurrentTime = () =>
+    new Date().toLocaleTimeString("en-US", {
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: true,
+    });
+
+  // Use backend-generated invoice values
+  const subtotal = Number(invoice?.Sub_Total ?? 0);
+  const discount = Number(invoice?.Actual_Discount_Amount ?? 0);
+  const serviceCharge = Number(invoice?.Service_Charge ?? 0);
+
+  const taxableAmount = Number(invoice?.Taxable_Amount ?? 0);
+
+  const cgstAmount = Number(invoice?.CGST_Amount ?? 0);
+  const sgstAmount = Number(invoice?.SGST_Amount ?? 0);
+  const taxAmount = Number(invoice?.Tax_Amount ?? 0);
+
+  const amount = Number(invoice?.Amount ?? 0);
+  const roundOff = Number(invoice?.Round_Off ?? 0);
+  const finalAmount = Number(invoice?.Final_Amount ?? 0);
+
+  const advance = Number(invoice?.Advance_Payment ?? 0);
+  const paymentLeft = Number(invoice?.Payment_Left ?? 0);
+
+  const invoiceNumber =
+    invoice?.Pre_Book_Invoice_Id || "-";
+
+  const taxType = String(invoice?.Tax_Type || "")
+    .trim()
+    .toUpperCase();
+
+  const gstMatch = taxType.match(
+    /^GST\s*(\d+(?:\.\d+)?)\s*%?$/
+  );
+
+  const gstRate = gstMatch ? Number(gstMatch[1]) : 0;
+  const showGST = taxAmount > 0;
+
+  // CGST / SGST rows
+  const taxRowsHtml = showGST && gstRate > 0
+    ? `
+      <div class="summary-row">
+        <span>CGST (${gstRate / 2}%)</span>
+        <span>₹${cgstAmount.toFixed(2)}</span>
+      </div>
+
+      <div class="summary-row">
+        <span>SGST (${gstRate / 2}%)</span>
+        <span>₹${sgstAmount.toFixed(2)}</span>
+      </div>
+    `
+    : "";
+
+  // Order items
+  const itemsHtml = (orderDetails?.items || [])
+    .map((it, i) => `
+      <div class="item-row">
+        <div class="col-no">${i + 1}</div>
+
+        <div class="item-name">
+          ${it.Item_Name || ""}
+        </div>
+
+        <div class="item-qty">
+          ${it.Item_Quantity || 0}
+        </div>
+
+        <div class="item-amount">
+          ₹${Number(it.Amount || 0).toFixed(2)}
+        </div>
+      </div>
+    `)
+    .join("");
+
+  const roundOffHtml = roundOff !== 0
+    ? `
+      <div class="summary-row">
+        <span>Round Off</span>
+        <span>
+          ${
+            roundOff > 0
+              ? `+₹${roundOff.toFixed(2)}`
+              : `-₹${Math.abs(roundOff).toFixed(2)}`
+          }
+        </span>
+      </div>
+    `
+    : "";
+
+  const html = `<!DOCTYPE html>
 <html>
 <head>
-  <title>Invoice - ${preBookInvoiceId || ""}</title>
+  <title>Invoice - ${invoiceNumber}</title>
   <meta charset="UTF-8">
 
   <style>
@@ -589,13 +1084,6 @@ const payload = {
       width: 48mm;
       margin: 0 auto;
       padding: 2mm;
-    }
-
-    .invoice-kitchen {
-      width: 48mm;
-      margin: 0 auto;
-      padding: 2mm;
-      margin-top: 10px;
     }
 
     .header-center,
@@ -644,6 +1132,7 @@ const payload = {
     }
 
     /* ITEMS */
+
     .items-header,
     .item-row {
       display: flex;
@@ -687,6 +1176,7 @@ const payload = {
     }
 
     /* SUMMARY */
+
     .summary {
       margin-top: 6px;
       font-size: 11px;
@@ -740,8 +1230,10 @@ const payload = {
   <div class="invoice">
 
     <!-- RESTAURANT HEADER -->
+
     <div class="header-center">
       <div class="brand">HELLO GUYS</div>
+
       <div>Ph: +91 9903106989</div>
 
       <div style="font-size:9px">
@@ -751,54 +1243,86 @@ const payload = {
       <div style="font-size:9px">
         FSSAI No: 12826019000014
       </div>
-      ${showGST ? `
-  <div style="font-size:9px">
-    GSTIN: 19XXXXXXXXXXXXX
-  </div>
-` : ""}
+
+      ${
+        showGST
+          ? `
+            <div style="font-size:9px">
+              GSTIN: 19XXXXXXXXXXXXX
+            </div>
+          `
+          : ""
+      }
     </div>
 
     <!-- CUSTOMER DETAILS -->
-    ${watchedCustomerName ? `
-      <div class="info-row">
-        <span class="info-label">Customer:</span>
-        <span>${watchedCustomerName}</span>
-      </div>
-    ` : ""}
 
-    ${watchedCustomerPhone ? `
-      <div class="info-row">
-        <span class="info-label">Phone:</span>
-        <span>${watchedCustomerPhone}</span>
-      </div>
-    ` : ""}
+    ${
+      watchedCustomerName
+        ? `
+          <div class="info-row">
+            <span class="info-label">Customer:</span>
+            <span>${watchedCustomerName}</span>
+          </div>
+        `
+        : ""
+    }
+
+    ${
+      watchedCustomerPhone
+        ? `
+          <div class="info-row">
+            <span class="info-label">Phone:</span>
+            <span>${watchedCustomerPhone}</span>
+          </div>
+        `
+        : ""
+    }
 
     <div class="line"></div>
 
     <!-- TABLE DETAILS -->
-    ${selectedTables?.length > 0 ? `
-      <div class="header-middle">
-        <b>TABLE: ${Array.isArray(selectedTables)
-          ? selectedTables.join(", ")
-          : ""
-        }</b>
-      </div>
-    ` : ""}
+
+    ${
+      selectedTables?.length > 0
+        ? `
+          <div class="header-middle">
+            <b>
+              TABLE: ${
+                Array.isArray(selectedTables)
+                  ? selectedTables.join(", ")
+                  : ""
+              }
+            </b>
+          </div>
+        `
+        : ""
+    }
 
     <!-- DATE AND TIME -->
+
     <div class="info-row date-time">
-      <span><b>Date:</b> ${getCurrentDate()}</span>
-      <span><b>Time:</b> ${getCurrentTime()}</span>
+      <span>
+        <b>Date:</b> ${getCurrentDate()}
+      </span>
+
+      <span>
+        <b>Time:</b> ${getCurrentTime()}
+      </span>
     </div>
 
     <!-- INVOICE NUMBER -->
-      <div class="info-row">
-      <span><b>Invoice:</b> ${preBookInvoiceId || "-"}</span>
+
+    <div class="info-row">
+      <span>
+        <b>Invoice:</b> ${invoiceNumber}
+      </span>
     </div>
 
     <div class="line-solid"></div>
 
     <!-- ITEMS HEADER -->
+
     <div class="items-header">
       <div class="col-no">No</div>
       <div class="item-name">ITEM</div>
@@ -807,81 +1331,116 @@ const payload = {
     </div>
 
     <!-- ITEMS -->
-    ${(orderDetails?.items || []).map((it, i) => `
-      <div class="item-row">
-        <div class="col-no">${i + 1}</div>
-        <div class="item-name">${it.Item_Name || ""}</div>
-        <div class="item-qty">${it.Item_Quantity || 0}</div>
-        <div class="item-amount">
-          ₹${Number(it.Amount || 0).toFixed(2)}
-        </div>
-      </div>
-    `).join("")}
+
+    ${itemsHtml}
 
     <div class="line-solid"></div>
 
     <!-- BILL SUMMARY -->
+
     <div class="summary">
 
       <!-- SUBTOTAL -->
-     <div class="summary-row">
-  <span>Subtotal</span>
-  <span>₹${calculation.subTotal.toFixed(2)}</span>
-</div>
 
-${calculation.manualDiscount > 0 ? `
-  <div class="summary-row">
-    <span>Discount</span>
-    <span>-₹${calculation.manualDiscount.toFixed(2)}</span>
-  </div>
-` : ""}
+      <div class="summary-row">
+        <span>Subtotal</span>
+        <span>₹${subtotal.toFixed(2)}</span>
+      </div>
 
-${calculation.serviceAmount > 0 ? `
-  <div class="summary-row">
-    <span>Service Charge</span>
-    <span>₹${calculation.serviceAmount.toFixed(2)}</span>
-  </div>
-` : ""}
+      <!-- DISCOUNT -->
 
-<div class="summary-row">
-  <span>Taxable Amount</span>
-  <span>₹${calculation.taxableAmount.toFixed(2)}</span>
-</div>
+      ${
+        discount > 0
+          ? `
+            <div class="summary-row">
+              <span>Discount</span>
+              <span>-₹${discount.toFixed(2)}</span>
+            </div>
+          `
+          : ""
+      }
 
-${calculation.taxBreakdown.map((tax) => `
-  <div class="summary-row">
-    <span>${tax.label}</span>
-    <span>₹${tax.amount.toFixed(2)}</span>
-  </div>
-`).join("")}
+      <!-- SERVICE CHARGE -->
 
-      <!-- TOTAL -->
+      ${
+        serviceCharge > 0
+          ? `
+            <div class="summary-row">
+              <span>Service Charge</span>
+              <span>₹${serviceCharge.toFixed(2)}</span>
+            </div>
+          `
+          : ""
+      }
+
+      <!-- TAXABLE AMOUNT -->
+
+      <div class="summary-row">
+        <span>Taxable Amount</span>
+        <span>₹${taxableAmount.toFixed(2)}</span>
+      </div>
+
+      <!-- CGST / SGST -->
+
+      ${taxRowsHtml}
+
+      <div class="line"></div>
+
+      <!-- AMOUNT BEFORE ROUND OFF -->
+
+      <div class="summary-row">
+        <span>Amount</span>
+        <span>₹${amount.toFixed(2)}</span>
+      </div>
+
+      <!-- ROUND OFF -->
+
+      ${roundOffHtml}
+
+      <!-- GRAND TOTAL -->
+
       <div class="summary-row total">
-        <span>TOTAL</span>
-        <span>₹${total.toFixed(2)}</span>
+        <span>GRAND TOTAL</span>
+        <span>₹${finalAmount.toFixed(2)}</span>
       </div>
 
       <!-- ADVANCE -->
-      ${advance > 0 ? `
-        <div class="summary-row">
-          <span>Advance</span>
-          <span>₹${advance.toFixed(2)}</span>
-        </div>
-      ` : ""}
 
-      <!-- PAYMENT LEFT / EXTRA PAID -->
-      ${paymentLeft !== 0 ? `
-        <div class="summary-row">
-          <span>
-            ${paymentLeft < 0 ? "Extra Paid" : "Payment Left"}
-          </span>
-          <span>₹${Math.abs(paymentLeft).toFixed(2)}</span>
-        </div>
-      ` : ""}
+      ${
+        advance > 0
+          ? `
+            <div class="summary-row">
+              <span>Advance</span>
+              <span>₹${advance.toFixed(2)}</span>
+            </div>
+          `
+          : ""
+      }
+
+      <!-- PAYMENT LEFT -->
+
+      ${
+        paymentLeft > 0
+          ? `
+            <div class="summary-row">
+              <span>Payment Left</span>
+              <span>₹${paymentLeft.toFixed(2)}</span>
+            </div>
+          `
+          : paymentLeft < 0
+            ? `
+              <div class="summary-row">
+                <span>Extra Paid</span>
+                <span>₹${Math.abs(paymentLeft).toFixed(2)}</span>
+              </div>
+            `
+            : ""
+      }
 
     </div>
 
     <!-- FOOTER -->
+
     <div class="footer">
       <b>THANK YOU!</b><br>
       Please Visit Again
@@ -891,43 +1450,46 @@ ${calculation.taxBreakdown.map((tax) => `
 </body>
 </html>`;
 
-    // CREATE HIDDEN IFRAME
-    const iframe = document.createElement("iframe");
+  // CREATE HIDDEN IFRAME
 
-    iframe.style.position = "fixed";
-    iframe.style.right = "0";
-    iframe.style.bottom = "0";
-    iframe.style.width = "0";
-    iframe.style.height = "0";
-    iframe.style.border = "0";
+  const iframe = document.createElement("iframe");
 
-    document.body.appendChild(iframe);
+  iframe.style.position = "fixed";
+  iframe.style.right = "0";
+  iframe.style.bottom = "0";
+  iframe.style.width = "0";
+  iframe.style.height = "0";
+  iframe.style.border = "0";
 
-    const doc = iframe.contentWindow.document;
+  document.body.appendChild(iframe);
 
-    iframe.onload = () => {
-      iframe.contentWindow.focus();
-      iframe.contentWindow.print();
-    };
+  const doc = iframe.contentWindow.document;
 
-    doc.open();
-    doc.write(html);
-    doc.close();
-
-    // CLEANUP AFTER PRINT
-    iframe.contentWindow.onafterprint = () => {
-      if (document.body.contains(iframe)) {
-        document.body.removeChild(iframe);
-      }
-    };
-
-    // Fallback cleanup
-    setTimeout(() => {
-      if (document.body.contains(iframe)) {
-        document.body.removeChild(iframe);
-      }
-    }, 10000);
+  iframe.onload = () => {
+    iframe.contentWindow.focus();
+    iframe.contentWindow.print();
   };
+
+  doc.open();
+  doc.write(html);
+  doc.close();
+
+  // CLEANUP AFTER PRINT
+
+  iframe.contentWindow.onafterprint = () => {
+    if (document.body.contains(iframe)) {
+      document.body.removeChild(iframe);
+    }
+  };
+
+  // FALLBACK CLEANUP
+
+  setTimeout(() => {
+    if (document.body.contains(iframe)) {
+      document.body.removeChild(iframe);
+    }
+  }, 10000);
+};
 
   useEffect(() => {
     if (orderDetails?.Customer_Phone) {
@@ -1412,9 +1974,18 @@ ${calculation.taxBreakdown.map((tax) => `
                         <td style={{ padding: "2px 4px", textAlign: "center" }}>
                           {item?.Item_Quantity ?? 1}
                         </td>
-                        <td style={{ padding: "2px 4px", textAlign: "right" }}>
+                        {/* <td style={{ padding: "2px 4px", textAlign: "right" }}>
                           ₹{Number(item?.Item_Price ?? 0).toFixed(2)}
+                        </td> */}
+                        <td style={{ padding: "2px 4px", textAlign: "right" }}>
+                          <div>
+                           ₹{Number(item?.Item_Price_Without_GST ?? 0).toFixed(2)}
+                          </div>
+                          <div className="text-[9px] text-gray-500 whitespace-nowrap">
+                            Including GST: ₹{Number(item?.Original_Item_Price?? 0).toFixed(2)}
+                          </div>
                         </td>
+
                         <td style={{ padding: "2px 4px", textAlign: "right" }}>
                           ₹{Number(item?.Amount ?? 0).toFixed(2)}
                         </td>
@@ -1424,15 +1995,15 @@ ${calculation.taxBreakdown.map((tax) => `
                 </table>
 
                 {/* SUMMARY TABLE */}
+
                 <table
                   style={{
                     width: "100%",
                     borderCollapse: "collapse",
-                    fontSize: "11px",     // 🔥 smaller text
-                    lineHeight: "1.2",    // 🔥 tighter rows
+                    fontSize: "11px",
+                    lineHeight: "1.2",
                   }}
                 >
-
                   <tbody>
                     {(() => {
                       const bill = getPreBookTotals();
@@ -1449,7 +2020,7 @@ ${calculation.taxBreakdown.map((tax) => `
                             </td>
                           </tr>
 
-                          {/* DISCOUNT */}
+                          {/* MANUAL DISCOUNT */}
                           {bill.manualDiscount > 0 && (
                             <tr>
                               <td style={{ padding: "2px 4px" }}>
@@ -1458,6 +2029,7 @@ ${calculation.taxBreakdown.map((tax) => `
                                   ? ` (${invoiceDetails.Discount}%)`
                                   : ""}
                               </td>
+
                               <td style={{ padding: "2px 4px", textAlign: "right" }}>
                                 -₹{bill.manualDiscount.toFixed(2)}
                               </td>
@@ -1473,6 +2045,7 @@ ${calculation.taxBreakdown.map((tax) => `
                                   ? ` (${invoiceDetails.Service_Charge}%)`
                                   : ""}
                               </td>
+
                               <td style={{ padding: "2px 4px", textAlign: "right" }}>
                                 ₹{bill.serviceAmount.toFixed(2)}
                               </td>
@@ -1482,31 +2055,70 @@ ${calculation.taxBreakdown.map((tax) => `
                           {/* TAXABLE AMOUNT */}
                           <tr>
                             <td style={{ padding: "2px 4px" }}>
-                              <strong>Taxable Amount</strong>
+                              Taxable Amount
                             </td>
+
                             <td style={{ padding: "2px 4px", textAlign: "right" }}>
-                              <strong>₹{bill.taxableAmount.toFixed(2)}</strong>
+                              ₹{bill.taxableAmount.toFixed(2)}
                             </td>
                           </tr>
 
-                          {/* GST BREAKDOWN */}
+                          {/* CGST / SGST / IGST */}
                           {bill.taxBreakdown.map((tax, index) => (
                             <tr key={index}>
                               <td style={{ padding: "2px 4px" }}>
                                 {tax.label}
                               </td>
+
                               <td style={{ padding: "2px 4px", textAlign: "right" }}>
                                 ₹{tax.amount.toFixed(2)}
                               </td>
                             </tr>
                           ))}
 
-                          {/* TOTAL */}
-                          <tr style={{ borderTop: "1px solid #000" }}>
-                            <td style={{ padding: "4px", fontWeight: "bold", fontSize: "13px" }}>
-                              TOTAL
+                          {/* AMOUNT BEFORE ROUND OFF */}
+                          <tr>
+                            <td style={{ padding: "2px 4px" }}>
+                              Amount
                             </td>
-                            <td style={{ padding: "4px", fontWeight: "bold", fontSize: "13px", textAlign: "right" }}>
+
+                            <td style={{ padding: "2px 4px", textAlign: "right" }}>
+                              ₹{bill.amount.toFixed(2)}
+                            </td>
+                          </tr>
+
+                          {/* ROUND OFF */}
+                          <tr>
+                            <td style={{ padding: "2px 4px" }}>
+                              Round Off
+                            </td>
+
+                            <td style={{ padding: "2px 4px", textAlign: "right" }}>
+                              {bill.roundOff >= 0 ? "+" : "-"}
+                              ₹{Math.abs(bill.roundOff).toFixed(2)}
+                            </td>
+                          </tr>
+
+                          {/* GRAND TOTAL */}
+                          <tr style={{ borderTop: "1px solid #000" }}>
+                            <td
+                              style={{
+                                padding: "4px",
+                                fontWeight: "bold",
+                                fontSize: "13px",
+                              }}
+                            >
+                              GRAND TOTAL
+                            </td>
+
+                            <td
+                              style={{
+                                padding: "4px",
+                                fontWeight: "bold",
+                                fontSize: "13px",
+                                textAlign: "right",
+                              }}
+                            >
                               ₹{bill.finalAmount.toFixed(2)}
                             </td>
                           </tr>
@@ -1514,19 +2126,25 @@ ${calculation.taxBreakdown.map((tax) => `
                           {/* ADVANCE */}
                           {currentAdvance > 0 && (
                             <tr>
-                              <td style={{ padding: "2px 4px" }}>Advance</td>
+                              <td style={{ padding: "2px 4px" }}>
+                                Advance
+                              </td>
+
                               <td style={{ padding: "2px 4px", textAlign: "right" }}>
                                 ₹{currentAdvance.toFixed(2)}
                               </td>
                             </tr>
                           )}
 
-                          {/* PAYMENT LEFT */}
+                          {/* PAYMENT LEFT / EXTRA PAID */}
                           {currentPaymentLeft !== 0 && (
                             <tr>
                               <td style={{ padding: "2px 4px" }}>
-                                {currentPaymentLeft < 0 ? "Extra Paid" : "Payment Left"}
+                                {currentPaymentLeft < 0
+                                  ? "Extra Paid"
+                                  : "Payment Left"}
                               </td>
+
                               <td style={{ padding: "2px 4px", textAlign: "right" }}>
                                 ₹{Math.abs(currentPaymentLeft).toFixed(2)}
                               </td>
@@ -1536,7 +2154,6 @@ ${calculation.taxBreakdown.map((tax) => `
                       );
                     })()}
                   </tbody>
-
                 </table>
 
 
